@@ -1,4 +1,4 @@
-# 
+# Projet EDA – SCIA-G Exercice de Fouille interactive de motifs avec préférences de l’utilisateur
 
 ## 1 Contexte
 

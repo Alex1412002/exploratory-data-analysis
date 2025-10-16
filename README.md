@@ -22,22 +22,22 @@ ou non, numériques et/ou catégorielles.
 Vous devez concevoir, implémenter et évaluer un pipeline complet comprenant :
 
 ### 1. Extraction (Étape 1 — pool de candidats)
-— Implémenter/adapter un algorithme de fouille exhaustive de données pour produire un pool P de motifs avec un seuil bas ; fournir
+- Implémenter/adapter un algorithme de fouille exhaustive de données pour produire un pool P de motifs avec un seuil bas ; fournir
 pré-traitement et binarisation/agrégation.
-— Calculer pour chaque motif des métriques standard : support,
+- Calculer pour chaque motif des métriques standard : support,
 confidence, lift, couverture, longueur.
 ### 2. Échantillonnage interactif (Étape 2)
-— Définir au moins une stratégie de scoring composite (ex. combinaison normalisée de support, lift, surprise, pénalité de redondance).
-— Implémenter un algorithme d’échantillonnage pondéré (importance
+- Définir au moins une stratégie de scoring composite (ex. combinaison normalisée de support, lift, surprise, pénalité de redondance).
+- Implémenter un algorithme d’échantillonnage pondéré (importance
 sampling ou MCMC léger) paramétrable par l’utilisateur (taille k,
 remise/non-remise, ...).
-— Intégrer un mécanisme simple de feedback utilisateur (like/dislike)
+- Intégrer un mécanisme simple de feedback utilisateur (like/dislike)
 qui ré-pondère les motifs et permet une boucle interactive.
 ### 3. Application interactive & UX
-— Développer une application Streamlit ou Dash pour : upload de
+- Développer une application Streamlit ou Dash pour : upload de
 données, réglages en temps réel, affichage tableau/graph/heatmap,
 export CSV, boutons de feedback.
-— Optimiser la latence pour assurer une expérience interactive raisonnable (objectif < 2–3 secondes pour rafraîchissement sur laptop).
+- Optimiser la latence pour assurer une expérience interactive raisonnable (objectif < 2–3 secondes pour rafraîchissement sur laptop).
 ### 4. Évaluation & reproductibilité
 Mettre en place métriques d’évaluation : taux d’acceptation (via feedback), diversité, coverage, stabilité (sensibilité à seed), et temps de
 réponse.
@@ -50,19 +50,19 @@ par l’utilisateur
 ## 3 Rendu
 Le rendu attendu comprend :
 ### 1. Un rapport synthétique (4 à 6 pages maximum hors annexe) décrivant :
-— la démarche suivie ;
-— les choix techniques et méthodologiques (algorithmes, paramètres,
+- la démarche suivie ;
+- les choix techniques et méthodologiques (algorithmes, paramètres,
 métriques) ;
-— les résultats obtenus (visualisations, mesures de qualité/diversité) ;
-— une discussion critique (interprétation, limites, pistes d’amélioration).
+- les résultats obtenus (visualisations, mesures de qualité/diversité) ;
+- une discussion critique (interprétation, limites, pistes d’amélioration).
 ### 2. Une interface web fonctionnelle permettant :
-— de charger un jeu de données transactionnel ou séquentiel ;
-— de visualiser les motifs extraits et leurs caractéristiques ;
-— de filtrer, trier ou échantillonner les motifs ;
-— d’évaluer la qualité et la couverture du sous-ensemble sélectionné.
+- de charger un jeu de données transactionnel ou séquentiel ;
+- de visualiser les motifs extraits et leurs caractéristiques ;
+- de filtrer, trier ou échantillonner les motifs ;
+- d’évaluer la qualité et la couverture du sous-ensemble sélectionné.
 ### 3. Un code reproductible, documenté et exécutable, fourni sous forme
 d’un dépôt Git (GitHub, GitLab, etc.) ou d’une archive.
-— Le code doit permettre de rejouer les expériences à partir d’un jeu
+- Le code doit permettre de rejouer les expériences à partir d’un jeu
 de données d’exemple.
-— L’usage d’un environnement virtuel ou d’un fichier requirements.txt
+- L’usage d’un environnement virtuel ou d’un fichier requirements.txt
 est recommandé

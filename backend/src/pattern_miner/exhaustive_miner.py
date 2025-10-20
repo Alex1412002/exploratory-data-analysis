@@ -101,8 +101,8 @@ def test_exhaustive_miner(transactions):
     duration = time.time() - start
     
     stats = exhaustive.get_pool_stats()
-    patterns = exhaustive.get_patterns()
-    patterns.sort(key=lambda x: -x[1])
+    patterns_metrics = exhaustive.get_patterns_metrics()
+    patterns_metrics.sort(key=lambda x: -x[1]['support'])
     
     print(f"Pool P statistics:")
     print(f"  Time: {duration*1000:.2f}ms")
@@ -110,6 +110,11 @@ def test_exhaustive_miner(transactions):
     print(f"  Distribution by size: {stats['by_length']}")
     print(f"  Mean support: {stats['avg_support']:.3f}")
     print(f"  Min/max support: {stats['min_support']:.3f} / {stats['max_support']:.3f}")
-    print(f"\n  Top 10 pool's patterns:")
-    for pattern, support in patterns[:10]:
-        print(f"    {set(pattern)}: {support:.2f}")
+    print(f"\n  Top 10 pool's patterns (with metrics):")
+    for pattern, m in patterns_metrics[:10]:
+        conf_str = 'None' if m['confidence'] is None else f"{m['confidence']:.2f}"
+        lift_str = 'None' if m['lift'] is None else f"{m['lift']:.2f}"
+        print(
+            f"    {set(pattern)}: support={m['support']:.2f}, couverture={m['couverture']}, longueur={m['longueur']}, "
+            f"confidence={conf_str}, lift={lift_str}"
+        )

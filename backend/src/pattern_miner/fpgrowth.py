@@ -64,7 +64,7 @@ class FPGrowth(PatternMiner):
                 for node in header[item]:
                     path = []
                     parent = node.parent
-                    while parent.item is not None:
+                    while parent is not None and parent.item is not None:
                         path.append(parent.item)
                         parent = parent.parent
                     if path:

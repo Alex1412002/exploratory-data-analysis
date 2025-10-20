@@ -2,6 +2,8 @@ from collections import defaultdict
 
 from pattern_miner import PatternMiner
 
+import time
+
 class Eclat(PatternMiner):
     def fit(self, transactions):
         self.transactions = [frozenset(t) for t in transactions]
@@ -44,3 +46,22 @@ class Eclat(PatternMiner):
                     
                     if len(new_prefix) > 1:
                         self._eclat_recursive(new_prefix, min_count)
+
+# Use example
+def test_eclat(transactions):
+    eclat = Eclat(min_support=0.4)
+
+    start = time.time()
+    eclat.fit(transactions)
+    duration = time.time() - start
+
+    patterns = eclat.get_patterns()
+    patterns.sort(key=lambda x: (-len(x[0]), -x[1]))
+    
+    print(f"Eclat (support=0.4):")
+    print(f"  Time: {duration*1000:.2f}ms")
+    print(f"  Patterns: {len(patterns)}")
+    print(f"  Top 3 patterns:")
+    for pattern, support in patterns[:3]:
+        print(f"    {set(pattern)}: {support:.2f}")
+    print()

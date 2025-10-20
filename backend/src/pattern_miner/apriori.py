@@ -6,6 +6,13 @@ from pattern_miner import PatternMiner
 import time
 
 class Apriori(PatternMiner):
+    """
+    Level by level generation
+
+    - generate candidates by joining
+    - pruning with verification of subassemblies
+    - easy to use but may be slow on big/very big datasets
+    """
     def fit(self, transactions):
         self.transactions = [frozenset(t) for t in transactions]
         self.number_transactions = len(self.transactions)

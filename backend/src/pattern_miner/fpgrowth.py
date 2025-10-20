@@ -5,6 +5,13 @@ from pattern_miner import PatternMiner
 import time
 
 class FPGrowth(PatternMiner):
+    """
+    Prefix tree
+
+    - build a compact FP-tree
+    - extract patterns without generating candidates
+    - more effective than Apriori
+    """
     class FPNode:
         def __init__(self, item, count=0, parent=None):
             self.item = item

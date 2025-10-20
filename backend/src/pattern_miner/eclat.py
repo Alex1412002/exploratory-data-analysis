@@ -5,6 +5,13 @@ from pattern_miner import PatternMiner
 import time
 
 class Eclat(PatternMiner):
+    """
+    Tidsets intersections
+
+    - use transaction IDs
+    - depth-first research
+    - very fast for dense data
+    """
     def fit(self, transactions):
         self.transactions = [frozenset(t) for t in transactions]
         self.n_transactions = len(self.transactions)

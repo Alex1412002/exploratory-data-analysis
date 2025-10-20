@@ -27,8 +27,8 @@ class ExhaustiveMiner(PatternMiner):
     
     def fit(self, transactions):
         self.transactions = [frozenset(t) for t in transactions]
-        self.n_transactions = len(self.transactions)
-        min_count = self.min_support * self.n_transactions
+        self.number_transactions = len(self.transactions)
+        min_count = self.min_support * self.number_transactions
         
         item_counts = defaultdict(int)
         for t in self.transactions:
@@ -82,7 +82,7 @@ class ExhaustiveMiner(PatternMiner):
         for pattern in self.patterns:
             lengths[len(pattern)] += 1
         
-        supports = [count/self.n_transactions for count in self.patterns.values()]
+        supports = [count/self.number_transactions for count in self.patterns.values()]
         
         return {
             'total_patterns': len(self.patterns),

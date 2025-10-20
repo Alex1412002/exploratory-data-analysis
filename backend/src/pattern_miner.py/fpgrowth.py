@@ -2,6 +2,8 @@ from collections import defaultdict
 
 from pattern_miner import PatternMiner
 
+import time
+
 class FPGrowth(PatternMiner):
     class FPNode:
         def __init__(self, item, count=0, parent=None):
@@ -76,3 +78,22 @@ class FPGrowth(PatternMiner):
                                     cond_header[i].append(self.FPNode(i, 1))
                         
                         self._mine_tree(cond_header, cond_freq, new_pattern, min_count)
+
+# Use example
+def test_fpgrowth(transactions):
+    fpgrowth = FPGrowth(min_support=0.4)
+
+    start = time.time()
+    fpgrowth.fit(transactions)
+    duration = time.time() - start
+
+    patterns = fpgrowth.get_patterns()
+    patterns.sort(key=lambda x: (-len(x[0]), -x[1]))
+    
+    print(f"FPGrowth (support=0.4):")
+    print(f"  Time: {duration*1000:.2f}ms")
+    print(f"  Patterns: {len(patterns)}")
+    print(f"  Top 3 patterns:")
+    for pattern, support in patterns[:3]:
+        print(f"    {set(pattern)}: {support:.2f}")
+    print()

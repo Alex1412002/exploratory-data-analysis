@@ -6,8 +6,8 @@ from pattern_miner import PatternMiner
 class Apriori(PatternMiner):
     def fit(self, transactions):
         self.transactions = [frozenset(t) for t in transactions]
-        self.n_transactions = len(self.transactions)
-        min_count = self.min_support * self.n_transactions
+        self.number_transactions = len(self.transactions)
+        min_count = self.min_support * self.number_transactions
         
         # Initialization: 1-itemsets
         counts = defaultdict(int)

@@ -20,6 +20,7 @@ def main():
         "transformer": lambda: run_specific_module("transformer"),
         "apriori": lambda: run_specific_module("apriori"),
         "prefixspan": lambda: run_specific_module("prefixspan"),
+        "unified": lambda: run_specific_module("unified"),
     }
 
     if option in commands:

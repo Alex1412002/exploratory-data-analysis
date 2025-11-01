@@ -74,19 +74,35 @@ class DataTransformer:
         """
         df = df.copy()
 
-        if strategy == "quantile":
-            df[f"{column}_bin"] = pd.qcut(
-                df[column],
-                q=number_bins,
-                labels=[f"{column}_q{i + 1}" for i in range(number_bins)],
-                duplicates="drop",
-            )
-        else:  # uniform
+        # Verify if there are enough unique values
+        n_unique = df[column].nunique()
+
+        if n_unique <= 1:
+            df[f"{column}_bin"] = f"{column}_single"
+            return df
+
+        # Add number_bins if necessary
+        effective_bins = min(number_bins, n_unique)
+
+        try:
+            if strategy == "quantile":
+                df[f"{column}_bin"] = pd.qcut(
+                    df[column],
+                    q=effective_bins,
+                    labels=[f"{column}_q{i + 1}" for i in range(effective_bins)],
+                    duplicates="drop",
+                )
+            else:  # uniform
+                df[f"{column}_bin"] = pd.cut(
+                    df[column],
+                    bins=effective_bins,
+                    labels=[f"{column}_b{i + 1}" for i in range(effective_bins)],
+                    duplicates="drop",
+                )
+        except ValueError as _:
             df[f"{column}_bin"] = pd.cut(
-                df[column],
-                bins=number_bins,
-                labels=[f"{column}_b{i + 1}" for i in range(number_bins)],
-            )
+                df[column], bins=effective_bins, duplicates="drop"
+            ).astype(str)
 
         return df
 

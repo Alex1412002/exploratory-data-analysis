@@ -17,6 +17,7 @@ def main():
 
     commands = {
         "loader": lambda: run_specific_module("loader"),
+        "transformer": lambda: run_specific_module("transformer"),
     }
 
     if option in commands:

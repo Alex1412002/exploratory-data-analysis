@@ -1,0 +1,32 @@
+import sys
+import pytest
+
+
+def run_specific_module(module_name):
+    """
+    Launch specific tests.
+    """
+    return pytest.main(["-v", f"backend/tests/test_{module_name}.py"])
+
+
+def main():
+    if len(sys.argv) > 1:
+        option = sys.argv[1].lower()
+    else:
+        option = "all"
+
+    commands = {
+        "loader": lambda: run_specific_module("loader"),
+    }
+
+    if option in commands:
+        exit_code = commands[option]()
+
+        sys.exit(exit_code)
+    else:
+        print(f"Unknown option: {option}")
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

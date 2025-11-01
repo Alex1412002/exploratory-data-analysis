@@ -149,8 +149,6 @@ class DataLoader:
         """
         Get basic statistics on data.
         """
-        print("Data_type: ", self.data_type)
-        print("Sequences: ", self.sequences)
         if self.data_type == "sequential":
             if self.sequences is None:
                 self.to_sequences()

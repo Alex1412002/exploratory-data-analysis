@@ -1,3 +1,6 @@
 pandas
+numpy
 spmf
-flask
+scikit-learn
+pytest
+pytest-cov

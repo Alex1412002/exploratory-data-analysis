@@ -21,6 +21,7 @@ def main():
         "apriori": lambda: run_specific_module("apriori"),
         "prefixspan": lambda: run_specific_module("prefixspan"),
         "unified": lambda: run_specific_module("unified"),
+        "metrics": lambda: run_specific_module("metrics"),
     }
 
     if option in commands:

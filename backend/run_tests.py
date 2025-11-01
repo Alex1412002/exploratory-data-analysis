@@ -18,6 +18,8 @@ def main():
     commands = {
         "loader": lambda: run_specific_module("loader"),
         "transformer": lambda: run_specific_module("transformer"),
+        "apriori": lambda: run_specific_module("apriori"),
+        "prefixspan": lambda: run_specific_module("prefixspan"),
     }
 
     if option in commands:

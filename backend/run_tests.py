@@ -22,6 +22,9 @@ def main():
         "prefixspan": lambda: run_specific_module("prefixspan"),
         "unified": lambda: run_specific_module("unified"),
         "metrics": lambda: run_specific_module("metrics"),
+        "scoring": lambda: run_specific_module("scoring"),
+        "sampler": lambda: run_specific_module("sampler"),
+        "feedback": lambda: run_specific_module("feedback"),
     }
 
     if option in commands:

@@ -25,16 +25,16 @@ class UnifiedPatternMiner:
 
     def fit(self, data: list[Union[list, tuple]]):
         """
-        Execute la fouille de motifs sur les données.
-        Détecte automatiquement le type et choisit l'algorithme approprié.
+        Execute pattern mining on data.
+        Auto detect type and choose appropriate algorithm.
         """
-        # Détecte le type de données si nécessaire
+        # TODO: If we implement more algorithms, we should update the code to use one of them
+
         if self.data_type == "auto":
             self.detected_type = self._detect_data_type(data)
         else:
             self.detected_type = self.data_type
 
-        # Choisit et initialise l'algorithme approprié
         if self.algorithm == "auto":
             if self.detected_type == "sequential":
                 algo = "prefixspan"
@@ -43,23 +43,19 @@ class UnifiedPatternMiner:
         else:
             algo = self.algorithm
 
-        # Initialise le mineur
         if algo == "prefixspan":
             self.miner = PrefixSpanMiner(
                 min_support=self.min_support, max_length=self.max_length
             )
-            # Convertit en tuples si nécessaire
             data = [tuple(seq) if not isinstance(seq, tuple) else seq for seq in data]
-        else:  # apriori
+        else:
             self.miner = AprioriMiner(
                 min_support=self.min_support, max_length=self.max_length
             )
-            # Convertit en listes si nécessaire
             data = [
                 list(trans) if not isinstance(trans, list) else trans for trans in data
             ]
 
-        # Execute la fouille
         patterns = self.miner.fit(data)
 
         return patterns
@@ -67,29 +63,21 @@ class UnifiedPatternMiner:
     def _detect_data_type(self, data: list):
         """
         Détecte automatiquement si les données sont transactionnelles ou séquentielles.
+        Auto detect if data are transactional or sequential.
 
-        Heuristiques:
-        - Si les données sont des tuples -> séquentiel
-        - Si ordre semble important (items répétés) -> séquentiel
-        - Sinon -> transactionnel
-
-        Args:
-            data: Liste de données à analyser
-
-        Returns:
-            'sequential' ou 'transactional'
+        - tuples -> séquentiel
+        - if the order seems important -> séquentiel
+        - other -> transactional
         """
         if not data:
             return "transactional"
 
-        # Vérifie le type des éléments
         first_element = data[0]
         if isinstance(first_element, tuple):
             return "sequential"
 
-        # Vérifie s'il y a des duplications (indicateur de séquentiel)
         has_duplicates = False
-        for item in data[: min(100, len(data))]:  # Échantillon des 100 premiers
+        for item in data[: min(100, len(data))]:
             if len(item) != len(set(item)):
                 has_duplicates = True
                 break
@@ -97,17 +85,20 @@ class UnifiedPatternMiner:
         if has_duplicates:
             return "sequential"
 
-        # Par défaut, considère comme transactionnel
         return "transactional"
 
     def get_patterns(self):
-        """Retourne les motifs trouvés."""
+        """
+        Returns found patterns.
+        """
         if self.miner is None:
             return []
         return self.miner.get_patterns()
 
     def get_statistics(self):
-        """Retourne les statistiques de l'extraction."""
+        """
+        Returns extraction's statistics.
+        """
         if self.miner is None:
             return {}
 
@@ -119,14 +110,7 @@ class UnifiedPatternMiner:
 
     def get_top_patterns(self, n: int = 10, by: str = "support"):
         """
-        Retourne les n meilleurs motifs.
-
-        Args:
-            n: Nombre de motifs à retourner
-            by: Critère de tri ('support' ou 'length')
-
-        Returns:
-            Liste des n meilleurs motifs
+        Return top n patterns.
         """
         if self.miner is None:
             return []
@@ -137,15 +121,7 @@ def create_miner(
     data_type: str = "auto", min_support: float = 0.01, max_length: int = None
 ):
     """
-    Factory function pour créer un mineur approprié.
-
-    Args:
-        data_type: Type de données ('transactional', 'sequential', ou 'auto')
-        min_support: Support minimum
-        max_length: Longueur maximale des motifs
-
-    Returns:
-        UnifiedPatternMiner configuré
+    Factory function to create appropriate miner.
     """
     return UnifiedPatternMiner(
         data_type=data_type, min_support=min_support, max_length=max_length

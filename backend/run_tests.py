@@ -2,6 +2,13 @@ import sys
 import pytest
 
 
+def run_all_tests():
+    """
+    Launch all tests.
+    """
+    return pytest.main(["-v", "backend/tests/"])
+
+
 def run_specific_module(module_name):
     """
     Launch specific tests.
@@ -16,6 +23,7 @@ def main():
         option = "all"
 
     commands = {
+        "all": run_all_tests,
         "loader": lambda: run_specific_module("loader"),
         "transformer": lambda: run_specific_module("transformer"),
         "apriori": lambda: run_specific_module("apriori"),

@@ -1,5 +1,5 @@
 from itertools import combinations
-from .base import FrequentPatternMiner, Pattern
+from ..base import FrequentPatternMiner, Pattern
 
 
 class AprioriMiner(FrequentPatternMiner):

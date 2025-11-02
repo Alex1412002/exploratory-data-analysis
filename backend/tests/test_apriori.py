@@ -1,5 +1,5 @@
 import pytest
-from src.mining.apriori import AprioriMiner
+from src.mining.transactional.apriori import AprioriMiner
 from src.mining.base import Pattern
 
 

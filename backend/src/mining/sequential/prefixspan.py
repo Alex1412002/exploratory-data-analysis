@@ -1,7 +1,7 @@
 import math
 
 from collections import defaultdict
-from .base import FrequentPatternMiner, Pattern
+from ..base import FrequentPatternMiner, Pattern
 
 
 class SequentialPattern(Pattern):

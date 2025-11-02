@@ -1,5 +1,5 @@
 import pytest
-from src.mining.prefixspan import PrefixSpanMiner, SequentialPattern
+from src.mining.sequential.prefixspan import PrefixSpanMiner, SequentialPattern
 
 
 class TestPrefixSpanMiner:

@@ -1,6 +1,6 @@
 import pytest
-from src.mining.apriori import AprioriMiner
-from src.mining.prefixspan import PrefixSpanMiner
+from src.mining.transactional.apriori import AprioriMiner
+from src.mining.sequential.prefixspan import PrefixSpanMiner
 from src.metrics.calculator import MetricsCalculator
 
 

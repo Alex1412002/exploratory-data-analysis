@@ -1,6 +1,6 @@
 from typing import Union
-from .apriori import AprioriMiner
-from .prefixspan import PrefixSpanMiner, SequentialPattern
+from .transactional.apriori import AprioriMiner
+from .sequential.prefixspan import PrefixSpanMiner, SequentialPattern
 from .base import Pattern
 
 

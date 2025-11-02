@@ -1,7 +1,7 @@
 import pytest
 from src.mining.unified import UnifiedPatternMiner
-from src.mining.apriori import AprioriMiner
-from src.mining.prefixspan import PrefixSpanMiner
+from src.mining.transactional.apriori import AprioriMiner
+from src.mining.sequential.prefixspan import PrefixSpanMiner
 
 
 class TestUnifiedPatternMiner:

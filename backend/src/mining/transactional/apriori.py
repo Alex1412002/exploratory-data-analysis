@@ -17,12 +17,12 @@ class AprioriMiner(FrequentPatternMiner):
     def _mine_patterns(self):
         all_patterns = []
 
-        # Step 1: Find frequent items (1-itemsets)
+        # Step 1: find frequent items (1-itemsets)
         frequent_1_itemsets = self._find_frequent_1_itemsets()
         all_patterns.extend(frequent_1_itemsets)
         self.frequent_itemsets_by_level[1] = frequent_1_itemsets
 
-        # Step 2: Generate k-itemsets for k > 1
+        # Step 2: generate k-itemsets for k > 1
         k = 2
         current_frequent = frequent_1_itemsets
 

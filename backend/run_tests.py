@@ -29,6 +29,7 @@ def main():
         "apriori": lambda: run_specific_module("apriori"),
         "prefixspan": lambda: run_specific_module("prefixspan"),
         "fpgrowth": lambda: run_specific_module("fpgrowth"),
+        "spade": lambda: run_specific_module("spade"),
         "unified": lambda: run_specific_module("unified"),
         "metrics": lambda: run_specific_module("metrics"),
         "scoring": lambda: run_specific_module("scoring"),

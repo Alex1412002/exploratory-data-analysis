@@ -1,10 +1,9 @@
 "use client";
 
 import { useState, useRef } from "react";
-import { Upload, File as FileIcon, AlertCircle } from "lucide-react";
+import { Upload, AlertCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import Goal from "./root/goal";
 import { useAddDataset } from "@/hooks/use-add-dataset";
 import { useRouter } from "next/navigation";
 import { dbSet } from "@/lib/indexed-db";
@@ -13,11 +12,8 @@ export function DataUploader() {
 	const [isDragging, setIsDragging] = useState(false);
 	const [error, setError] = useState("");
 	const [loading, setLoading] = useState(false);
-	const [fileName, setFileName] = useState<string | null>(null);
-	const [fileSize, setFileSize] = useState<number | null>(null);
-	const [preview, setPreview] = useState<string | null>(null);
 	const fileInputRef = useRef<HTMLInputElement>(null);
-	const addDataset = useAddDataset();
+	const addDatasetMutation = useAddDataset(); // -> react-query mutation
 	const router = useRouter();
 
 	const handleDragOver = (e: React.DragEvent<HTMLDivElement>) => {
@@ -34,7 +30,7 @@ export function DataUploader() {
 		e.preventDefault();
 		setIsDragging(false);
 		const f = e.dataTransfer?.files?.[0] ?? null;
-		processFile(f);
+		void processFile(f);
 	};
 
 	const processFile = async (file: File | null) => {
@@ -43,13 +39,19 @@ export function DataUploader() {
 		setLoading(true);
 
 		try {
-			const newDataset = await addDataset(file.name, formatBytes(file.size));
+			// 1) on crée le header via la mutation
+			const newDataset = await addDatasetMutation.mutateAsync({
+				filename: file.name,
+				size: formatBytes(file.size),
+			});
+
 			if (!newDataset) {
 				setError("Impossible d'ajouter le dataset.");
 				setLoading(false);
 				return;
 			}
 
+			// 2) on lit le fichier
 			const reader = new FileReader();
 			reader.onload = async (e) => {
 				const content = e.target?.result;
@@ -59,6 +61,7 @@ export function DataUploader() {
 					return;
 				}
 
+				// 3) on sauvegarde la data dans IndexedDB
 				await dbSet(`datasets-data-${newDataset.id}`, {
 					type: "data",
 					id: newDataset.id,
@@ -91,9 +94,10 @@ export function DataUploader() {
 		return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + " " + sizes[i];
 	}
 
+	const busy = loading || addDatasetMutation.isPending;
+
 	return (
 		<div className="w-full max-w-2xl mx-auto">
-			{/* Explanatory section: purpose of pattern mining and sampling */}
 			<div
 				onDragOver={handleDragOver}
 				onDragLeave={handleDragLeave}
@@ -126,10 +130,11 @@ export function DataUploader() {
 							onClick={() => fileInputRef.current?.click()}
 							variant="default"
 							className="bg-slate-200 hover:bg-slate-300 text-slate-900"
+							disabled={busy}
 						>
-							Choose File
+							{busy ? "Import..." : "Choose File"}
 						</Button>
-						{loading && (
+						{busy && (
 							<span className="text-sm text-muted-foreground">Reading…</span>
 						)}
 					</div>
@@ -137,7 +142,7 @@ export function DataUploader() {
 					<input
 						ref={fileInputRef}
 						type="file"
-						onChange={(e) => processFile(e.target.files?.[0] ?? null)}
+						onChange={(e) => void processFile(e.target.files?.[0] ?? null)}
 						className="hidden"
 						accept=".csv,.json,.txt"
 					/>

@@ -1,26 +1,23 @@
 "use client";
 
 import Page from "@/components/page_layout";
-import { useGetDataset } from "@/hooks/use-get-dataset";
-import { useParams } from "next/navigation";
+import Analysis from "./analysis";
 import { useState } from "react";
-import { ContentPanel } from "@/components/analysis/content-panel";
+
 
 const AnalysisPage = () => {
-	const params = useParams() as { id: string };
-	const { id } = params;
-	const [panel, setPanel] = useState<"content" | "insights">("content");
-	const dataset = useGetDataset(id);
-
+	const [panel, setPanel] = useState<"content" | "insights" | "patternsetup">(
+		"content"
+	);
 	return (
 		<Page
 			currentPage={"analysis-" + panel}
-			onContentClick={() => setPanel("content")}
+			onAnalysisButtonClick={setPanel}
 		>
-			{panel === "content" && <ContentPanel dataset={dataset} />}
-			{panel === "insights" && <div>Insights (à faire)</div>}
+			<Analysis panel={panel} />
 		</Page>
 	);
 };
 
 export default AnalysisPage;
+

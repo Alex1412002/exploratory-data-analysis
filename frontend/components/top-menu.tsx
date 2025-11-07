@@ -1,12 +1,13 @@
 import { useRouter } from "next/navigation";
 import { Navbar, NavItem, NavSeparator, NavSpacer } from "./ui/navbar";
+import { Dispatch, SetStateAction } from "react";
 
 interface TopMenuProps {
 	currentPage: string;
-	onContentClick?: () => void;
+	onAnalysisButtonClick?: Dispatch<SetStateAction<"content" | "insights" | "patternsetup">>;
 }
 
-const TopMenu = ({ currentPage, onContentClick }: TopMenuProps) => {
+const TopMenu = ({ currentPage, onAnalysisButtonClick }: TopMenuProps) => {
 	const router = useRouter();
 	return (
 		<Navbar className="pt-1">
@@ -27,9 +28,15 @@ const TopMenu = ({ currentPage, onContentClick }: TopMenuProps) => {
 					<NavSeparator />
 					<NavItem
 						selected={currentPage === "analysis-content"}
-						onClick={onContentClick}
+						onClick={() => onAnalysisButtonClick?.("content")}
 					>
 						Contenu
+					</NavItem>
+					<NavItem
+						selected={currentPage === "analysis-patternsetup"}
+						onClick={() => onAnalysisButtonClick?.("patternsetup")}
+					>
+						Pattern mining
 					</NavItem>
 				</>
 			)}

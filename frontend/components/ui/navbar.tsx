@@ -20,8 +20,8 @@ const NavItem = ({ className, onClick, children, selected }: NavItemProps) => {
 	return (
 		<div
 			className={cn(
-				`text-sm font-medium ${className} hover:bg-slate-400/40 px-2 py-1 rounded-md cursor-pointer transition-colors duration-200`,
-				selected && "bg-slate-400/40"
+				`text-sm font-medium ${className} hover:bg-slate-100/10 px-2 py-1 rounded-sm cursor-pointer transition-colors duration-200`,
+				selected && "bg-slate-100/10"
 			)}
 			onClick={onClick}
 		>
@@ -35,7 +35,7 @@ const NavSpacer = () => {
 };
 
 const NavSeparator = ({ className }: NavSeparatorProps) => {
-	return <div className={`w-px h-6 bg-slate-600 mx-2 ${className}`} />;
+	return <div className={`w-px h-6 bg-slate-100/20 ${className}`} />;
 };
 
 const Navbar = ({ className, children }: NavbarProps) => {

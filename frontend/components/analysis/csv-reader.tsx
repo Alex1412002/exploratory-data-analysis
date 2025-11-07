@@ -1,13 +1,14 @@
 "use client";
 
+import { DatasetHeader } from "@/app/types/dataset";
 import { useState, useMemo } from "react";
 
 type CSVReaderProps = {
 	content: string;
-	visibleColumns?: number[]; // NEW
+	datasetHeader: DatasetHeader;
 };
 
-export function CSVReader({ content, visibleColumns }: CSVReaderProps) {
+export function CSVReader({ content, datasetHeader }: CSVReaderProps) {
 	if (!content) {
 		return <p className="text-sm text-muted-foreground">Fichier vide.</p>;
 	}
@@ -38,8 +39,8 @@ export function CSVReader({ content, visibleColumns }: CSVReaderProps) {
 
 	// fonction pour savoir si une colonne est visible
 	const isColVisible = (index: number) => {
-		if (!visibleColumns) return true;
-		return visibleColumns.includes(index);
+		if (!datasetHeader) return true;
+		return datasetHeader.useful_columns.includes(index);
 	};
 
 	return (
@@ -75,7 +76,6 @@ export function CSVReader({ content, visibleColumns }: CSVReaderProps) {
 											<td
 												key={colIndex}
 												className="px-3 py-2 border-b border-slate-100/10 text-foreground/90 whitespace-nowrap overflow-hidden text-ellipsis max-w-[300px]"
-												title={col}
 											>
 												{col}
 											</td>
@@ -107,16 +107,16 @@ export function CSVReader({ content, visibleColumns }: CSVReaderProps) {
 					<button
 						onClick={goPrev}
 						disabled={page === 0}
-						className="px-3 py-1 text-sm rounded border border-slate-100/10 disabled:opacity-50"
+						className="px-3 py-1 text-sm rounded border border-slate-100/10 hover:bg-slate-100/20 disabled:opacity-50 disabled:hover:bg-transparent"
 					>
-						Précédent
+						Page précédente
 					</button>
 					<button
 						onClick={goNext}
 						disabled={page >= totalPages - 1}
-						className="px-3 py-1 text-sm rounded border border-slate-100/10 disabled:opacity-50"
+						className="px-3 py-1 text-sm rounded border border-slate-100/10 hover:bg-slate-100/20 disabled:opacity-50 disabled:hover:bg-transparent"
 					>
-						Suivant
+						Page Suivante
 					</button>
 				</div>
 			</div>

@@ -1,36 +1,23 @@
 // hooks/use-get-dataset.ts
 "use client";
 
-import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { dbGet } from "@/lib/indexed-db";
+import type { DatasetData } from "@/app/types/dataset";
 
-type DatasetData = {
-	id: number;
-	name: string;
-	content: string;
-};
+// Fonction de récupération de la data depuis IndexedDB
+async function fetchDataset(id: string | number): Promise<DatasetData | null> {
+	const value = await dbGet<DatasetData>(`datasets-data-${id}`);
+	return value ?? null;
+}
 
 export function useGetDataset(id?: string | number) {
-	const [dataset, setDataset] = useState<DatasetData | null>(null);
+	const enabled = typeof window !== "undefined" && !!id;
 
-	useEffect(() => {
-		if (!id || typeof window === "undefined") return;
-
-		let isMounted = true;
-
-		const load = async () => {
-			const data = await dbGet<DatasetData>(`datasets-data-${id}`);
-			if (isMounted) {
-				setDataset(data);
-			}
-		};
-
-		load();
-
-		return () => {
-			isMounted = false;
-		};
-	}, [id]);
-
-	return dataset;
+	return useQuery({
+		queryKey: ["dataset-data", id],
+		queryFn: () => fetchDataset(id as string | number),
+		enabled,
+		staleTime: 0, // toujours frais, on refetch si invalidé
+	});
 }

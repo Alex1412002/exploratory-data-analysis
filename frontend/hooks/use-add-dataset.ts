@@ -1,36 +1,74 @@
+// hooks/use-add-dataset.ts
 "use client";
 
-import { useCallback } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { dbSet } from "@/lib/indexed-db";
+import type { DatasetHeader } from "@/app/types/dataset";
 
 export function useAddDataset() {
-	const addDataset = useCallback(async (filename: string, size: string) => {
-		if (typeof window === "undefined") return null;
+	const queryClient = useQueryClient();
 
-		const id = Date.now();
-
-		// Récupère l'extension (en minuscule)
-		const match = filename.match(/\.([^.]+)$/);
-		const extension = match ? match[1].toLowerCase() : "";
-
-		// Supprime l'extension du nom
-		const name = filename.replace(/\.[^/.]+$/, "");
-
-		const uploaded_at = new Date().toISOString();
-
-		const header = {
-			type: "header" as const,
-			id,
-			name,
-			extension,
-			uploaded_at,
+	return useMutation({
+		// filename + size comme tu avais
+		mutationFn: async ({
+			filename,
 			size,
-		};
+		}: {
+			filename: string;
+			size: string;
+		}): Promise<DatasetHeader> => {
+			if (typeof window === "undefined") {
+				// on retourne un header “vide” juste pour le type
+				return {
+					type: "header",
+					id: 0,
+					name: filename,
+					extension: "",
+					uploaded_at: new Date().toISOString(),
+					size,
+					header_line: null,
+					data_type: null,
+					columns: null,
+					separator: null,
+					useful_columns: [],
+				};
+			}
 
-		await dbSet(`datasets-header-${id}`, header);
+			const id = Date.now();
 
-		return header;
-	}, []);
+			// extension
+			const match = filename.match(/\.([^.]+)$/);
+			const extension = match ? match[1].toLowerCase() : "";
 
-	return addDataset;
+			// nom sans extension
+			const name = filename.replace(/\.[^/.]+$/, "");
+
+			const uploaded_at = new Date().toISOString();
+
+			const header: DatasetHeader = {
+				type: "header",
+				id,
+				name,
+				extension,
+				uploaded_at,
+				size,
+				header_line: null,
+				data_type: null,
+				columns: null,
+				separator: null,
+				useful_columns: [], // important pour éviter les undefined
+			};
+
+			await dbSet(`datasets-header-${id}`, header);
+
+			return header;
+		},
+
+		onSuccess: (newHeader) => {
+			// 1) on invalide la liste
+			queryClient.invalidateQueries({ queryKey: ["dataset-headers"] });
+			// 2) on met aussi le détail directement en cache (optionnel mais cool)
+			queryClient.setQueryData(["dataset-header", newHeader.id], newHeader);
+		},
+	});
 }

@@ -3,30 +3,35 @@
 import { useEffect, useState } from "react";
 import { Button } from "../ui/button";
 import { CSVReader } from "./csv-reader";
-import {
-	Popover,
-	PopoverContent,
-	PopoverTrigger,
-} from "@/components/ui/popover";
-import { Checkbox } from "../ui/checkbox";
+import { Download } from "lucide-react";
+import { DatasetData, DatasetHeader } from "@/app/types/dataset";
+import ContentPanelSkeleton from "./content-panel-skeleton";
+import DatasetSettings from "./dataset-settings";
+import { DatasetSetup } from "./dataset-setup";
 
 type ContentPanelProps = {
-	dataset: {
-		id: number;
-		name: string;
-		content: string;
-		type?: string;
-		extension?: string;
-		size?: string;
-	} | null;
+	dataset: DatasetData | null;
+	header: DatasetHeader | null;
 };
 
-export function ContentPanel({ dataset }: ContentPanelProps) {
-	const [columns, setColumns] = useState<string[]>([]);
-	const [visibleCols, setVisibleCols] = useState<number[]>([]);
+export function ContentPanel({ dataset, header }: ContentPanelProps) {
+	const [detectedSeparator, setDetectedSeparator] = useState<string | null>(
+		null
+	);
+	const [detectedHeaderLine, setDetectedHeaderLine] = useState<boolean | null>(
+		null
+	);
+	const [firstLine, setFirstLine] = useState<string | null>(null);
 
 	// extraire les colonnes depuis le dataset
 	useEffect(() => {
+		if (!header || !dataset) return;
+		if (header.columns && header.separator) {
+			setDetectedSeparator(header.separator);
+			setDetectedHeaderLine(header.header_line);
+			return;
+		}
+
 		if (!dataset?.content) return;
 
 		const lines = dataset.content
@@ -36,28 +41,41 @@ export function ContentPanel({ dataset }: ContentPanelProps) {
 		if (lines.length === 0) return;
 
 		const sep = detectSeparator(lines[0]);
-		const header = lines[0].split(sep);
+		const firstLine = lines[0];
+		const cols = firstLine.split(sep);
+		setDetectedSeparator(sep);
+		setFirstLine(lines[0]);
+	}, [dataset, header]);
 
-		setColumns(header);
-		// toutes visibles par défaut
-		setVisibleCols(header.map((_, idx) => idx));
-	}, [dataset]);
+	const downloadDataset = () => {
+		if (!dataset) return;
+		const blob = new Blob([dataset.content], { type: "text/plain" });
+		const url = window.URL.createObjectURL(blob);
+		const a = document.createElement("a");
+		a.href = url;
+		a.download =
+			dataset.name + (dataset.extension ? `.${dataset.extension}` : "");
+		a.click();
+		window.URL.revokeObjectURL(url);
+	};
 
-	if (!dataset) {
-		return <p>Chargement du dataset...</p>;
+	if (!dataset || !header) {
+		return <ContentPanelSkeleton />;
 	}
 
-	const toggleColumn = (index: number, checked: boolean | string) => {
-		if (checked) {
-			// on ajoute la colonne
-			setVisibleCols((prev) =>
-				prev.includes(index) ? prev : [...prev, index].sort((a, b) => a - b)
-			);
-		} else {
-			// on retire la colonne
-			setVisibleCols((prev) => prev.filter((i) => i !== index));
-		}
-	};
+	if (header.data_type === null) {
+		return (
+			<>
+				<DatasetSetup
+					header={header}
+					detectedSeparator={detectedSeparator}
+					detectedHeaderLine={detectedHeaderLine}
+					firstLine={firstLine}
+				/>
+				<ContentPanelSkeleton />
+			</>
+		);
+	}
 
 	return (
 		<div className="space-y-4">
@@ -68,56 +86,17 @@ export function ContentPanel({ dataset }: ContentPanelProps) {
 						{dataset.extension ? `.${dataset.extension}` : ""}
 					</div>
 					<div className="text-slate-100/60 pt-1">{dataset.size}</div>
+					<Button
+						className="bg-slate-100/5 hover:bg-slate-100/10"
+						onClick={downloadDataset}
+					>
+						<Download />
+					</Button>
 				</div>
-				<Popover>
-					<PopoverTrigger asChild>
-						<Button className="bg-slate-100/10 hover:bg-slate-100/20">
-							Sélectionner colonnes
-						</Button>
-					</PopoverTrigger>
-					<PopoverContent className="w-80 bg-[#303034] pr-4">
-						<div className="space-y-2">
-							<div className="text-sm font-medium">Colonnes affichées</div>
-							<div className="max-h-60 overflow-auto space-y-2">
-								{columns.map((col, idx) => (
-									<label
-										key={idx}
-										className="flex items-center gap-2 text-sm cursor-pointer"
-									>
-										<Checkbox
-											checked={visibleCols.includes(idx)}
-											onCheckedChange={(checked) => toggleColumn(idx, checked)}
-										/>
-										<span className="truncate">
-											{col || `Colonne ${idx + 1}`}
-										</span>
-									</label>
-								))}
-							</div>
-							<div className="flex gap-2 pt-2">
-								<Button
-									variant="ghost"
-									size="sm"
-									onClick={() =>
-										setVisibleCols(columns.map((_, index) => index))
-									}
-								>
-									Tout
-								</Button>
-								<Button
-									variant="ghost"
-									size="sm"
-									onClick={() => setVisibleCols([])}
-								>
-									Rien
-								</Button>
-							</div>
-						</div>
-					</PopoverContent>
-				</Popover>
+				<DatasetSettings header={header} />
 			</div>
 
-			<CSVReader content={dataset.content} visibleColumns={visibleCols} />
+			<CSVReader content={dataset.content} datasetHeader={header} />
 		</div>
 	);
 }

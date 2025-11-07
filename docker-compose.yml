@@ -1,7 +1,9 @@
+version: "3.9"
+
 services:
-  eda_postgres:
-    image: postgres:16
-    container_name: eda_postgres_db
+  postgres:
+    image: postgres:latest
+    container_name: postgres_db
     restart: always
     env_file:
       - .env
@@ -12,23 +14,42 @@ services:
     networks:
       - backend
 
-  eda_nextjs:
+  nextjs:
     build:
       context: ./nextjs
       dockerfile: Dockerfile
-    container_name: eda_nextjs
+    container_name: nextjs_app
     restart: always
     ports:
       - "3000:3000"
     env_file:
       - .env
     depends_on:
-      - eda_postgres
+      - postgres
+      - minio
+    networks:
+      - backend
+    volumes:
+      - ./nextjs:/app
+
+  minio:
+    image: minio/minio:latest
+    container_name: minio
+    restart: always
+    env_file:
+      - .env
+    command: server /data --console-address ":9001"
+    ports:
+      - "9000:9000" # API S3
+      - "9001:9001" # Console web
+    volumes:
+      - minio_data:/data
     networks:
       - backend
 
 volumes:
   postgres_data:
+  minio_data:
 
 networks:
   backend:

@@ -4,3 +4,6 @@ spmf
 scikit-learn
 pytest
 pytest-cov
+matplotlib
+seaborn
+psutil

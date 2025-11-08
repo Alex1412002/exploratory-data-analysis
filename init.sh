@@ -10,7 +10,7 @@ else
 fi
 
 echo "➡️  Lancement du docker compose..."
-docker compose up -d
+docker compose up -d --build
 
 echo "⏳ Attente que MinIO soit démarré..."
 
@@ -48,4 +48,3 @@ docker run --rm \
     mc mb -p \"local/$MINIO_BUCKET\" || echo 'bucket déjà présent'
   "
 
-    

@@ -1,9 +1,7 @@
-version: "3.9"
-
 services:
   postgres:
     image: postgres:latest
-    container_name: postgres_db
+    container_name: postgres
     restart: always
     env_file:
       - .env
@@ -18,7 +16,7 @@ services:
     build:
       context: ./nextjs
       dockerfile: Dockerfile
-    container_name: nextjs_app
+    container_name: nextjs
     restart: always
     ports:
       - "3000:3000"
@@ -29,8 +27,6 @@ services:
       - minio
     networks:
       - backend
-    volumes:
-      - ./nextjs:/app
 
   minio:
     image: minio/minio:latest

@@ -1,6 +1,6 @@
 "use client";
 
-import Page from "@/components/page_layout";
+import Page from "@/components/page-layout";
 import Datasets from "./datasets";
 
 const DatasetsPage = () => {

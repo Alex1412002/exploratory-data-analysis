@@ -40,7 +40,9 @@ const NavSeparator = ({ className }: NavSeparatorProps) => {
 
 const Navbar = ({ className, children }: NavbarProps) => {
 	return (
-		<div className={`flex items-center space-x-2 ${className}`}>{children}</div>
+		<div className={`flex items-center space-x-2 w-full ${className}`}>
+			{children}
+		</div>
 	);
 };
 

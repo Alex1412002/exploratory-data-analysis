@@ -24,9 +24,7 @@ export default function RootLayout({
 			<body
 				className={`font-sans antialiased bg-background text-foreground h-full w-full overflow-hidden`}
 			>
-				<SessionProvider>
 					<Suspense>{children}</Suspense>
-				</SessionProvider>
 			</body>
 		</html>
 	);

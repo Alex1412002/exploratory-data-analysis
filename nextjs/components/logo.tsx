@@ -8,8 +8,12 @@ const Logo = () => {
 					<BarChart3 className="w-6 h-6 text-slate-100" />
 				</div>
 				<div>
-					<h1 className="text-2xl font-bold text-foreground">Pattern Mining</h1>
-					<p className="text-sm text-muted-foreground">Explorer & Analyzer</p>
+					<div className="flex flex-col">
+						<h1 className="text-2xl font-bold text-foreground whitespace-nowrap">
+							Pattern Mining
+						</h1>
+						<p className="text-sm text-muted-foreground">Explorer & Analyzer</p>
+					</div>
 				</div>
 			</div>
 		</div>

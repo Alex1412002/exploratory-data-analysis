@@ -21,13 +21,6 @@ export default function LoginPage() {
 
 	return (
 		<main className="mx-auto max-w-sm p-8 space-y-8">
-			{/* Gros titre */}
-			<h1 className="text-5xl md:text-6xl font-extrabold tracking-tight text-center">
-				<span className="bg-gradient-to-r from-blue-900 via-gray-700 to-gray-900 bg-clip-text text-transparent">
-					LateX Online
-				</span>
-			</h1>
-
 			{/* Formulaire */}
 			<form onSubmit={onSubmit} className="space-y-3">
 				<div className="space-y-1.5">

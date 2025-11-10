@@ -7,3 +7,46 @@ datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
 }
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  name      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  userServices UserService?
+
+  datasetHeaders DatasetHeader[]
+  datasetDatas DatasetData[]
+}
+
+model UserService {
+  id String @id @default(cuid())
+  userId String @unique
+  user   User   @relation(fields: [userId], references: [id])
+  passwordHash String
+}
+
+model DatasetHeader {
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  ownerId     String
+  owner       User     @relation(fields: [ownerId], references: [id])
+
+  datasetDatas DatasetData[]
+}
+
+model DatasetData {
+  id          String   @id @default(cuid())
+  headerId    String
+  header      DatasetHeader @relation(fields: [headerId], references: [id])
+  ownerId     String
+  owner       User     @relation(fields: [ownerId], references: [id])
+  dataPath    String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}

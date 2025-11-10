@@ -9,3 +9,5 @@ seaborn
 psutil
 fastapi
 uvicorn[standard]
+minio
+pydantic

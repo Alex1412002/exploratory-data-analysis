@@ -1,29 +1,27 @@
-// hooks/use-get-dataset-header.ts
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { dbGet } from "@/lib/indexed-db";
 import type { DatasetHeader } from "@/app/types/dataset";
+import { prettyFetch } from "@/lib/pretty-fetch";
 
-async function fetchDatasetHeader(
-	id: string | number
-): Promise<DatasetHeader | null> {
-	if (typeof window === "undefined") return null;
+async function fetchDatasetHeader(id: string): Promise<DatasetHeader> {
+	// prettyFetch renvoie déjà le JSON, pas un Response
+	const data = await prettyFetch<DatasetHeader>(
+		"/api/datasets/dataset-headers",
+		{
+			method: "POST",
+			body: { id },
+		}
+	);
 
-	const value = await dbGet<DatasetHeader>(`datasets-header-${id}`);
-	if (value && value.type === "header") {
-		return value;
-	}
-	return null;
+	return data;
 }
 
-export function useGetDatasetHeader(id?: string | number) {
-	const enabled = typeof window !== "undefined" && !!id;
-
+export function useGetDatasetHeader(id?: string) {
 	return useQuery({
-		queryKey: ["dataset-header"],
-		queryFn: () => fetchDatasetHeader(id as string | number),
-		enabled,
-		staleTime: 0, // toujours revalidé si invalidé
+		queryKey: ["dataset-header", id],
+		queryFn: () => fetchDatasetHeader(id!),
+		enabled: !!id,
+		staleTime: 60 * 1000, // 1 minute
 	});
 }

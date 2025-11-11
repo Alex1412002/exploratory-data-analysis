@@ -28,7 +28,7 @@ export function ContentPanel({ dataset, header }: ContentPanelProps) {
 		if (!header || !dataset) return;
 		if (header.columns && header.separator) {
 			setDetectedSeparator(header.separator);
-			setDetectedHeaderLine(header.header_line);
+			setDetectedHeaderLine(header.headerLine);
 			return;
 		}
 

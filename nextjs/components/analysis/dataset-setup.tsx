@@ -105,9 +105,9 @@ export const DatasetSetup = ({
 			...header,
 			type: "header",
 			separator: separator ?? null,
-			header_line: hasHeader,
+			headerLine: hasHeader,
 			columns: columns.length ? columns : null,
-			useful_columns: usefulColumns ?? [],
+			usefulColumns: usefulColumns ?? [],
 			data_type: "transactionnel",
 		};
 

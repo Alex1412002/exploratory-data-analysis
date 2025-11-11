@@ -8,6 +8,7 @@ import type { DatasetData } from "@/app/types/dataset";
 // Fonction de récupération de la data depuis IndexedDB
 async function fetchDataset(id: string | number): Promise<DatasetData | null> {
 	const value = await dbGet<DatasetData>(`datasets-data-${id}`);
+	if (!value) console.warn(`No dataset data found in IndexedDB for id ${id}`);
 	return value ?? null;
 }
 

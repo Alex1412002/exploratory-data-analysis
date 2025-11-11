@@ -18,7 +18,6 @@ model User {
   userServices UserService?
 
   datasetHeaders DatasetHeader[]
-  datasetDatas DatasetData[]
 }
 
 model UserService {
@@ -31,22 +30,16 @@ model UserService {
 model DatasetHeader {
   id          String   @id @default(cuid())
   name        String
-  description String?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+  columns     Json? // == String[]? prisma ne supporte pas les tableaux de string optionnel
+  usefulColumns Json? // == String[]?
+  separator   String?
+  headerLine  Json? // == String[]?
+  extension   String
+  size        Int
+  s3Key       String
   ownerId     String
   owner       User     @relation(fields: [ownerId], references: [id])
-
-  datasetDatas DatasetData[]
-}
-
-model DatasetData {
-  id          String   @id @default(cuid())
-  headerId    String
-  header      DatasetHeader @relation(fields: [headerId], references: [id])
-  ownerId     String
-  owner       User     @relation(fields: [ownerId], references: [id])
-  dataPath    String
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  data_type   String?
 }

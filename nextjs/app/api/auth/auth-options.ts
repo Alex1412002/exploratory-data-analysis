@@ -21,13 +21,16 @@ export const authOptions: NextAuthOptions = {
 					where: { email: credentials.email },
 					include: { userServices: true },
 				});
-				if (!user || !user.userServices || !user.userServices.passwordHash) return null;
+
+				if (!user || !user.userServices || !user.userServices.passwordHash)
+					return null;
 
 				const ok = await bcrypt.compare(
 					credentials.password,
 					user.userServices.passwordHash
 				);
 				if (!ok) return null;
+
 				return {
 					id: user.id,
 					name: user.name,
@@ -39,20 +42,21 @@ export const authOptions: NextAuthOptions = {
 	callbacks: {
 		async jwt({ token, user, account }) {
 			if (user) {
-				token.id = (user as any).id;
+				token.id = user.id;
 			}
-			// si login OAuth, tu peux stocker provider
-			if (account) token.provider = account.provider;
+			if (account) {
+				token.provider = account.provider;
+			}
 			return token;
 		},
 		async session({ session, token }) {
-			if (session.user) {
-				(session.user as any).id = token.id;
+			if (session.user && token.id) {
+				session.user.id = token.id;
 			}
 			return session;
 		},
 	},
 	pages: {
-		signIn: "/auth/signin", // page custom ci-dessous
+		signIn: "/auth/signin",
 	},
 };

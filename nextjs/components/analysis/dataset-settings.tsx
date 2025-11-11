@@ -15,8 +15,9 @@ interface DatasetSettingsProps {
 }
 
 const DatasetSettings = ({ header }: DatasetSettingsProps) => {
+	console.log("DatasetSettings header:", header);
 	const [visibleCols, setVisibleCols] = useState<number[]>(
-		header.useful_columns
+		header.usefulColumns
 	);
 	const editDatasetHeader = useEditDatasetHeader();
 	const toggleColumn = (idx: number, checked: boolean | "indeterminate") => {
@@ -27,7 +28,7 @@ const DatasetSettings = ({ header }: DatasetSettingsProps) => {
 		}
 		editDatasetHeader.mutate({
 			...header,
-			useful_columns: checked
+			usefulColumns: checked
 				? [...visibleCols, idx]
 				: visibleCols.filter((c) => c !== idx),
 		});
@@ -37,7 +38,7 @@ const DatasetSettings = ({ header }: DatasetSettingsProps) => {
 		setVisibleCols([]);
 		editDatasetHeader.mutate({
 			...header,
-			useful_columns: [],
+			usefulColumns: [],
 		});
 	};
 
@@ -46,7 +47,7 @@ const DatasetSettings = ({ header }: DatasetSettingsProps) => {
 		setVisibleCols(allCols);
 		editDatasetHeader.mutate({
 			...header,
-			useful_columns: allCols,
+			usefulColumns: allCols,
 		});
 	};
 

@@ -1,20 +1,20 @@
 export type DatasetHeader = {
 	type: "header";
-	id: number;
+	id: string;
 	name: string;
-	uploaded_at?: string;
+	createdAt?: string;
 	extension: string;
 	size: string;
-	header_line: boolean | null;
+	headerLine: boolean | null;
 	data_type: "transactionnel" | null;
 	columns: string[] | null;
 	separator: string | null;
-	useful_columns: number[];
+	usefulColumns: number[];
 };
 
 export type DatasetData = {
 	type: "data";
-	id: number;
+	id: string;
 	name: string;
 	content: string;
 	extension: string;

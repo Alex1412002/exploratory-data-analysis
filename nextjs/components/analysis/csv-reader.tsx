@@ -40,7 +40,7 @@ export function CSVReader({ content, datasetHeader }: CSVReaderProps) {
 	// fonction pour savoir si une colonne est visible
 	const isColVisible = (index: number) => {
 		if (!datasetHeader) return true;
-		return datasetHeader.useful_columns.includes(index);
+		return datasetHeader.usefulColumns.includes(index);
 	};
 
 	return (

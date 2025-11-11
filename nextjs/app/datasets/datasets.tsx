@@ -10,24 +10,6 @@ const Datasets = () => {
 	const { data: datasets = [], isLoading } = useGetDatasetHeaders();
 	const router = useRouter();
 
-	// On normalise + on trie du plus récent au plus ancien
-	const sortedDatasets = [...datasets]
-		.map((d) => {
-			return {
-				id: d.id,
-				name: d.name,
-				uploaded_at: d.uploaded_at,
-				size: d.size || "Taille inconnue",
-				extension: d.extension || "inconnu",
-			};
-		})
-		.filter((d) => d.id && d.name)
-		.sort((a, b) => {
-			const da = a.uploaded_at ? new Date(a.uploaded_at).getTime() : 0;
-			const db = b.uploaded_at ? new Date(b.uploaded_at).getTime() : 0;
-			return db - da;
-		}) as DatasetHeader[];
-
 	const formatDate = (dateStr?: string) => {
 		if (!dateStr) return "Date inconnue";
 		const d = new Date(dateStr);
@@ -61,7 +43,7 @@ const Datasets = () => {
 						</p>
 					</div>
 				</div>
-			) : sortedDatasets.length === 0 ? (
+			) : datasets.length === 0 ? (
 				<div className="rounded-lg border border-dashed p-8 text-center">
 					<p className="text-lg font-medium">
 						Vous n&apos;avez pas encore de datasets.
@@ -75,7 +57,7 @@ const Datasets = () => {
 				<>
 					<DataUploader />
 					<div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-						{sortedDatasets.map((dataset) => (
+						{datasets.map((dataset) => (
 							<Card
 								key={dataset.id}
 								className="rounded-lg border bg-card p-4 bg-slate-100/10 border-none cursor-pointer hover:bg-slate-100/20 transition-colors"
@@ -88,7 +70,7 @@ const Datasets = () => {
 										</h2>
 									</div>
 									<div className="flex items-center gap-4 text-xs text-muted-foreground">
-										<span>Importé le {formatDate(dataset.uploaded_at)}</span>
+										<span>Importé le {formatDate(dataset.createdAt)}</span>
 										<span>•</span>
 										<span>{dataset.size}</span>
 									</div>

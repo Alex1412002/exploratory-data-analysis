@@ -1,6 +1,4 @@
 import pandas as pd
-import numpy as np
-from typing import Callable
 
 
 class DataTransformer:
@@ -15,7 +13,7 @@ class DataTransformer:
 
     def clean(
         self,
-        dataframe: pd.Dataframe,
+        dataframe: pd.DataFrame,
         min_length: int = 1,
         remove_duplicates: bool = True,
         remove_missing: bool = True,
@@ -38,7 +36,11 @@ class DataTransformer:
                     subset=[group_col, "item"], keep="first"
                 )
 
-        dataframe = [trans for trans in dataframe if len(trans) >= min_length]
+        if min_length > 0:
+            transaction_col = dataframe.columns[0]
+            counts = dataframe.groupby(transaction_col).size()
+            valid_transactions = counts[counts >= min_length].index
+            dataframe = dataframe[dataframe[transaction_col].isin(valid_transactions)]
 
         return dataframe
 
@@ -92,7 +94,7 @@ class DataTransformer:
 
     def aggregate(
         self,
-        dataframe: pd.Dataframe,
+        dataframe: pd.DataFrame,
         group_by_column: str,
         item_column: str,
         data_type: str,

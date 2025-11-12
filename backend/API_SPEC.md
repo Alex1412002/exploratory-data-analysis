@@ -1,24 +1,24 @@
-# Spécification des Endpoints de l'API
+# API Endpoint Specification
 
 ## Base URL
-`http://localhost:8000`
+`http://localhost:8001`
 
 ---
 
-## Endpoints disponibles
+## Available Endpoints
 
-### 1. Root - Point d'entrée
+### 1. Root - API Entrypoint
 **GET** `/`
 
 #### Description
-Point d'entrée principal de l'API qui retourne les informations de base.
+Main API entrypoint that returns basic information.
 
-#### Requête
-- **Méthode**: GET
-- **Paramètres**: Aucun
-- **Body**: Aucun
+#### Request
+- **Method**: GET
+- **Parameters**: None
+- **Body**: None
 
-#### Réponse
+#### Response
 - **Status**: 200 OK
 - **Content-Type**: application/json
 
@@ -32,25 +32,25 @@ Point d'entrée principal de l'API qui retourne les informations de base.
 
 ---
 
-### 2. Health Check - Vérification d'état
+### 2. Health Check - Service Status
 **GET** `/health`
 
 #### Description
-Endpoint de vérification de l'état du backend. Permet de confirmer que le service est opérationnel.
+Health check endpoint to verify backend service is operational.
 
-#### Requête
-- **Méthode**: GET
-- **Paramètres**: Aucun
-- **Body**: Aucun
+#### Request
+- **Method**: GET
+- **Parameters**: None
+- **Body**: None
 
-#### Réponse
+#### Response
 - **Status**: 200 OK
 - **Content-Type**: application/json
 
 ```json
 {
     "status": "healthy",
-    "timestamp": "2025-11-10T14:30:00.123456",
+    "timestamp": "2025-11-12T14:30:00.123456",
     "service": "EDA Mining API"
 }
 ```
@@ -59,235 +59,238 @@ Endpoint de vérification de l'état du backend. Permet de confirmer que le serv
 
 ## Preprocessing Pipeline
 
-Le preprocessing est divisé en 4 étapes séquentielles :
+The preprocessing pipeline consists of 3 sequential steps:
 
-### 3. Étape 1 : Load - Chargement des données
-**POST** `/preprocessing/load`
-
-#### Description
-Charge un fichier depuis MinIO S3 et retourne un aperçu des données brutes.
-
-#### Requête
-- **Méthode**: POST
-- **Content-Type**: application/json
-
-#### Body
-```json
-{
-    "bucket_name": "datasets",
-    "file_path": "data/transactions.csv",
-    "data_type": "transactional",
-    "format_type": "auto"
-}
-```
-
-#### Paramètres du body
-| Champ | Type | Obligatoire | Description |
-|-------|------|-------------|-------------|
-| bucket_name | string | Oui | Nom du bucket MinIO |
-| file_path | string | Oui | Chemin du fichier dans le bucket |
-| data_type | string | Non | Type: "transactional" ou "sequential" (défaut: "transactional") |
-| format_type | string | Non | Format: "csv", "transaction", "basket", "auto" (défaut: "auto") |
-
-#### Réponse
-```json
-{
-    "success": true,
-    "message": "Données chargées avec succès",
-    "loaded_file_path": "loaded/transactions_loaded.json",
-    "data_preview": [
-        {"transaction_id": 0, "item": "bread"},
-        {"transaction_id": 0, "item": "milk"}
-    ],
-    "columns": ["transaction_id", "item"],
-    "row_count": 1000
-}
-```
-
----
-
-### 4. Étape 2 : Clean - Nettoyage des données
+### 3. Step 1: Clean - Data Cleaning
 **POST** `/preprocessing/clean`
 
 #### Description
-Nettoie les données : suppression des valeurs manquantes, normalisation des noms, tri par timestamp, suppression des doublons.
+Cleans data by removing missing values, normalizing item names, removing duplicates, and filtering by minimum transaction length.
 
-#### Requête
-- **Méthode**: POST
+#### Request
+- **Method**: POST
 - **Content-Type**: application/json
 
 #### Body
 ```json
 {
-    "bucket_name": "datasets",
-    "file_path": "loaded/transactions_loaded.json",
+    "bucket_name": "eda",
+    "file_path": "datasets/transactions.csv.txt",
     "data_type": "transactional",
+    "format_type": "auto",
+    "min_length": 1,
+    "remove_duplicates": true,
     "remove_missing": true,
-    "normalize_names": true,
-    "remove_duplicates": true
+    "normalize_names": true
 }
 ```
 
-#### Paramètres du body
-| Champ | Type | Obligatoire | Description |
-|-------|------|-------------|-------------|
-| bucket_name | string | Oui | Nom du bucket MinIO |
-| file_path | string | Oui | Chemin du fichier chargé |
-| data_type | string | Oui | Type: "transactional" ou "sequential" |
-| remove_missing | boolean | Non | Supprimer les valeurs manquantes (défaut: true) |
-| normalize_names | boolean | Non | Normaliser les noms (minuscules, trim) (défaut: true) |
-| remove_duplicates | boolean | Non | Supprimer doublons consécutifs pour séquentiel (défaut: true) |
+#### Body Parameters
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| bucket_name | string | Yes | MinIO bucket name |
+| file_path | string | Yes | File path in the bucket |
+| data_type | string | No | Type: "transactional" or "sequential" (default: "transactional") |
+| format_type | string | No | Format: "csv", "transaction", "basket", "auto" (default: "auto") |
+| min_length | integer | No | Minimum transaction/sequence length (default: 1) |
+| remove_duplicates | boolean | No | Remove duplicate items in transactions (default: true) |
+| remove_missing | boolean | No | Remove missing values (default: true) |
+| normalize_names | boolean | No | Normalize item names (lowercase, remove whitespace) (default: true) |
 
-#### Réponse
+#### Response
 ```json
 {
     "success": true,
-    "message": "Données nettoyées avec succès",
-    "cleaned_file_path": "cleaned/transactions_cleaned.json",
+    "message": "Data successfully cleaned",
+    "cleaned_file_path": "cleaned/transactions_cleaned.txt",
     "statistics": {
         "row_count": 950,
         "columns": ["transaction_id", "item"],
         "missing_values_removed": true,
         "normalized": true
     },
-    "sample_data": [...]
-}
-```
-
----
-
-### 5. Étape 3 : Aggregate - Agrégation des données
-**POST** `/preprocessing/aggregate`
-
-#### Description
-Agrège les données par transaction/utilisateur selon les colonnes spécifiées.
-
-**Transactionnel** : regroupe par ClientID et Date pour créer des ensembles d'items.
-**Séquentiel** : regroupe par UserID et trie par timestamp pour créer des séquences ordonnées.
-
-#### Requête
-- **Méthode**: POST
-- **Content-Type**: application/json
-
-#### Body - Exemple Transactionnel
-```json
-{
-    "bucket_name": "datasets",
-    "file_path": "cleaned/transactions_cleaned.json",
-    "data_type": "transactional",
-    "group_by_columns": ["transaction_id"],
-    "item_column": "item",
-    "timestamp_column": null
-}
-```
-
-#### Body - Exemple Séquentiel
-```json
-{
-    "bucket_name": "datasets",
-    "file_path": "cleaned/sequences_cleaned.json",
-    "data_type": "sequential",
-    "group_by_columns": ["user_id"],
-    "item_column": "page",
-    "timestamp_column": "timestamp"
-}
-```
-
-#### Paramètres du body
-| Champ | Type | Obligatoire | Description |
-|-------|------|-------------|-------------|
-| bucket_name | string | Oui | Nom du bucket MinIO |
-| file_path | string | Oui | Chemin du fichier nettoyé |
-| data_type | string | Oui | Type: "transactional" ou "sequential" |
-| group_by_columns | array[string] | Oui | Colonnes pour grouper (ex: ["ClientID", "Date"]) |
-| item_column | string | Oui | Colonne contenant les items/events |
-| timestamp_column | string | Non | Colonne timestamp (pour séquentiel) |
-
-#### Réponse
-```json
-{
-    "success": true,
-    "message": "Données agrégées avec succès",
-    "aggregated_file_path": "aggregated/transactions_aggregated.json",
-    "statistics": {
-        "data_type": "transactional",
-        "number_transactions": 100,
-        "number_unique_items": 25,
-        "avg_length": 4.5,
-        "min_length": 2,
-        "max_length": 8
-    },
-    "sample_transactions": [
-        ["bread", "milk", "butter"],
-        ["apple", "banana"],
-        ["bread", "cheese", "wine"]
+    "sample_data": [
+        {"transaction_id": 0, "item": "bread"},
+        {"transaction_id": 0, "item": "milk"}
     ]
 }
 ```
 
 ---
 
-### 6. Étape 4 : Transform - Transformation des données
-**POST** `/preprocessing/transform`
+### 4. Step 2: Aggregate - Data Aggregation
+**POST** `/preprocessing/aggregate`
 
 #### Description
-Transforme les données finales : filtre par longueur minimale, segmente les séquences trop longues.
+Aggregates data by transaction/user according to specified columns.
 
-#### Requête
-- **Méthode**: POST
+**Transactional**: Groups by transaction_id to create item sets.
+**Sequential**: Groups by user_id and orders by timestamp to create ordered sequences.
+
+#### Request
+- **Method**: POST
+- **Content-Type**: application/json
+
+#### Body - Transactional Example
+```json
+{
+    "bucket_name": "eda",
+    "file_path": "cleaned/transactions_cleaned.txt",
+    "data_type": "transactional",
+    "format_type": "auto",
+    "group_by_column": "transaction_id",
+    "item_column": "item",
+    "order_by_column": null
+}
+```
+
+#### Body - Sequential Example
+```json
+{
+    "bucket_name": "eda",
+    "file_path": "cleaned/sequences_cleaned.txt",
+    "data_type": "sequential",
+    "format_type": "auto",
+    "group_by_column": "user_id",
+    "item_column": "page",
+    "order_by_column": "timestamp"
+}
+```
+
+#### Body Parameters
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| bucket_name | string | Yes | MinIO bucket name |
+| file_path | string | Yes | Path to cleaned file |
+| data_type | string | No | Type: "transactional" or "sequential" (default: "transactional") |
+| format_type | string | No | Format: "csv", "transaction", "basket", "auto" (default: "auto") |
+| group_by_column | string | Yes | Column to group by (e.g., "transaction_id", "user_id") |
+| item_column | string | Yes | Column containing items/events |
+| order_by_column | string | No | Column to order by for sequential data (e.g., "timestamp") |
+
+#### Response
+```json
+{
+    "success": true,
+    "message": "Data successfully aggregated",
+    "aggregated_file_path": "aggregated/transactions_aggregated.txt",
+    "statistics": {
+        "row_count": 100,
+        "columns": ["transaction_id", "items"]
+    },
+    "sample_data": [
+        {"transaction_id": 0, "items": ["bread", "milk", "butter"]},
+        {"transaction_id": 1, "items": ["bread", "coffee"]}
+    ]
+}
+```
+
+---
+
+### 5. Step 3: Binarize - Binary Matrix Transformation
+**POST** `/preprocessing/binarize`
+
+#### Description
+Transforms aggregated data into a binary matrix where rows represent transactions/sequences and columns represent items. Cell values are 1 if item is present, 0 otherwise.
+
+#### Request
+- **Method**: POST
 - **Content-Type**: application/json
 
 #### Body
 ```json
 {
-    "bucket_name": "datasets",
-    "file_path": "aggregated/transactions_aggregated.json",
+    "bucket_name": "eda",
+    "file_path": "aggregated/transactions_aggregated.txt",
     "data_type": "transactional",
-    "binarize": false,
-    "numerical_columns": null,
-    "max_sequence_length": 50,
-    "min_length": 2
+    "format_type": "auto",
+    "transaction_column": "transaction_id",
+    "item_columns": ["item"]
 }
 ```
 
-#### Paramètres du body
-| Champ | Type | Obligatoire | Description |
-|-------|------|-------------|-------------|
-| bucket_name | string | Oui | Nom du bucket MinIO |
-| file_path | string | Oui | Chemin du fichier agrégé |
-| data_type | string | Oui | Type: "transactional" ou "sequential" |
-| binarize | boolean | Non | Binariser colonnes numériques (défaut: false) |
-| numerical_columns | array[string] | Non | Colonnes à binariser |
-| max_sequence_length | integer | Non | Longueur max des séquences (segmentation) |
-| min_length | integer | Non | Longueur minimale (défaut: 1) |
+#### Body Parameters
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| bucket_name | string | Yes | MinIO bucket name |
+| file_path | string | Yes | Path to aggregated file |
+| data_type | string | No | Type: "transactional" or "sequential" (default: "transactional") |
+| format_type | string | No | Format: "csv", "transaction", "basket", "auto" (default: "auto") |
+| transaction_column | string | Yes | Column name containing transaction/sequence IDs |
+| item_columns | list[string] | Yes | List of columns containing items |
 
-#### Réponse
+#### Response
 ```json
 {
     "success": true,
-    "message": "Données transformées avec succès",
-    "transformed_file_path": "preprocessed/transactions_preprocessed.json",
+    "message": "Data successfully transformed into binary matrix",
+    "binarized_file_path": "binary_matrices/transactions_binary_matrix.txt",
     "statistics": {
-        "data_type": "transactional",
-        "number_transactions": 95,
-        "number_unique_items": 25,
-        "avg_length": 4.8,
-        "min_length": 2,
-        "max_length": 8,
-        "total_items": 456
+        "row_count": 100,
+        "columns": ["bread", "milk", "butter", "coffee"]
     },
-    "sample_transactions": [
-        ["bread", "milk", "butter"],
-        ["apple", "banana"]
+    "sample_data": [
+        {"bread": 1, "milk": 1, "butter": 1, "coffee": 0},
+        {"bread": 1, "milk": 0, "butter": 0, "coffee": 1}
     ]
 }
 ```
 
 ---
 
-## Erreurs communes
+## Error Responses
 
-Tous les endpoints peuvent retourner :
-- **400**: Paramètres invalides ou colonnes manquantes
-- **404**: Fichier introuvable dans le bucket
-- **500**: Erreur interne lors du traitement
+All endpoints may return the following error responses:
+
+### 400 Bad Request
+```json
+{
+    "detail": "Invalid request parameters"
+}
+```
+
+### 404 Not Found
+```json
+{
+    "detail": "Non existent file {file_path} in the bucket {bucket_name}"
+}
+```
+
+### 422 Unprocessable Content
+```json
+{
+    "detail": "A parameter value might be null"
+}
+```
+
+### 500 Internal Server Error
+```json
+{
+    "detail": "Error while processing: {error_message}"
+}
+```
+
+---
+
+## Data Flow
+
+```
+Raw Data (CSV/TXT)
+    ↓
+[1. Clean] → Cleaned Data (TXT)
+    ↓
+[2. Aggregate] → Aggregated Data (TXT)
+    ↓
+[3. Binarize] → Binary Matrix (TXT)
+```
+
+---
+
+## Notes
+
+- All files are stored in MinIO S3-compatible storage
+- The `format_type` parameter with value "auto" automatically detects the file format
+- For transactional data: each transaction is a set of items (no order)
+- For sequential data: each sequence is an ordered list of items
+- Cleaned files use CSV format with .txt extension
+- All preprocessing responses include sample data (first 10 rows) for verification

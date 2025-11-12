@@ -22,7 +22,13 @@ class PreprocessRequest(BaseModel):
     remove_missing: bool = Field(default=True, description="Delete missing values")
     normalize_names: bool = Field(default=True, description="Normalize items names")
 
-    items_column: list[str] = Field(..., description="Columns containing items/events")
+    transaction_column: str = Field(
+        ..., description="Column containing the transaction id"
+    )
+    position_column: str = Field(
+        ..., description="Column to get items positions for sequentiel dataset"
+    )
+    item_columns: list[str] = Field(..., description="Columns containing items/events")
 
 
 class PreprocessResponse(BaseModel):

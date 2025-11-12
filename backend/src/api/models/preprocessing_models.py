@@ -25,7 +25,7 @@ class PreprocessingResponse(BaseModel):
     success: bool
     message: str
     statistics: dict
-    sample_data: dict
+    sample_data: list
 
 
 class CleanRequest(PreprocessingRequest):
@@ -75,10 +75,8 @@ class AggregateRequest(PreprocessingRequest):
     Aggregate request
     """
 
-    group_by_column: str = Field(
-        ..., description="Column name to group by (transaction_id or user_id)"
-    )
-    item_column: str = Field(..., description="Column containing items")
+    group_by_column: str = Field(default="transaction_id", description="Column name to group by (transaction_id or user_id)")
+    item_column: str = Field(default="item", description="Column containing items")
     order_by_column: str = Field(
         default=None, description="Column to order by (for sequential data)"
     )

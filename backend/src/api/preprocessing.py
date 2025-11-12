@@ -17,6 +17,43 @@ from pathlib import Path
 
 router = APIRouter(prefix="/preprocessing", tags=["preprocessing"])
 
+def get_file(minio_client: MinioClient, request: CleanRequest | BinarizeRequest | AggregateRequest):
+    if not minio_client.file_exists(request.bucket_name, request.file_path):
+        raise HTTPException(
+            status_code=404,
+            detail=f"Non existent file {request.file_path} in the bucket {request.bucket_name}",
+        )
+
+    file_buffer = minio_client.get_file(request.bucket_name, request.file_path)
+
+    loader = DataLoader(
+            file_buffer=file_buffer,
+            data_type=request.data_type,
+        )
+        
+    dataframe = loader.load(format_type=request.format_type)
+
+    return dataframe
+
+def put_file(dataframe: pd.DataFrame, minio_client: MinioClient, bucket_name: str, file_path: str, subfolder: str, suffix: str):
+    txt_buffer = BytesIO()
+    dataframe.to_csv(txt_buffer, index=False)
+    txt_data = txt_buffer.getvalue()
+
+    original_path = Path(file_path)
+    output_path = (
+        f"{subfolder}/{original_path.stem.replace('_loaded', '')}{suffix}"
+    )
+
+    txt_buffer.seek(0)
+    minio_client.put_file(
+        bucket_name,
+        output_path,
+        txt_buffer,
+        len(txt_data),
+    )
+
+    return output_path
 
 @router.post("/clean", response_model=CleanResponse)
 async def clean_endpoint(request: CleanRequest):
@@ -25,31 +62,13 @@ async def clean_endpoint(request: CleanRequest):
     """
     try:
         minio_client = MinioClient()
-        print("Received clean request:", request)
-        if not minio_client.file_exists(request.bucket_name, request.file_path):
-            raise HTTPException(
-                status_code=404,
-                detail=f"Non existent file {request.file_path} in the bucket {request.bucket_name}",
-            )
 
-        file_buffer = minio_client.get_file(request.bucket_name, request.file_path)
-        
-        # Charger les données
-        loader = DataLoader(
-            file_buffer=file_buffer,
-            data_type=request.data_type,
-        )
-        df = loader.load(format_type=request.format_type)
-        data = json.loads(file_buffer.read().decode("utf-8"))
-        df = pd.DataFrame(data["dataframe"])
+        dataframe = get_file(minio_client, request)
 
-        print("Data loaded, starting cleaning process")
-        print(df.head())
-        
         transformer = DataTransformer()
 
-        df = transformer.clean(
-            df,
+        dataframe = transformer.clean(
+            dataframe,
             request.min_length,
             request.remove_duplicates,
             request.remove_missing,
@@ -57,29 +76,11 @@ async def clean_endpoint(request: CleanRequest):
             request.data_type,
         )
 
-        cleaned_data = {
-            "dataframe": df.to_dict(orient="records"),
-            "data_type": request.data_type,
-        }
-
-        json_data = json.dumps(cleaned_data, ensure_ascii=False, indent=2)
-        json_buffer = BytesIO(json_data.encode("utf-8"))
-
-        original_path = Path(request.file_path)
-        output_path = (
-            f"cleaned/{original_path.stem.replace('_loaded', '')}_cleaned.json"
-        )
-
-        minio_client.put_file(
-            request.bucket_name,
-            output_path,
-            json_buffer,
-            len(json_data.encode("utf-8")),
-        )
+        output_path = put_file(dataframe, minio_client, request.bucket_name, request.file_path, "cleaned", "_cleaned.txt")
 
         statistics = {
-            "row_count": len(df),
-            "columns": df.columns.tolist(),
+            "row_count": len(dataframe),
+            "columns": dataframe.columns.tolist(),
             "missing_values_removed": request.remove_missing,
             "normalized": request.normalize_names,
         }
@@ -89,7 +90,7 @@ async def clean_endpoint(request: CleanRequest):
             message="Data succesfully cleaned",
             cleaned_file_path=output_path,
             statistics=statistics,
-            sample_data=df.head(10).to_dict(orient="records"),
+            sample_data=dataframe.head(10).to_dict(orient="records"),
         )
 
     except HTTPException:
@@ -106,46 +107,21 @@ async def binarize_endpoint(request: BinarizeRequest):
     try:
         minio_client = MinioClient()
 
-        if not minio_client.file_exists(request.bucket_name, request.file_path):
-            raise HTTPException(
-                status_code=404,
-                detail=f"Non existent aggregated file {request.file_path} in the bucket {request.bucket_name}",
-            )
-
-        file_buffer = minio_client.get_file(request.bucket_name, request.file_path)
-
-        loader = DataLoader(
-            file_buffer=file_buffer,
-            data_type=request.data_type,
-        )
-        df = loader.load(format_type=request.format_type)
-        data = json.loads(file_buffer.read().decode("utf-8"))
-        df = pd.DataFrame(data["dataframe"])
+        dataframe = get_file(minio_client, request)
 
         transformer = DataTransformer()
 
-        binary_matrix = transformer.binarize(
-            df,
+        dataframe = transformer.binarize(
+            dataframe,
             request.transaction_column,
             request.item_columns,
         )
 
-        json_data = json.dumps(binary_matrix, ensure_ascii=False, indent=2)
-        json_buffer = BytesIO(json_data.encode("utf-8"))
-
-        original_path = Path(request.file_path)
-        output_path = f"binary_matrices/{original_path.stem.replace('_cleaned', '')}_binary_matrix.json"
-
-        minio_client.put_file(
-            request.bucket_name,
-            output_path,
-            json_buffer,
-            len(json_data.encode("utf-8")),
-        )
+        output_path = put_file(dataframe, minio_client, request.bucket_name, request.file_path, "binary_matrices", "_binary_matrix.txt")
 
         statistics = {
-            "row_count": len(binary_matrix),
-            "columns": binary_matrix.columns.tolist(),
+            "row_count": len(dataframe),
+            "columns": dataframe.columns.tolist(),
         }
 
         return BinarizeResponse(
@@ -153,7 +129,7 @@ async def binarize_endpoint(request: BinarizeRequest):
             message="Data succesfully transformed into binary matrix",
             binarized_file_path=output_path,
             statistics=statistics,
-            sample_data=binary_matrix.head(10).to_dict(orient="records"),
+            sample_data=dataframe.head(10).to_dict(orient="records"),
         )
 
     except HTTPException:
@@ -170,49 +146,23 @@ async def aggregate_endpoint(request: AggregateRequest):
     try:
         minio_client = MinioClient()
 
-        if not minio_client.file_exists(request.bucket_name, request.file_path):
-            raise HTTPException(
-                status_code=404,
-                detail=f"Non existent cleaned file {request.file_path} in the bucket {request.bucket_name}",
-            )
-
-        file_buffer = minio_client.get_file(request.bucket_name, request.file_path)
-
-        # Charger les données
-        loader = DataLoader(
-            file_buffer=file_buffer,
-            data_type=request.data_type,
-        )
-        df = loader.load(format_type=request.format_type)
-        data = json.loads(file_buffer.read().decode("utf-8"))
-        df = pd.DataFrame(data["dataframe"])
+        dataframe = get_file(minio_client, request)
 
         transformer = DataTransformer()
 
-        aggregated_data = transformer.aggregate(
-            df,
+        dataframe = transformer.aggregate(
+            dataframe,
             request.group_by_column,
             request.item_column,
             request.data_type,
             request.order_by_column,
         )
 
-        json_data = json.dumps(aggregated_data, ensure_ascii=False, indent=2)
-        json_buffer = BytesIO(json_data.encode("utf-8"))
-
-        original_path = Path(request.file_path)
-        output_path = f"binary_matrices/{original_path.stem.replace('_cleaned', '')}_binary_matrix.json"
-
-        minio_client.put_file(
-            request.bucket_name,
-            output_path,
-            json_buffer,
-            len(json_data.encode("utf-8")),
-        )
+        output_path = put_file(dataframe, minio_client, request.bucket_name, request.file_path, "aggregated", "_aggregated.txt")
 
         statistics = {
-            "row_count": len(aggregated_data),
-            "columns": aggregated_data.columns.tolist(),
+            "row_count": len(dataframe),
+            "columns": dataframe.columns.tolist(),
         }
 
         return AggregateResponse(
@@ -220,7 +170,7 @@ async def aggregate_endpoint(request: AggregateRequest):
             message="Data succesfully aggregated",
             aggregated_file_path=output_path,
             statistics=statistics,
-            sample_data=aggregated_data.head(10).to_dict(orient="records"),
+            sample_data=dataframe.head(10).to_dict(orient="records"),
         )
 
     except HTTPException:

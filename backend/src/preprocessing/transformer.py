@@ -23,11 +23,19 @@ class DataTransformer:
         """
         Clean transactions.
         """
+        dataframe = dataframe.copy()
+        
         if remove_missing:
             dataframe = dataframe.dropna()
 
         if normalize_names and "item" in dataframe.columns:
-            dataframe["item"] = dataframe["item"].astype(str).str.strip().str.lower()
+            dataframe["item"] = (
+                dataframe["item"]
+                .astype(str)
+                .str.strip()
+                .str.replace(r'\s+', '', regex=True)
+                .str.lower()
+            )
 
         if data_type == "sequential":
             if remove_duplicates:
@@ -69,10 +77,12 @@ class DataTransformer:
         """
         if transaction_column not in dataframe.columns:
             raise ValueError(f"Column '{transaction_column}' not found in DataFrame")
-        if item_columns not in dataframe.columns:
-            raise ValueError(f"One of the '{item_columns}' not found in DataFrame")
-
-        dataframe_copy = dataframe[[transaction_column, item_columns]].copy()
+        for col in item_columns:
+                if col not in dataframe.columns:
+                    raise ValueError(f"Column '{col}' not found in DataFrame")
+                
+        columns_to_select = [transaction_column] + list(item_columns)
+        dataframe_copy = dataframe[columns_to_select].copy()
 
         # add a presence indicator
         dataframe_copy["presence"] = 1

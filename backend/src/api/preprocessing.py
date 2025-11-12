@@ -25,7 +25,7 @@ async def clean_endpoint(request: CleanRequest):
     """
     try:
         minio_client = MinioClient()
-
+        print("Received clean request:", request)
         if not minio_client.file_exists(request.bucket_name, request.file_path):
             raise HTTPException(
                 status_code=404,
@@ -33,7 +33,7 @@ async def clean_endpoint(request: CleanRequest):
             )
 
         file_buffer = minio_client.get_file(request.bucket_name, request.file_path)
-
+        
         # Charger les données
         loader = DataLoader(
             file_buffer=file_buffer,
@@ -43,6 +43,9 @@ async def clean_endpoint(request: CleanRequest):
         data = json.loads(file_buffer.read().decode("utf-8"))
         df = pd.DataFrame(data["dataframe"])
 
+        print("Data loaded, starting cleaning process")
+        print(df.head())
+        
         transformer = DataTransformer()
 
         df = transformer.clean(

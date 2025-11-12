@@ -35,6 +35,42 @@ class CleanResponse(BaseModel):
     sample_data: dict
 
 
+class BinarizeRequest(BaseModel):
+    """
+    Binarize request
+    """
+
+    bucket_name: str = Field(..., description="MinIO bucket name")
+    cleaned_file_path: str = Field(
+        ..., description="File path of cleaned dataset in the bucket"
+    )
+    data_type: str = Field(
+        default="transactional",
+        description="Data type: 'transactional' or 'sequential'",
+    )
+    format_type: str = Field(
+        default="auto", description="File format: 'csv', 'transaction', 'basket'"
+    )
+    transaction_column: str = Field(
+        ..., description="Column name of the transaction ID"
+    )
+    item_columns: list[str] = Field(
+        ..., description="List of all columns containing items"
+    )
+
+
+class BinarizeResponse(BaseModel):
+    """
+    Binarize response
+    """
+
+    success: bool
+    message: str
+    binarized_file_path: str
+    statistics: dict
+    sample_data: dict
+
+
 class PreprocessRequest(BaseModel):
     """
     Preprocessing request

@@ -26,7 +26,7 @@ const STEP_VARIANTS = {
 	exit: { opacity: 0, x: -40 },
 };
 
-type Step = 0 | 1 | 2 | 3;
+type Step = 0 | 1 | 2 | 3 | 4; // +1 étape
 
 const headersIndicators = [
 	"id",
@@ -57,16 +57,13 @@ export const isFirstLineHeader = (
 		.map((c) => c.trim().toLowerCase());
 	const nbCols = firstCols.length;
 
-	// 1️⃣ Indicateurs connus
 	if (firstCols.some((col) => headersIndicators.includes(col))) return true;
 	if (firstCols.some((col) => dataIndicators.includes(col))) return false;
 
-	// 2️⃣ Si la première ligne contient des nombres purs → pas un header
 	const numberPattern = /^-?\d+(\.\d+)?$/;
 	const numberCount = firstCols.filter((c) => numberPattern.test(c)).length;
 	if (numberCount > 0) return false;
 
-	// 3️⃣ Si on a des lignes suivantes, on compare leur "nature"
 	if (firstFiveLines && firstFiveLines.length > 1) {
 		const dataLines = firstFiveLines.slice(1);
 		const dataSamples = dataLines
@@ -82,20 +79,13 @@ export const isFirstLineHeader = (
 					.map((cols) => cols.filter(isNumeric).length / nbCols)
 					.reduce((a, b) => a + b, 0) / dataSamples.length;
 
-			// Si la première ligne contient beaucoup moins de chiffres que les suivantes
 			if (dataNumericRatioAvg - firstNumericRatio > 0.4) return true;
-
-			// Si les ratios sont proches, c’est probablement pas un header
 			if (Math.abs(dataNumericRatioAvg - firstNumericRatio) < 0.1) return false;
 		}
 	}
 
-	// 4️⃣ Vérifie le style des colonnes (snake_case, camelCase, etc.)
 	const looksLikeHeader = firstCols.every(
-		(col) =>
-			/^[a-zA-Z0-9 _-]+$/.test(col) && // pas de caractères exotiques
-			col.length > 0 &&
-			col.length < 50 // évite des "phrases" entières
+		(col) => /^[a-zA-Z0-9 _-]+$/.test(col) && col.length > 0 && col.length < 50
 	);
 
 	return looksLikeHeader;
@@ -109,7 +99,16 @@ export const DatasetSetup = ({
 }: DatasetSettingsProps) => {
 	const editHeader = useEditDatasetHeader();
 	const [open, setOpen] = useState(false);
+
+	// étapes
 	const [step, setStep] = useState<Step>(0);
+
+	// NEW : choix du type
+	const [datasetType, setDatasetType] = useState<
+		"transactionnel" | "sequenciel"
+	>(
+		(header.data_type as any) === "sequenciel" ? "sequenciel" : "transactionnel"
+	);
 
 	// normalise le séparateur détecté
 	const initialSeparator =
@@ -151,8 +150,9 @@ export const DatasetSetup = ({
 		}
 	}, [rawColumns, hasHeader]);
 
+	// ⚠️ la détection du header se fait maintenant à l'étape 2
 	useEffect(() => {
-		if (step != 1) return;
+		if (step !== 2) return;
 		const predict = isFirstLineHeader(
 			firstLine || "",
 			firstFiveLines,
@@ -160,7 +160,7 @@ export const DatasetSetup = ({
 		);
 		setDetectedHeaderLine(predict);
 		setHasHeader(predict);
-	}, [step]);
+	}, [step]); // eslint-disable-line react-hooks/exhaustive-deps
 
 	const handleToggleUseful = (index: number, checked: boolean | string) => {
 		if (checked) {
@@ -180,7 +180,7 @@ export const DatasetSetup = ({
 		});
 	};
 
-	const goNext = () => setStep((s) => (s === 3 ? 3 : ((s + 1) as Step)));
+	const goNext = () => setStep((s) => (s === 4 ? 4 : ((s + 1) as Step)));
 	const goPrev = () => setStep((s) => (s === 0 ? 0 : ((s - 1) as Step)));
 
 	const handleFinish = async () => {
@@ -191,16 +191,13 @@ export const DatasetSetup = ({
 			headerLine: hasHeader,
 			columns: columns.length ? columns : null,
 			usefulColumns: usefulColumns ?? [],
-			data_type: "transactionnel",
+			data_type: datasetType, // ✅ on enregistre le type choisi
 		};
-
-		console.log("Final header:", finalHeader);
 
 		await editHeader.mutateAsync(finalHeader);
 		setOpen(false);
 	};
 
-	// petit helper pour afficher la première ligne selon le sep choisi
 	const renderFirstLine = () => {
 		if (!firstLine) return null;
 		return (
@@ -230,9 +227,9 @@ export const DatasetSetup = ({
 					</p>
 				</DialogHeader>
 
-				{/* steps indicator */}
+				{/* steps indicator (5 steps now) */}
 				<div className="flex gap-2 mb-4">
-					{[0, 1, 2, 3].map((i) => (
+					{[0, 1, 2, 3, 4].map((i) => (
 						<div
 							key={i}
 							className={`h-1 flex-1 rounded-full transition-colors ${
@@ -242,10 +239,9 @@ export const DatasetSetup = ({
 					))}
 				</div>
 
-				{/* scrollable area */}
 				<div className="relative flex-1 overflow-y-auto pr-2">
 					<AnimatePresence mode="wait">
-						{/* Étape 0 : séparateur */}
+						{/* Étape 0 : type */}
 						{step === 0 && (
 							<motion.div
 								key="step-0"
@@ -257,7 +253,61 @@ export const DatasetSetup = ({
 								className="space-y-3"
 							>
 								<h2 className="font-medium text-slate-50">
-									Étape 1 : Détection du séparateur
+									Étape 1 : Type de dataset
+								</h2>
+								<p className="text-sm text-slate-200/60">
+									Choisissez le type d&apos;analyse principal.
+								</p>
+
+								<div className="flex gap-3">
+									<button
+										onClick={() => setDatasetType("transactionnel")}
+										className={`px-3 py-2 rounded text-sm border ${
+											datasetType === "transactionnel"
+												? "bg-slate-100 text-black border-slate-100"
+												: "bg-slate-100/5 text-slate-100/70 border-slate-100/10"
+										}`}
+									>
+										Transactionnel
+										<div className="text-xs opacity-70">
+											Panier, items par transaction
+										</div>
+									</button>
+
+									<button
+										onClick={() => setDatasetType("sequenciel")}
+										className={`px-3 py-2 rounded text-sm border ${
+											datasetType === "sequenciel"
+												? "bg-slate-100 text-black border-slate-100"
+												: "bg-slate-100/5 text-slate-100/70 border-slate-100/10"
+										}`}
+									>
+										Séquentiel
+										<div className="text-xs opacity-70">
+											Événements ordonnés (timestamp)
+										</div>
+									</button>
+								</div>
+
+								<p className="text-xs text-slate-200/50">
+									Vous pourrez modifier ce choix plus tard si nécessaire.
+								</p>
+							</motion.div>
+						)}
+
+						{/* Étape 1 : séparateur */}
+						{step === 1 && (
+							<motion.div
+								key="step-1"
+								variants={STEP_VARIANTS}
+								initial="initial"
+								animate="animate"
+								exit="exit"
+								transition={{ duration: 0.2 }}
+								className="space-y-3"
+							>
+								<h2 className="font-medium text-slate-50">
+									Étape 2 : Détection du séparateur
 								</h2>
 								<p className="text-sm text-slate-200/60">
 									Nous avons détecté le séparateur{" "}
@@ -291,10 +341,10 @@ export const DatasetSetup = ({
 							</motion.div>
 						)}
 
-						{/* Étape 1 : header ? */}
-						{step === 1 && (
+						{/* Étape 2 : header ? */}
+						{step === 2 && (
 							<motion.div
-								key="step-1"
+								key="step-2"
 								variants={STEP_VARIANTS}
 								initial="initial"
 								animate="animate"
@@ -303,7 +353,7 @@ export const DatasetSetup = ({
 								className="space-y-3"
 							>
 								<h2 className="font-medium text-slate-50">
-									Étape 2 : Ligne d&apos;en-tête
+									Étape 3 : Ligne d&apos;en-tête
 								</h2>
 								<p className="text-sm text-slate-200/60">
 									Le fichier {detectedHeaderLine ? "semble" : "ne semble pas"}{" "}
@@ -364,10 +414,10 @@ export const DatasetSetup = ({
 							</motion.div>
 						)}
 
-						{/* Étape 2 : config colonnes */}
-						{step === 2 && (
+						{/* Étape 3 : config colonnes */}
+						{step === 3 && (
 							<motion.div
-								key="step-2"
+								key="step-3"
 								variants={STEP_VARIANTS}
 								initial="initial"
 								animate="animate"
@@ -376,7 +426,7 @@ export const DatasetSetup = ({
 								className="space-y-3"
 							>
 								<h2 className="font-medium text-slate-50">
-									Étape 3 : Configurer les colonnes
+									Étape 4 : Configurer les colonnes
 								</h2>
 								<p className="text-sm text-slate-200/60">
 									{hasHeader
@@ -412,10 +462,10 @@ export const DatasetSetup = ({
 							</motion.div>
 						)}
 
-						{/* Étape 3 : colonnes utiles */}
-						{step === 3 && (
+						{/* Étape 4 : colonnes utiles */}
+						{step === 4 && (
 							<motion.div
-								key="step-3"
+								key="step-4"
 								variants={STEP_VARIANTS}
 								initial="initial"
 								animate="animate"
@@ -424,7 +474,7 @@ export const DatasetSetup = ({
 								className="space-y-3"
 							>
 								<h2 className="font-medium text-slate-50">
-									Étape 4 : Sélectionner les colonnes utiles
+									Étape 5 : Sélectionner les colonnes utiles
 								</h2>
 								<p className="text-sm text-slate-200/60">
 									Sélectionnez uniquement les colonnes que vous souhaitez
@@ -485,7 +535,7 @@ export const DatasetSetup = ({
 						Précédent
 					</Button>
 
-					{step < 3 ? (
+					{step < 4 ? (
 						<Button
 							onClick={goNext}
 							className="bg-slate-100 text-black hover:bg-slate-100/80"

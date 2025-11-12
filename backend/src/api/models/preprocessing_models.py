@@ -1,6 +1,40 @@
 from pydantic import BaseModel, Field
 
 
+class CleanRequest(BaseModel):
+    """
+    Clean request
+    """
+
+    bucket_name: str = Field(..., description="MinIO bucket name")
+    file_path: str = Field(..., description="File path in the bucket")
+    data_type: str = Field(
+        default="transactional",
+        description="Data type: 'transactional' or 'sequential'",
+    )
+    format_type: str = Field(
+        default="auto", description="File format: 'csv', 'transaction', 'basket'"
+    )
+    min_length: int = Field(default=1, description="Minimal length")
+    remove_duplicates: bool = Field(
+        default=True, description="Delete duplicata in transactions"
+    )
+    remove_missing: bool = Field(default=True, description="Delete missing values")
+    normalize_names: bool = Field(default=True, description="Normalize items names")
+
+
+class CleanResponse(BaseModel):
+    """
+    Clean response
+    """
+
+    success: bool
+    message: str
+    cleaned_file_path: str
+    statistics: dict
+    sample_data: dict
+
+
 class PreprocessRequest(BaseModel):
     """
     Preprocessing request

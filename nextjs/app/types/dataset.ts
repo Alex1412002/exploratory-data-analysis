@@ -1,3 +1,5 @@
+import { PreprocessingStatus } from "@/lib/generated/prisma/enums";
+
 export type DatasetHeader = {
 	type: "header";
 	id: string;
@@ -10,6 +12,7 @@ export type DatasetHeader = {
 	columns: string[] | null;
 	separator: string | null;
 	usefulColumns: number[];
+	preprocessing: PreprocessingStatus;
 };
 
 export type DatasetData = {

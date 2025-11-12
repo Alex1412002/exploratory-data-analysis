@@ -4,6 +4,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "../../auth/auth-options"; // adapte le chemin
 import { prisma } from "@/prisma/client";
 import { Prisma } from "@/lib/generated/prisma/client";
+import { deleteFromS3 } from "@/lib/s3";
 
 // GET → tous les headers du user
 export async function GET() {
@@ -61,12 +62,16 @@ export async function PUT(req: Request) {
 		columns,
 		usefulColumns,
 		data_type,
+		separator,
+		headerLine
 	}: {
 		id?: string;
 		name?: string;
 		columns?: unknown;
 		usefulColumns?: unknown;
 		data_type?: string | null;
+		separator?: string | null;
+		headerLine?: boolean | null;
 	} = body;
 
 	if (!id) {
@@ -107,6 +112,8 @@ export async function PUT(req: Request) {
 	const updated = await prisma.datasetHeader.update({
 		where: { id },
 		data: {
+			separator,
+			headerLine,
 			// si name est undefined, on ne touche pas
 			...(typeof name !== "undefined" ? { name } : {}),
 			...(typeof data_type !== "undefined" ? { data_type } : {}),
@@ -120,4 +127,40 @@ export async function PUT(req: Request) {
 	});
 
 	return NextResponse.json(updated, { status: 200 });
+}
+
+export async function DELETE(req: Request) {
+	const session = await getServerSession(authOptions);
+	if (!session?.user?.id) {
+		return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+	}
+
+	const { id } = await req.json();
+	if (!id) {
+		return NextResponse.json({ error: "Missing id" }, { status: 400 });
+	}
+
+	// récupérer le header pour avoir le s3Key
+	const header = await prisma.datasetHeader.findFirst({
+		where: {
+			id,
+			ownerId: session.user.id,
+		},
+	});
+
+	if (!header) {
+		return NextResponse.json({ error: "Not found" }, { status: 404 });
+	}
+
+	// 1) supprimer dans S3 (si s3Key présent)
+	if (header.s3Key) {
+		await deleteFromS3(header.s3Key);
+	}
+
+	// 2) supprimer en base
+	await prisma.datasetHeader.delete({
+		where: { id: header.id },
+	});
+
+	return NextResponse.json({ ok: true }, { status: 200 });
 }

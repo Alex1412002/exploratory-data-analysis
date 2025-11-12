@@ -65,7 +65,7 @@ const TopMenu = ({ currentPage, onAnalysisButtonClick }: TopMenuProps) => {
 							onClick={handleLogout}
 						>
 							<LogOut className="w-4 h-4" />
-							<div>Se déconnecter</div>
+							<div className="text-sm">Se déconnecter</div>
 						</div>
 					</PopoverContent>
 				</Popover>

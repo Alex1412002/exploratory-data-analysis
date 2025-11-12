@@ -1,34 +1,40 @@
+// hooks/use-delete-dataset.ts
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { prettyFetch } from "@/lib/pretty-fetch";
+import { dbDelete } from "@/lib/indexed-db"; // adapte le nom si c'est dbDel / dbRemove
 
-/**
- * Deletes dataset-related data from cache (and optionally the backend)
- *
- * Usage:
- * const deleteDataset = useDeleteDataset();
- * deleteDataset.mutate(id);
- */
-export const useDeleteDataset = () => {
+export function useDeleteDataset() {
 	const queryClient = useQueryClient();
 
 	return useMutation({
-		// mutation function receives the id
 		mutationFn: async (id: string) => {
-			// 🔹 Optional: call your API to delete the dataset server-side
-			// await fetch(`/api/datasets/${id}`, { method: "DELETE" });
+			// 1) appel API
+			await prettyFetch("/api/datasets/dataset-headers", {
+				method: "DELETE",
+				body: { id },
+			});
 
-			// return id for onSuccess cleanup
+			// 2) supprimer du cache IndexedDB
+			if (typeof window !== "undefined") {
+				try {
+					await dbDelete(`datasets-header-${id}`);
+					await dbDelete(`datasets-data-${id}`);
+				} catch (err) {
+					console.warn("Failed to delete from IndexedDB", err);
+				}
+			}
+
 			return id;
 		},
 
-		onSuccess: (id: string) => {
-			queryClient.removeQueries({ queryKey: [`datasets-data-${id}`] });
-			queryClient.removeQueries({ queryKey: [`datasets-header-${id}`] });
-		},
-
-		onError: (error) => {
-			console.error("Failed to delete dataset:", error);
+		onSuccess: (id) => {
+			// 3) invalider la liste
+			queryClient.invalidateQueries({ queryKey: ["dataset-headers"] });
+			// 4) enlever le détail du cache
+			queryClient.removeQueries({ queryKey: ["dataset-header", id] });
+			queryClient.removeQueries({ queryKey: ["dataset-data", id] });
 		},
 	});
-};
+}

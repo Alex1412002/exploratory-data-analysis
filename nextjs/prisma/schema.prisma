@@ -27,6 +27,11 @@ model UserService {
   passwordHash String
 }
 
+enum PreprocessingStatus {
+  NONE
+  IN_PROGRESS
+  DONE
+}
 model DatasetHeader {
   id          String   @id @default(cuid())
   name        String
@@ -35,11 +40,12 @@ model DatasetHeader {
   columns     Json? // == String[]? prisma ne supporte pas les tableaux de string optionnel
   usefulColumns Json? // == String[]?
   separator   String?
-  headerLine  Json? // == String[]?
+  headerLine  Boolean?
   extension   String
   size        Int
   s3Key       String
   ownerId     String
   owner       User     @relation(fields: [ownerId], references: [id])
   data_type   String?
+  preprocessing PreprocessingStatus @default(NONE)
 }

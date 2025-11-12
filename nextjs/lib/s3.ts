@@ -4,6 +4,7 @@ import {
 	PutObjectCommand,
 	CreateBucketCommand,
 	HeadBucketCommand,
+    DeleteObjectCommand,
 } from "@aws-sdk/client-s3";
 
 const endpoint = process.env.S3_ENDPOINT!;
@@ -58,4 +59,12 @@ export async function uploadToS3(params: {
 	await s3Client.send(command);
 
 	return `${bucket}/${params.key}`;
+}
+
+export async function deleteFromS3(key: string) {
+	const command = new DeleteObjectCommand({
+		Bucket: bucket,
+		Key: key,
+	});
+	await s3Client.send(command);
 }

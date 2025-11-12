@@ -9,13 +9,17 @@ import { DatasetHeader } from "@/app/types/dataset";
 import { useState } from "react";
 import { Settings } from "lucide-react";
 import { useEditDatasetHeader } from "@/hooks/use-edit-dataset-header";
+import {
+	Tooltip,
+	TooltipContent,
+	TooltipTrigger,
+} from "@/components/ui/tooltip";
 
 interface DatasetSettingsProps {
 	header: DatasetHeader;
 }
 
 const DatasetSettings = ({ header }: DatasetSettingsProps) => {
-	console.log("DatasetSettings header:", header);
 	const [visibleCols, setVisibleCols] = useState<number[]>(
 		header.usefulColumns
 	);
@@ -53,12 +57,18 @@ const DatasetSettings = ({ header }: DatasetSettingsProps) => {
 
 	return (
 		<Popover>
-			<PopoverTrigger asChild>
-				<Button className="bg-slate-100/10 hover:bg-slate-100/20 cursor-pointer">
-					<Settings />
-				</Button>
-			</PopoverTrigger>
-			<PopoverContent className="w-80 bg-[#303034] pr-4 border border-slate-100/10">
+			<Tooltip>
+				<TooltipTrigger asChild>
+					<PopoverTrigger asChild>
+						<Button className="bg-slate-100/10 hover:bg-slate-100/20 cursor-pointer">
+							<Settings />
+						</Button>
+					</PopoverTrigger>
+				</TooltipTrigger>
+				<TooltipContent>Paramètres du dataset</TooltipContent>
+			</Tooltip>
+
+			<PopoverContent className="w-80 bg-[#303034] pr-4 border border-slate-100/10 mr-4">
 				<div className="space-y-2">
 					<div className="text-sm font-medium">Colonnes affichées</div>
 					<div className="max-h-60 overflow-auto space-y-2">

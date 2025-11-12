@@ -18,11 +18,11 @@ export function CSVReader({ content, datasetHeader }: CSVReaderProps) {
 		return <p className="text-sm text-muted-foreground">Fichier vide.</p>;
 	}
 
-	const separator = detectSeparator(rows[0]);
+	const separator = datasetHeader.separator!;
 	const parsed = rows.map((row) => row.split(separator));
 
-	const header = parsed[0] ?? [];
-	const dataRows = parsed.slice(1);
+	const header = datasetHeader.columns!;
+	const dataRows = datasetHeader.headerLine ? parsed.slice(1) : parsed;
 
 	const pageSize = 100;
 	const [page, setPage] = useState(0);

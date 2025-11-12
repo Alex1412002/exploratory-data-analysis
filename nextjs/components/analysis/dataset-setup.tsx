@@ -16,8 +16,8 @@ import type { DatasetHeader } from "@/app/types/dataset";
 interface DatasetSettingsProps {
 	header: DatasetHeader;
 	detectedSeparator: string | null;
-	detectedHeaderLine: boolean | null;
 	firstLine: string | null;
+	firstFiveLines: string[] | null;
 }
 
 const STEP_VARIANTS = {
@@ -28,11 +28,84 @@ const STEP_VARIANTS = {
 
 type Step = 0 | 1 | 2 | 3;
 
+const headersIndicators = [
+	"id",
+	"name",
+	"age",
+	"first_name",
+	"last_name",
+	"email",
+	"date",
+	"country",
+	"city",
+	"region",
+	"state",
+	"zipcode",
+];
+
+const dataIndicators = ["null", "no", "yes", "true", "false", "0", "1"];
+
+export const isFirstLineHeader = (
+	firstLine: string,
+	firstFiveLines: string[] | null,
+	separator: string
+): boolean => {
+	if (!firstLine) return false;
+
+	const firstCols = firstLine
+		.split(separator)
+		.map((c) => c.trim().toLowerCase());
+	const nbCols = firstCols.length;
+
+	// 1️⃣ Indicateurs connus
+	if (firstCols.some((col) => headersIndicators.includes(col))) return true;
+	if (firstCols.some((col) => dataIndicators.includes(col))) return false;
+
+	// 2️⃣ Si la première ligne contient des nombres purs → pas un header
+	const numberPattern = /^-?\d+(\.\d+)?$/;
+	const numberCount = firstCols.filter((c) => numberPattern.test(c)).length;
+	if (numberCount > 0) return false;
+
+	// 3️⃣ Si on a des lignes suivantes, on compare leur "nature"
+	if (firstFiveLines && firstFiveLines.length > 1) {
+		const dataLines = firstFiveLines.slice(1);
+		const dataSamples = dataLines
+			.map((line) => line.split(separator).map((v) => v.trim().toLowerCase()))
+			.filter((cols) => cols.length === nbCols);
+
+		if (dataSamples.length > 0) {
+			const isNumeric = (val: string) => numberPattern.test(val);
+			const firstNumericRatio = firstCols.filter(isNumeric).length / nbCols;
+
+			const dataNumericRatioAvg =
+				dataSamples
+					.map((cols) => cols.filter(isNumeric).length / nbCols)
+					.reduce((a, b) => a + b, 0) / dataSamples.length;
+
+			// Si la première ligne contient beaucoup moins de chiffres que les suivantes
+			if (dataNumericRatioAvg - firstNumericRatio > 0.4) return true;
+
+			// Si les ratios sont proches, c’est probablement pas un header
+			if (Math.abs(dataNumericRatioAvg - firstNumericRatio) < 0.1) return false;
+		}
+	}
+
+	// 4️⃣ Vérifie le style des colonnes (snake_case, camelCase, etc.)
+	const looksLikeHeader = firstCols.every(
+		(col) =>
+			/^[a-zA-Z0-9 _-]+$/.test(col) && // pas de caractères exotiques
+			col.length > 0 &&
+			col.length < 50 // évite des "phrases" entières
+	);
+
+	return looksLikeHeader;
+};
+
 export const DatasetSetup = ({
 	header,
 	detectedSeparator,
-	detectedHeaderLine,
-	firstLine
+	firstLine,
+	firstFiveLines,
 }: DatasetSettingsProps) => {
 	const editHeader = useEditDatasetHeader();
 	const [open, setOpen] = useState(false);
@@ -43,9 +116,8 @@ export const DatasetSetup = ({
 		detectedSeparator === "\\t" ? "\t" : detectedSeparator || ",";
 
 	const [separator, setSeparator] = useState<string>(initialSeparator);
-	const [hasHeader, setHasHeader] = useState<boolean>(
-		detectedHeaderLine === true
-	);
+	const [hasHeader, setHasHeader] = useState<boolean>(false);
+	const [detectedHeaderLine, setDetectedHeaderLine] = useState<boolean>(false);
 	const [wantsToCreateHeader, setWantsToCreateHeader] =
 		useState<boolean>(false);
 
@@ -79,6 +151,17 @@ export const DatasetSetup = ({
 		}
 	}, [rawColumns, hasHeader]);
 
+	useEffect(() => {
+		if (step != 1) return;
+		const predict = isFirstLineHeader(
+			firstLine || "",
+			firstFiveLines,
+			separator
+		);
+		setDetectedHeaderLine(predict);
+		setHasHeader(predict);
+	}, [step]);
+
 	const handleToggleUseful = (index: number, checked: boolean | string) => {
 		if (checked) {
 			setUsefulColumns((prev) =>
@@ -104,12 +187,14 @@ export const DatasetSetup = ({
 		const finalHeader: DatasetHeader = {
 			...header,
 			type: "header",
-			separator: separator ?? null,
+			separator: separator,
 			headerLine: hasHeader,
 			columns: columns.length ? columns : null,
 			usefulColumns: usefulColumns ?? [],
 			data_type: "transactionnel",
 		};
+
+		console.log("Final header:", finalHeader);
 
 		await editHeader.mutateAsync(finalHeader);
 		setOpen(false);
@@ -315,7 +400,10 @@ export const DatasetSetup = ({
 											{firstLine && (
 												<p className="text-[10px] text-slate-200/40 truncate max-w-36">
 													valeur ligne 1 :{" "}
-													{firstLine.split(separator)[idx] ?? ""}
+													{(hasHeader
+														? firstFiveLines?.[1] || firstLine
+														: firstLine
+													).split(separator)[idx] ?? ""}
 												</p>
 											)}
 										</div>
@@ -390,16 +478,18 @@ export const DatasetSetup = ({
 				{/* footer actions */}
 				<div className="flex justify-between pt-4">
 					<Button
-						variant="ghost"
 						onClick={goPrev}
 						disabled={step === 0}
-						className="text-slate-100/70"
+						className="text-slate-100/70 hover:bg-slate-100/10 bg-transparent"
 					>
 						Précédent
 					</Button>
 
 					{step < 3 ? (
-						<Button onClick={goNext} className="bg-slate-100 text-black">
+						<Button
+							onClick={goNext}
+							className="bg-slate-100 text-black hover:bg-slate-100/80"
+						>
 							Suivant
 						</Button>
 					) : (

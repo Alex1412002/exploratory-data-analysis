@@ -9,8 +9,11 @@ type EditDatasetHeaderInput = {
 	id: string;
 	name?: string;
 	columns?: string[] | null;
+	headerLine: boolean | null;
 	usefulColumns?: number[] | null;
 	data_type?: string | null;
+	separator?: string | null;
+	preprocessing?: string | null;
 };
 
 export function useEditDatasetHeader() {
@@ -27,8 +30,10 @@ export function useEditDatasetHeader() {
 						id: input.id,
 						name: input.name,
 						columns: input.columns ?? undefined,
+						headerLine: input.headerLine,
 						usefulColumns: input.usefulColumns ?? undefined,
 						data_type: input.data_type,
+						separator: input.separator,
 					},
 				}
 			);

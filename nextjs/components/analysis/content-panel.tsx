@@ -8,6 +8,8 @@ import { DatasetData, DatasetHeader } from "@/app/types/dataset";
 import ContentPanelSkeleton from "./content-panel-skeleton";
 import DatasetSettings from "./dataset-settings";
 import { DatasetSetup } from "./dataset-setup";
+import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
+import PreprocessingButton from "./preprocessing-button";
 
 type ContentPanelProps = {
 	dataset: DatasetData | null;
@@ -22,6 +24,7 @@ export function ContentPanel({ dataset, header }: ContentPanelProps) {
 		null
 	);
 	const [firstLine, setFirstLine] = useState<string | null>(null);
+	const [firstFiveLines, setFirstFiveLines] = useState<string[] | null>(null);
 
 	// extraire les colonnes depuis le dataset
 	useEffect(() => {
@@ -45,6 +48,7 @@ export function ContentPanel({ dataset, header }: ContentPanelProps) {
 		const cols = firstLine.split(sep);
 		setDetectedSeparator(sep);
 		setFirstLine(lines[0]);
+		setFirstFiveLines(lines.slice(0, 5));
 	}, [dataset, header]);
 
 	const downloadDataset = () => {
@@ -69,8 +73,8 @@ export function ContentPanel({ dataset, header }: ContentPanelProps) {
 				<DatasetSetup
 					header={header}
 					detectedSeparator={detectedSeparator}
-					detectedHeaderLine={detectedHeaderLine}
 					firstLine={firstLine}
+					firstFiveLines={firstFiveLines}
 				/>
 				<ContentPanelSkeleton />
 			</>
@@ -86,12 +90,18 @@ export function ContentPanel({ dataset, header }: ContentPanelProps) {
 						{dataset.extension ? `.${dataset.extension}` : ""}
 					</div>
 					<div className="text-slate-100/60 pt-1">{dataset.size}</div>
-					<Button
-						className="bg-slate-100/5 hover:bg-slate-100/10"
-						onClick={downloadDataset}
-					>
-						<Download />
-					</Button>
+					<Tooltip>
+						<TooltipTrigger asChild>
+							<Button
+								className="bg-slate-100/5 hover:bg-slate-100/10"
+								onClick={downloadDataset}
+							>
+								<Download />
+							</Button>
+						</TooltipTrigger>
+						<TooltipContent>Télécharger le dataset</TooltipContent>
+					</Tooltip>
+					<PreprocessingButton header={header} />
 				</div>
 				<DatasetSettings header={header} />
 			</div>

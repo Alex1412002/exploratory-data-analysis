@@ -1,26 +1,16 @@
 "use client";
 
 import { DataUploader } from "@/components/data-uploader";
-import { Card } from "@/components/ui/card";
 import { useGetDatasetHeaders } from "@/hooks/use-get-dataset-headers";
-import { useRouter } from "next/navigation";
-import type { DatasetHeader } from "../types/dataset";
+import { DatasetCard } from "@/components/datasets/datasets-card";
+import { useDeleteDataset } from "@/hooks/use-delete-dataset";
 
 const Datasets = () => {
 	const { data: datasets = [], isLoading } = useGetDatasetHeaders();
-	const router = useRouter();
+	const { mutate: deleteDataset } = useDeleteDataset();
 
-	const formatDate = (dateStr?: string) => {
-		if (!dateStr) return "Date inconnue";
-		const d = new Date(dateStr);
-		if (Number.isNaN(d.getTime())) return "Date inconnue";
-		return d.toLocaleString("fr-FR", {
-			day: "2-digit",
-			month: "short",
-			year: "numeric",
-			hour: "2-digit",
-			minute: "2-digit",
-		});
+	const handleDeleteDataset = async (id: string) => {
+		deleteDataset(id);
 	};
 
 	return (
@@ -58,24 +48,11 @@ const Datasets = () => {
 					<DataUploader />
 					<div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
 						{datasets.map((dataset) => (
-							<Card
+							<DatasetCard
 								key={dataset.id}
-								className="rounded-lg border bg-card p-4 bg-slate-100/10 border-none cursor-pointer hover:bg-slate-100/20 transition-colors"
-								onClick={() => router.push(`/analysis/${dataset.id}`)}
-							>
-								<div className="space-y-3">
-									<div className="flex items-start justify-between gap-2">
-										<h2 className="font-semibold leading-tight break-all">
-											{dataset.name}
-										</h2>
-									</div>
-									<div className="flex items-center gap-4 text-xs text-muted-foreground">
-										<span>Importé le {formatDate(dataset.createdAt)}</span>
-										<span>•</span>
-										<span>{dataset.size}</span>
-									</div>
-								</div>
-							</Card>
+								dataset={dataset}
+								onDelete={handleDeleteDataset}
+							/>
 						))}
 					</div>
 				</>

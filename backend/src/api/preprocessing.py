@@ -215,7 +215,7 @@ async def aggregate_endpoint(request: AggregateRequest):
         return AggregateResponse(
             success=True,
             message="Data succesfully aggregated",
-            binarized_file_path=output_path,
+            aggregated_file_path=output_path,
             statistics=statistics,
             sample_data=aggregated_data.head(10).to_dict(orient="records"),
         )

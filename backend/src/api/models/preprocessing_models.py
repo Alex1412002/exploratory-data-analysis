@@ -3,7 +3,7 @@ from pydantic import BaseModel, Field
 
 class PreprocessingRequest(BaseModel):
     """
-    Preprocessing base class
+    Preprocessing request base class
     """
 
     bucket_name: str = Field(..., description="MinIO bucket name")
@@ -15,6 +15,17 @@ class PreprocessingRequest(BaseModel):
     format_type: str = Field(
         default="auto", description="File format: 'csv', 'transaction', 'basket'"
     )
+
+
+class PreprocessingResponse(BaseModel):
+    """
+    Preprocessing response base class
+    """
+
+    success: bool
+    message: str
+    statistics: dict
+    sample_data: dict
 
 
 class CleanRequest(PreprocessingRequest):
@@ -30,16 +41,12 @@ class CleanRequest(PreprocessingRequest):
     normalize_names: bool = Field(default=True, description="Normalize items names")
 
 
-class CleanResponse(BaseModel):
+class CleanResponse(PreprocessingResponse):
     """
     Clean response
     """
 
-    success: bool
-    message: str
     cleaned_file_path: str
-    statistics: dict
-    sample_data: dict
 
 
 class BinarizeRequest(PreprocessingRequest):
@@ -55,16 +62,12 @@ class BinarizeRequest(PreprocessingRequest):
     )
 
 
-class BinarizeResponse(BaseModel):
+class BinarizeResponse(PreprocessingResponse):
     """
     Binarize response
     """
 
-    success: bool
-    message: str
     binarized_file_path: str
-    statistics: dict
-    sample_data: dict
 
 
 class AggregateRequest(PreprocessingRequest):
@@ -78,6 +81,14 @@ class AggregateRequest(PreprocessingRequest):
     item_columns: list[str] = Field(
         ..., description="List of all columns containing items"
     )
+
+
+class AggregateResponse(PreprocessingResponse):
+    """
+    Aggregate response
+    """
+
+    aggregated_file_path: str
 
 
 class PreprocessRequest(BaseModel):

@@ -1,9 +1,9 @@
 from pydantic import BaseModel, Field
 
 
-class CleanRequest(BaseModel):
+class PreprocessingRequest(BaseModel):
     """
-    Clean request
+    Preprocessing request base class
     """
 
     bucket_name: str = Field(..., description="MinIO bucket name")
@@ -15,6 +15,24 @@ class CleanRequest(BaseModel):
     format_type: str = Field(
         default="auto", description="File format: 'csv', 'transaction', 'basket'"
     )
+
+
+class PreprocessingResponse(BaseModel):
+    """
+    Preprocessing response base class
+    """
+
+    success: bool
+    message: str
+    statistics: dict
+    sample_data: dict
+
+
+class CleanRequest(PreprocessingRequest):
+    """
+    Clean request
+    """
+
     min_length: int = Field(default=1, description="Minimal length")
     remove_duplicates: bool = Field(
         default=True, description="Delete duplicata in transactions"
@@ -23,16 +41,55 @@ class CleanRequest(BaseModel):
     normalize_names: bool = Field(default=True, description="Normalize items names")
 
 
-class CleanResponse(BaseModel):
+class CleanResponse(PreprocessingResponse):
     """
     Clean response
     """
 
-    success: bool
-    message: str
     cleaned_file_path: str
-    statistics: dict
-    sample_data: dict
+
+
+class BinarizeRequest(PreprocessingRequest):
+    """
+    Binarize request
+    """
+
+    transaction_column: str = Field(
+        ..., description="Column name of the transaction ID"
+    )
+    item_columns: list[str] = Field(
+        ..., description="List of all columns containing items"
+    )
+
+
+class BinarizeResponse(PreprocessingResponse):
+    """
+    Binarize response
+    """
+
+    binarized_file_path: str
+
+
+class AggregateRequest(PreprocessingRequest):
+    """
+    Aggregate request
+    """
+
+    group_by_column: str = Field(
+        ..., description="Column name to group by (transaction_id or user_id)"
+    )
+    item_column: str = Field(..., description="Column containing items")
+    order_by_column: str = Field(
+        default=None, description="Column to order by (for sequential data)"
+    )
+
+
+class AggregateResponse(PreprocessingResponse):
+    """
+    Aggregate response
+    """
+
+    aggregated_file_path: str
 
 
 class PreprocessRequest(BaseModel):

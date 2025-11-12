@@ -1,6 +1,5 @@
 import pytest
 import pandas as pd
-import numpy as np
 
 from src.preprocessing.transformer import DataTransformer
 
@@ -19,226 +18,260 @@ class TestDataTransformer:
 
     def test_clean_basic(self, transformer):
         """
-        Test basic cleaning.
+        Test basic cleaning with transactional data.
         """
-        transactions = [["PAIN", "lait", "Beurre"], ["pain", "LAIT"]]
-        cleaned = transformer.clean_transactions(transactions)
+        df = pd.DataFrame(
+            {
+                "transaction_id": ["T1", "T1", "T2", "T2"],
+                "item": ["BREAD", "Milk", "bread", "BUTTER"],
+            }
+        )
+        cleaned = transformer.clean(
+            df, normalize_names=True, remove_duplicates=True, data_type="transactional"
+        )
 
-        assert cleaned[0] == ["pain", "lait", "beurre"]
-        assert cleaned[1] == ["pain", "lait"]
+        assert "bread" in cleaned["item"].values
+        assert "milk" in cleaned["item"].values
+        assert "butter" in cleaned["item"].values
 
-    def test_clean_removes_whitespace(self, transformer):
+    def test_clean_removes_missing(self, transformer):
         """
-        Test deleting spaces.
+        Test that missing values are removed.
         """
-        transactions = [["  pain  ", " lait", "beurre "]]
-        cleaned = transformer.clean_transactions(transactions)
+        df = pd.DataFrame(
+            {"transaction_id": ["T1", "T1", "T2"], "item": ["bread", None, "milk"]}
+        )
+        cleaned = transformer.clean(df, remove_missing=True)
 
-        assert cleaned[0] == ["pain", "lait", "beurre"]
+        assert len(cleaned) == 2
+        assert cleaned["item"].notna().all()
 
-    def test_clean_removes_duplicates(self, transformer):
+    def test_clean_normalizes_names(self, transformer):
         """
-        Test deleting duplicata.
+        Test that item names are normalized to lowercase.
         """
-        transactions = [["pain", "lait", "pain", "beurre", "lait"]]
-        cleaned = transformer.clean_transactions(transactions, remove_duplicates=True)
+        df = pd.DataFrame(
+            {"transaction_id": ["T1", "T1"], "item": ["  BREAD  ", "MiLk"]}
+        )
+        cleaned = transformer.clean(df, normalize_names=True)
 
-        assert cleaned[0] == ["pain", "lait", "beurre"]
-
-    def test_clean_keeps_duplicates_when_asked(self, transformer):
-        """
-        Test keeping duplicata if asked.
-        """
-        transactions = [["pain", "lait", "pain"]]
-        cleaned = transformer.clean_transactions(transactions, remove_duplicates=False)
-
-        assert len(cleaned[0]) == 3
-        assert cleaned[0].count("pain") == 2
+        assert "bread" in cleaned["item"].values
+        assert "milk" in cleaned["item"].values
 
     def test_clean_min_length(self, transformer):
         """
-        Test filetering by min length.
+        Test filtering by minimum transaction length.
         """
-        transactions = [["a"], ["a", "b"], ["a", "b", "c"]]
-        cleaned = transformer.clean_transactions(transactions, min_length=2)
-
-        assert len(cleaned) == 2
-        assert ["a"] not in cleaned
-
-    def test_clean_empty_items(self, transformer):
-        """
-        Test with empty items.
-        """
-        transactions = [["a", "", "b", "  ", "c"]]
-        cleaned = transformer.clean_transactions(transactions)
-
-        assert cleaned[0] == ["a", "b", "c"]
-
-    def test_clean_empty_transaction(self, transformer):
-        """
-        Test with empty transactions.
-        """
-        transactions = [[], ["a", "b"]]
-        cleaned = transformer.clean_transactions(transactions, min_length=1)
-
-        assert len(cleaned) == 1
-        assert cleaned[0] == ["a", "b"]
-
-    def test_filter_by_frequency_basic(self, transformer):
-        """
-        Test basic frequency filtering.
-        """
-        transactions = [["a", "b"], ["a", "c"], ["a", "d"], ["b", "c"]]
-        # Support 0.5 = 2 transactions
-        filtered = transformer.filter_by_frequency(transactions, min_support=0.5)
-
-        # Only 'a' (3/4) and 'b', 'c' (2/4) are frequent
-        all_items = set(item for trans in filtered for item in trans)
-        assert "a" in all_items
-        assert "d" not in all_items  # Support 1/4 < 0.5
-
-    def test_filter_removes_empty_transactions(self, transformer):
-        """
-        Test that filtering is deleting empty transactions.
-        """
-        transactions = [["rare"], ["common", "common"], ["common"]]
-        filtered = transformer.filter_by_frequency(transactions, min_support=0.5)
-
-        # La transaction avec seulement 'rare' est supprimée
-        assert len(filtered) == 2
-
-    def test_filter_no_items_frequent_enough(self, transformer):
-        """
-        Test when no item is frequent enough.
-        """
-        transactions = [["a"], ["b"], ["c"]]
-        filtered = transformer.filter_by_frequency(transactions, min_support=0.9)
-
-        assert len(filtered) == 0
-
-    def test_filter_all_items_frequent(self, transformer):
-        """
-        Test when all items are frequent enough.
-        """
-        transactions = [["a", "b"], ["a", "b"], ["a", "b"]]
-        filtered = transformer.filter_by_frequency(transactions, min_support=0.1)
-
-        assert len(filtered) == 3
-        assert all(len(t) == 2 for t in filtered)
-
-    def test_binarize_numerical_quantile(self, transformer):
-        """
-        Test binarization with quantiles.
-        """
-        df = pd.DataFrame({"value": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]})
-        result = transformer.binarize_numerical(
-            df, "value", number_bins=3, strategy="quantile"
+        df = pd.DataFrame(
+            {
+                "transaction_id": ["T1", "T2", "T2", "T3", "T3", "T3"],
+                "item": ["A", "B", "C", "D", "E", "F"],
+            }
         )
+        cleaned = transformer.clean(df, min_length=2)
 
-        assert "value_bin" in result.columns
-        assert len(result["value_bin"].unique()) <= 3
+        assert "T1" not in cleaned["transaction_id"].values
+        assert "T2" in cleaned["transaction_id"].values
+        assert "T3" in cleaned["transaction_id"].values
 
-    def test_binarize_numerical_uniform(self, transformer):
+    def test_clean_sequential_removes_duplicates(self, transformer):
         """
-        Test binarization with uniform bins.
+        Test duplicate removal in sequential data.
         """
-        df = pd.DataFrame({"value": [0, 25, 50, 75, 100]})
-        result = transformer.binarize_numerical(
-            df, "value", number_bins=4, strategy="uniform"
+        df = pd.DataFrame(
+            {"user_id": ["U1", "U1", "U1", "U1"], "item": ["A", "B", "A", "C"]}
         )
+        cleaned = transformer.clean(df, remove_duplicates=True, data_type="sequential")
 
-        assert "value_bin" in result.columns
-        # Verify that bins have been created
-        assert result["value_bin"].notna().all()
+        assert len(cleaned) == 3
+
+    def test_binarize_basic(self, transformer):
+        """
+        Test basic binarization of transactions.
+        """
+        df = pd.DataFrame(
+            {
+                "transaction_id": ["T1", "T1", "T1", "T2", "T2"],
+                "item": ["Bread", "Milk", "Butter", "Bread", "Milk"],
+            }
+        )
+        binary_matrix = transformer.binarize(df, "transaction_id", "item")
+
+        assert binary_matrix.shape == (2, 3)
+        assert "Bread" in binary_matrix.columns
+        assert "Milk" in binary_matrix.columns
+        assert "Butter" in binary_matrix.columns
+
+    def test_binarize_values_correct(self, transformer):
+        """
+        Test that binary matrix values are correct.
+        """
+        df = pd.DataFrame(
+            {"transaction_id": ["T1", "T1", "T2"], "item": ["A", "B", "A"]}
+        )
+        binary_matrix = transformer.binarize(df, "transaction_id", "item")
+
+        assert binary_matrix.loc["T1", "A"] == 1
+        assert binary_matrix.loc["T1", "B"] == 1
+        assert binary_matrix.loc["T2", "A"] == 1
+        assert binary_matrix.loc["T2", "B"] == 0
+
+    def test_binarize_sorted_columns(self, transformer):
+        """
+        Test that binary matrix columns are sorted alphabetically.
+        """
+        df = pd.DataFrame(
+            {"transaction_id": ["T1", "T1", "T1"], "item": ["Zebra", "Apple", "Mango"]}
+        )
+        binary_matrix = transformer.binarize(df, "transaction_id", "item")
+
+        columns = list(binary_matrix.columns)
+        assert columns == sorted(columns)
+
+    def test_binarize_missing_column(self, transformer):
+        """
+        Test error handling for missing columns.
+        """
+        df = pd.DataFrame({"transaction_id": ["T1"], "item": ["A"]})
+
+        with pytest.raises(ValueError):
+            transformer.binarize(df, "nonexistent", "item")
 
     def test_binarize_with_duplicates(self, transformer):
         """
-        Test binarization with duplicata values.
+        Test binarization handles duplicate items correctly.
         """
-        df = pd.DataFrame({"value": [1, 1, 1, 2, 2, 3, 3, 3, 3]})
-        result = transformer.binarize_numerical(
-            df, "value", number_bins=3, strategy="quantile"
+        df = pd.DataFrame(
+            {"transaction_id": ["T1", "T1", "T1"], "item": ["A", "A", "B"]}
+        )
+        binary_matrix = transformer.binarize(df, "transaction_id", "item")
+
+        assert binary_matrix.loc["T1", "A"] == 1
+        assert binary_matrix.loc["T1", "B"] == 1
+
+    def test_aggregate_transactional(self, transformer):
+        """
+        Test aggregation of transactional data.
+        """
+        df = pd.DataFrame(
+            {
+                "transaction_id": ["T1", "T1", "T1", "T2", "T2"],
+                "product": ["Bread", "Milk", "Butter", "Bread", "Milk"],
+            }
+        )
+        aggregated = transformer.aggregate(
+            df, "transaction_id", "product", "transactional"
         )
 
-        # Must handle duplicata without error
-        assert "value_bin" in result.columns
+        assert len(aggregated) == 2
+        assert "items" in aggregated.columns
+        assert set(aggregated.loc[0, "items"]) == {"Bread", "Milk", "Butter"}
 
-        assert len(result["value_bin"].unique()) <= 3
-
-    def test_aggregate_items_default(self, transformer):
+    def test_aggregate_sequential(self, transformer):
         """
-        Test aggregation with default function (prefix).
+        Test aggregation of sequential data.
         """
-        transactions = [
-            ["milk_whole", "milk_skim", "bread_white"],
-            ["milk_whole", "cheese_cheddar"],
-        ]
-        aggregated = transformer.aggregate_items(transactions)
-
-        assert "milk" in aggregated[0]
-        assert "bread" in aggregated[0]
-        assert "cheese" in aggregated[1]
-
-    def test_aggregate_items_custom_function(self, transformer):
-        """
-        Test aggregation with personalized function.
-        """
-        transactions = [["item1", "item2", "other3"]]
-
-        # Function : keep only letters
-        agg_func = lambda x: "".join(filter(str.isalpha, x))
-        aggregated = transformer.aggregate_items(
-            transactions, aggregation_func=agg_func
+        df = pd.DataFrame(
+            {
+                "user_id": ["U1", "U1", "U1", "U2", "U2"],
+                "time": [1, 2, 3, 1, 2],
+                "event": ["A", "B", "C", "X", "Y"],
+            }
+        )
+        aggregated = transformer.aggregate(
+            df, "user_id", "event", "sequential", order_by_column="time"
         )
 
-        assert "item" in aggregated[0]
-        assert "other" in aggregated[0]
+        assert len(aggregated) == 2
+        assert "sequence" in aggregated.columns
+        assert aggregated.loc[0, "sequence"] == ["A", "B", "C"]
+        assert aggregated.loc[1, "sequence"] == ["X", "Y"]
 
-    def test_aggregate_removes_duplicates(self, transformer):
+    def test_aggregate_preserves_order(self, transformer):
         """
-        Test aggregation deletes created duplicata.
+        Test that sequential aggregation preserves order.
         """
-        transactions = [["milk_whole", "milk_skim", "milk_low"]]
-        aggregated = transformer.aggregate_items(transactions)
+        df = pd.DataFrame(
+            {
+                "user_id": ["U1", "U1", "U1"],
+                "timestamp": [3, 1, 2],
+                "action": ["C", "A", "B"],
+            }
+        )
+        aggregated = transformer.aggregate(
+            df, "user_id", "action", "sequential", order_by_column="timestamp"
+        )
 
-        assert aggregated[0].count("milk") == 1
+        assert aggregated.loc[0, "sequence"] == ["A", "B", "C"]
 
-    def test_aggregate_no_underscore(self, transformer):
+    def test_aggregate_removes_duplicates_transactional(self, transformer):
         """
-        Test aggregation with items without underscore.
+        Test that transactional aggregation removes duplicates.
         """
-        transactions = [["bread", "milk", "butter"]]
-        aggregated = transformer.aggregate_items(transactions)
+        df = pd.DataFrame(
+            {"transaction_id": ["T1", "T1", "T1"], "item": ["A", "B", "A"]}
+        )
+        aggregated = transformer.aggregate(
+            df, "transaction_id", "item", "transactional"
+        )
 
-        assert set(aggregated[0]) == {"bread", "milk", "butter"}
+        assert len(aggregated.loc[0, "items"]) == 2
+        assert set(aggregated.loc[0, "items"]) == {"A", "B"}
+
+    def test_aggregate_invalid_data_type(self, transformer):
+        """
+        Test error handling for invalid data type.
+        """
+        df = pd.DataFrame({"id": ["1"], "item": ["A"]})
+
+        with pytest.raises(ValueError):
+            transformer.aggregate(df, "id", "item", "invalid_type")
+
+    def test_aggregate_missing_order_column_sequential(self, transformer):
+        """
+        Test error when order column is missing for sequential data.
+        """
+        df = pd.DataFrame({"user_id": ["U1"], "event": ["A"]})
+
+        with pytest.raises(ValueError):
+            transformer.aggregate(df, "user_id", "event", "sequential")
+
+    def test_aggregate_empty_dataframe(self, transformer):
+        """
+        Test aggregation with empty DataFrame.
+        """
+        df = pd.DataFrame({"transaction_id": [], "item": []})
+        aggregated = transformer.aggregate(
+            df, "transaction_id", "item", "transactional"
+        )
+
+        assert len(aggregated) == 0
 
     def test_encode_items_basic(self, transformer):
         """
-        Test basic encoding.
+        Test basic item encoding.
         """
         transactions = [["a", "b", "c"], ["a", "c"], ["b", "c"]]
         encoded, mapping = transformer.encode_items(transactions)
 
         assert len(encoded) == 3
-        assert len(mapping) == 3  # 3 unique items
+        assert len(mapping) == 3
         assert all(isinstance(item, int) for trans in encoded for item in trans)
 
     def test_encode_items_consistent_mapping(self, transformer):
         """
-        Test coherent encoding.
+        Test that encoding mapping is consistent.
         """
         transactions = [["a", "b"], ["b", "c"]]
         encoded, mapping = transformer.encode_items(transactions)
 
-        a_code = encoded[0][0] if "a" in transactions[0] else None
-        b_code_1 = encoded[0][1] if len(encoded[0]) > 1 else encoded[0][0]
+        b_code_1 = encoded[0][1]
         b_code_2 = encoded[1][0]
-
         assert b_code_1 == b_code_2
 
-    def test_encode_preserves_structure(self, transformer):
+    def test_encode_items_preserves_structure(self, transformer):
         """
-        Test encoding keeps structure.
+        Test that encoding preserves transaction structure.
         """
         transactions = [["a", "b", "c"], ["a"]]
         encoded, mapping = transformer.encode_items(transactions)
@@ -246,57 +279,17 @@ class TestDataTransformer:
         assert len(encoded[0]) == 3
         assert len(encoded[1]) == 1
 
-    def test_to_binary_matrix_basic(self, transformer):
+    def test_encode_items_sorted_mapping(self, transformer):
         """
-        Test converting into binary matrix.
-        """
-        transactions = [["a", "b"], ["b", "c"], ["a", "c"]]
-        matrix, items = transformer.to_binary_matrix(transactions)
-
-        assert matrix.shape == (3, 3)  # 3 transactions, 3 items
-        assert sorted(items) == ["a", "b", "c"]
-        assert matrix.dtype == np.int8
-
-    def test_to_binary_matrix_values(self, transformer):
-        """
-        Test matrix's values are correct.
-        """
-        transactions = [["a", "b"], ["b", "c"]]
-        matrix, items = transformer.to_binary_matrix(transactions)
-
-        # Transaction 0 has 'a' and 'b'
-        a_idx = items.index("a")
-        b_idx = items.index("b")
-        assert matrix[0, a_idx] == 1
-        assert matrix[0, b_idx] == 1
-
-    def test_to_binary_matrix_sorted_items(self, transformer):
-        """
-        Test items are sorted.
+        Test that items are encoded in sorted order.
         """
         transactions = [["z", "a", "m"]]
-        matrix, items = transformer.to_binary_matrix(transactions)
+        encoded, mapping = transformer.encode_items(transactions)
 
+        items = [mapping[i] for i in sorted(mapping.keys())]
         assert items == sorted(items)
 
-    def test_clean_all_empty_transactions(self, transformer):
-        """
-        Test with empty transactions.
-        """
-        transactions = [[], [], []]
-        cleaned = transformer.clean_transactions(transactions, min_length=1)
-
-        assert len(cleaned) == 0
-
-    def test_filter_empty_input(self, transformer):
-        """
-        Test filtering with empty list.
-        """
-        filtered = transformer.filter_by_frequency([], min_support=0.5)
-
-        assert len(filtered) == 0
-
-    def test_encode_empty_transactions(self, transformer):
+    def test_encode_items_empty(self, transformer):
         """
         Test encoding with empty transactions.
         """
@@ -306,75 +299,19 @@ class TestDataTransformer:
         assert len(encoded) == 0
         assert len(mapping) == 0
 
-    def test_clean_single_item_transaction(self, transformer):
+    def test_encode_items_stores_mapping(self, transformer):
         """
-        Test cleaning with only one item transaction.
+        Test that encoder stores item mapping internally.
         """
-        transactions = [["a"]]
-        cleaned = transformer.clean_transactions(transactions)
+        transactions = [["a", "b", "c"]]
+        encoded, mapping = transformer.encode_items(transactions)
 
-        assert cleaned == [["a"]]
+        assert transformer.item_mapping == mapping
+        assert len(transformer.item_mapping) == 3
 
-    def test_filter_support_zero(self, transformer):
+    def test_encode_items_large_dataset(self, transformer):
         """
-        Test with minimum support of 0.
-        """
-        transactions = [["a"], ["b"]]
-        filtered = transformer.filter_by_frequency(transactions, min_support=0.0)
-
-        assert len(filtered) == 2
-
-    def test_filter_support_one(self, transformer):
-        """
-        Test with minimum support of 1 (100%).
-        """
-        transactions = [["a", "b"], ["a", "c"], ["a"]]
-        filtered = transformer.filter_by_frequency(transactions, min_support=1.0)
-
-        # Only 'a' appears in 100% of the transactions
-        all_items = set(item for trans in filtered for item in trans)
-        assert all_items == {"a"}
-
-    def test_binarize_single_value(self, transformer):
-        """
-        Test binarization with only one unique value.
-        """
-        df = pd.DataFrame({"value": [5, 5, 5, 5]})
-        result = transformer.binarize_numerical(df, "value", number_bins=3)
-
-        assert "value_bin" in result.columns
-
-    def test_aggregate_empty_transactions(self, transformer):
-        """
-        Test aggregation with empty transactions.
-        """
-        transactions = []
-        aggregated = transformer.aggregate_items(transactions)
-
-        assert len(aggregated) == 0
-
-    def test_to_binary_matrix_empty(self, transformer):
-        """
-        Test binary matrix with empty transactions.
-        """
-        transactions = []
-        matrix, items = transformer.to_binary_matrix(transactions)
-
-        assert matrix.shape[0] == 0
-        assert len(items) == 0
-
-    def test_clean_preserves_order(self, transformer):
-        """
-        Test cleaning keeps order.
-        """
-        transactions = [["z", "a", "m", "b"]]
-        cleaned = transformer.clean_transactions(transactions, remove_duplicates=False)
-
-        assert cleaned[0] == ["z", "a", "m", "b"]
-
-    def test_encode_large_dataset(self, transformer):
-        """
-        Test encoding with lots of items.
+        Test encoding with large number of items.
         """
         transactions = [[f"item_{i}" for i in range(100)] for _ in range(10)]
         encoded, mapping = transformer.encode_items(transactions)

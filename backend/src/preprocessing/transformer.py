@@ -1,6 +1,4 @@
 import pandas as pd
-import numpy as np
-from typing import Callable
 
 
 class DataTransformer:
@@ -15,7 +13,7 @@ class DataTransformer:
 
     def clean(
         self,
-        dataframe: pd.Dataframe,
+        dataframe: pd.DataFrame,
         min_length: int = 1,
         remove_duplicates: bool = True,
         remove_missing: bool = True,
@@ -38,7 +36,11 @@ class DataTransformer:
                     subset=[group_col, "item"], keep="first"
                 )
 
-        dataframe = [trans for trans in dataframe if len(trans) >= min_length]
+        if min_length > 0:
+            transaction_col = dataframe.columns[0]
+            counts = dataframe.groupby(transaction_col).size()
+            valid_transactions = counts[counts >= min_length].index
+            dataframe = dataframe[dataframe[transaction_col].isin(valid_transactions)]
 
         return dataframe
 
@@ -92,17 +94,84 @@ class DataTransformer:
 
     def aggregate(
         self,
-        dataframe: pd.Dataframe,
-        group_by_col: str,
-        item_columns: list[str],
+        dataframe: pd.DataFrame,
+        group_by_column: str,
+        item_column: str,
         data_type: str,
-        position_column: str = None,
-        aggregation_func: Callable | None = None,
-        min_group_size: int = 2,
+        order_by_column: str = None,
     ):
         """
         Aggregate similar items (e.g., prefix grouping).
+
+        Example (transactional):
+            Input Dataframe:
+                transaction_id      product
+                T1                  Bread
+                T1                  Butter
+                T1                  Milk
+                T2                  Bread
+                T2                  Butter
+
+            Output Dataframe:
+                transaction_id      items
+                T1                  [Bread, Butter, Milk]
+                T2                  [Bread, Butter]
+
+        Example (sequential):
+            Input Dataframe:
+                user  time  event
+                U1    1     A
+                U1    2     B
+                U1    3     C
+                U2    1     X
+                U2    2     Y
+
+            Output Dataframe:
+                user  sequence
+                U1    [A, B, C]
+                U2    [X, Y]
         """
+        if group_by_column not in dataframe.columns:
+            raise ValueError(f"Column '{group_by_column}' not found in DataFrame")
+        if item_column not in dataframe.columns:
+            raise ValueError(f"Column '{item_column}' not found in DataFrame")
+
+        output_column = "items" if data_type == "transactional" else "sequence"
+
+        df_copy = dataframe.copy()
+
+        if data_type == "transactional":
+            aggregated = (
+                df_copy.groupby(group_by_column)[item_column]
+                .apply(lambda x: list(set(x)))
+                .reset_index()
+            )
+            aggregated.columns = [group_by_column, output_column]
+
+        elif data_type == "sequential":
+            # sequential: group by key, sort by position, and create ordered lists
+            if order_by_column is None:
+                raise ValueError("position_column is required for sequential data type")
+
+            if order_by_column not in df_copy.columns:
+                raise ValueError(f"Column '{order_by_column}' not found in DataFrame")
+
+            df_copy = df_copy.sort_values(by=[group_by_column, order_by_column])
+
+            # Group and aggregate while preserving order
+            aggregated = (
+                df_copy.groupby(group_by_column)[item_column]
+                .apply(list)  # Keep order, preserve duplicates
+                .reset_index()
+            )
+            aggregated.columns = [group_by_column, output_column]
+
+        else:
+            raise ValueError(
+                f"data_type must be 'transactional' or 'sequential', got '{data_type}'"
+            )
+
+        return aggregated
 
     def encode_items(self, transactions: list[list[str]]):
         """

@@ -1,15 +1,21 @@
 import pandas as pd
 from typing import Union
 from pathlib import Path
+from io import BytesIO
 
 
 class DataLoader:
     """
     Load and validate transactional and sequential data from multiple formats.
     """
-
-    def __init__(self, filepath: Union[str, Path], data_type: str = "transactional"):
-        self.filepath = Path(filepath)
+    def __init__(
+        self,
+        filepath: Union[str, Path] = None,
+        data_type: str = "transactional",
+        file_buffer: BytesIO = None,
+    ):
+        self.filepath = Path(filepath) if filepath else None
+        self.file_buffer = file_buffer
         self.data_type = data_type
         self.data = None
         self.transactions = None
@@ -17,13 +23,16 @@ class DataLoader:
 
     def load(self, format_type: str = "auto"):
         """
-        Load data from file.
+        Load data from file or buffer.
         """
         if format_type == "auto":
             format_type = self._detect_format()
 
         if format_type == "csv":
-            self.data = pd.read_csv(self.filepath)
+            if self.file_buffer:
+                self.data = pd.read_csv(self.file_buffer)
+            else:
+                self.data = pd.read_csv(self.filepath)
         elif format_type == "transaction":
             self.data = self._load_transaction_format()
         elif format_type == "basket":
@@ -37,7 +46,9 @@ class DataLoader:
         """
         Auto detect the file format.
         """
-        if self.filepath.suffix == ".csv":
+        if self.file_buffer:
+            return "csv"
+        if self.filepath and self.filepath.suffix == ".csv":
             return "csv"
         return "transaction"
 
@@ -47,10 +58,18 @@ class DataLoader:
         Format: item1,item2,item3
         """
         transactions = []
-        with open(self.filepath, "r") as f:
-            for line in f:
-                items = line.strip().split(",")
+        
+        if self.file_buffer:
+            self.file_buffer.seek(0)
+            for line in self.file_buffer:
+                line_str = line.decode("utf-8") if isinstance(line, bytes) else line
+                items = line_str.strip().split(",")
                 transactions.append(items)
+        else:
+            with open(self.filepath, "r") as f:
+                for line in f:
+                    items = line.strip().split(",")
+                    transactions.append(items)
 
         records = []
         for transaction_id, items in enumerate(transactions):
@@ -67,6 +86,8 @@ class DataLoader:
         Load a file with basket format (explicit ID)
         Format: transaction_id,item
         """
+        if self.file_buffer:
+            return pd.read_csv(self.file_buffer, names=["transaction_id", "item"])
         return pd.read_csv(self.filepath, names=["transaction_id", "item"])
 
     def to_transactions(self):

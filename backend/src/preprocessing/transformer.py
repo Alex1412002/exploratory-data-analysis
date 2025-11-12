@@ -8,7 +8,6 @@ class DataTransformer:
     Transforms raw data into a format suitable for pattern mining.
     Handles binarization, aggregation, and cleaning.
     """
-
     def __init__(self):
         self.encoders = {}
         self.item_mapping = {}

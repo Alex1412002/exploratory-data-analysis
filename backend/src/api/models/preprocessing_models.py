@@ -75,11 +75,12 @@ class AggregateRequest(PreprocessingRequest):
     Aggregate request
     """
 
-    transaction_column: str = Field(
-        ..., description="Column name of the transaction ID"
+    group_by_column: str = Field(
+        ..., description="Column name to group by (transaction_id or user_id)"
     )
-    item_columns: list[str] = Field(
-        ..., description="List of all columns containing items"
+    item_column: str = Field(..., description="Column containing items")
+    order_by_column: str = Field(
+        default=None, description="Column to order by (for sequential data)"
     )
 
 

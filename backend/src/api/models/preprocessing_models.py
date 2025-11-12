@@ -6,8 +6,8 @@ class PreprocessRequest(BaseModel):
     Preprocessing request
     """
 
-    bucket_name: str = Field(..., description="Nom du bucket MinIO")
-    file_path: str = Field(..., description="Chemin du fichier dans le bucket")
+    bucket_name: str = Field(..., description="MinIO bucket name")
+    file_path: str = Field(..., description="File path in the bucket")
     data_type: str = Field(
         default="transactional",
         description="Data type: 'transactional' or 'sequential'",
@@ -19,33 +19,29 @@ class PreprocessRequest(BaseModel):
     remove_duplicates: bool = Field(
         default=True, description="Delete duplicata in transactions"
     )
-    remove_missing: bool = Field(
-        default=True, description="Supprimer les valeurs manquantes"
-    )
-    normalize_names: bool = Field(
-        default=True, description="Uniformiser les noms des items"
-    )
+    remove_missing: bool = Field(default=True, description="Delete missing values")
+    normalize_names: bool = Field(default=True, description="Normalize items names")
 
     group_by_columns: list[str] = Field(
         ...,
-        description="Colonnes pour grouper (ex: ['ClientID', 'Date'] ou ['UserID'])",
+        description="Columns to group by (e.g. ['ClientID', 'Date'] or ['UserID'])",
     )
-    item_column: str = Field(..., description="Colonne contenant les items/events")
+    item_column: str = Field(..., description="Columns containing items/events")
     timestamp_column: str | None = Field(
-        default=None, description="Colonne timestamp (pour séquentiel)"
+        default=None, description="Timestamp column (sequential)"
     )
 
     binarize: bool = Field(
-        default=False, description="Binariser les colonnes numériques (transactionnel)"
+        default=False, description="Binarize numerical columns (transactionnal)"
     )
     numerical_columns: list[str] | None = Field(
-        default=None, description="Colonnes numériques à binariser"
+        default=None, description="Numerical columns to binarize"
     )
     max_sequence_length: int | None = Field(
-        default=None, description="Longueur max des séquences (pour séquentiel)"
+        default=None, description="Sequences max length (sequential)"
     )
     min_length: int = Field(
-        default=1, description="Longueur minimale des transactions/séquences"
+        default=1, description="Minimal length (transactional/sequential)"
     )
 
 

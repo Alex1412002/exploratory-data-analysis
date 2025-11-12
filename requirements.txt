@@ -1,0 +1,11 @@
+pandas
+numpy
+spmf
+scikit-learn
+pytest
+pytest-cov
+matplotlib
+seaborn
+psutil
+fastapi
+uvicorn[standard]

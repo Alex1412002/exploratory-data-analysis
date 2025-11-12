@@ -1,9 +1,9 @@
 from pydantic import BaseModel, Field
 
 
-class CleanRequest(BaseModel):
+class PreprocessingRequest(BaseModel):
     """
-    Clean request
+    Preprocessing base class
     """
 
     bucket_name: str = Field(..., description="MinIO bucket name")
@@ -15,6 +15,13 @@ class CleanRequest(BaseModel):
     format_type: str = Field(
         default="auto", description="File format: 'csv', 'transaction', 'basket'"
     )
+
+
+class CleanRequest(PreprocessingRequest):
+    """
+    Clean request
+    """
+
     min_length: int = Field(default=1, description="Minimal length")
     remove_duplicates: bool = Field(
         default=True, description="Delete duplicata in transactions"
@@ -35,22 +42,11 @@ class CleanResponse(BaseModel):
     sample_data: dict
 
 
-class BinarizeRequest(BaseModel):
+class BinarizeRequest(PreprocessingRequest):
     """
     Binarize request
     """
 
-    bucket_name: str = Field(..., description="MinIO bucket name")
-    cleaned_file_path: str = Field(
-        ..., description="File path of cleaned dataset in the bucket"
-    )
-    data_type: str = Field(
-        default="transactional",
-        description="Data type: 'transactional' or 'sequential'",
-    )
-    format_type: str = Field(
-        default="auto", description="File format: 'csv', 'transaction', 'basket'"
-    )
     transaction_column: str = Field(
         ..., description="Column name of the transaction ID"
     )
@@ -69,6 +65,19 @@ class BinarizeResponse(BaseModel):
     binarized_file_path: str
     statistics: dict
     sample_data: dict
+
+
+class AggregateRequest(PreprocessingRequest):
+    """
+    Aggregate request
+    """
+
+    transaction_column: str = Field(
+        ..., description="Column name of the transaction ID"
+    )
+    item_columns: list[str] = Field(
+        ..., description="List of all columns containing items"
+    )
 
 
 class PreprocessRequest(BaseModel):

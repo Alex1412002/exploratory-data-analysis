@@ -14,6 +14,15 @@ type EditDatasetHeaderInput = {
 	data_type?: string | null;
 	separator?: string | null;
 	preprocessing?: string | null;
+	isPPsettedup: boolean;
+	min_length: number;
+	remove_duplicates: boolean;
+	remove_missing: boolean;
+	normalize_names: boolean;
+	group_by_columns: string;
+	item_column: string;
+	order_by_column: string;
+	max_sequence_length: number;
 };
 
 export function useEditDatasetHeader() {
@@ -34,6 +43,16 @@ export function useEditDatasetHeader() {
 						usefulColumns: input.usefulColumns ?? undefined,
 						data_type: input.data_type,
 						separator: input.separator,
+						preprocessing: input.preprocessing,
+						isPPsettedup: input.isPPsettedup,
+						min_length: input.min_length,
+						remove_duplicates: input.remove_duplicates,
+						remove_missing: input.remove_missing,
+						normalize_names: input.normalize_names,
+						group_by_columns: input.group_by_columns,
+						item_column: input.item_column,
+						order_by_column: input.order_by_column,
+						max_sequence_length: input.max_sequence_length,
 					},
 				}
 			);

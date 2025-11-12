@@ -13,6 +13,26 @@ export type DatasetHeader = {
 	separator: string | null;
 	usefulColumns: number[];
 	preprocessing: PreprocessingStatus;
+	isPPsettedup: boolean;
+	min_length: number;
+	remove_duplicates: boolean;
+	remove_missing: boolean;
+	normalize_names: boolean;
+	group_by_columns: string;
+	item_column: string;
+	order_by_column: string;
+	max_sequence_length: number;
+};
+
+export type PreprocessingSettings = {
+	min_length: number;
+	remove_duplicates: boolean;
+	remove_missing: boolean;
+	normalize_names: boolean;
+	group_by_columns: string;
+	item_column: string;
+	order_by_column: string;
+	max_sequence_length: number;
 };
 
 export type DatasetData = {

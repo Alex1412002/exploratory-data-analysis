@@ -3,10 +3,21 @@ import { Button } from "../ui/button";
 
 interface PreprocessingButtonProps {
 	header: DatasetHeader;
+	setSettingsOpen: (state: boolean) => void;
+	setSettingsTab: (tab: string) => void;
 }
 
-const PreprocessingButton = ({ header }: PreprocessingButtonProps) => {
+const PreprocessingButton = ({
+	header,
+	setSettingsOpen,
+	setSettingsTab,
+}: PreprocessingButtonProps) => {
 	const preprocessingStatus = header.preprocessing;
+
+	const handleClick = () => {
+		setSettingsTab("preprocessing");
+		setSettingsOpen(true);
+	};
 
 	if (preprocessingStatus === "IN_PROGRESS") {
 		return (
@@ -18,7 +29,10 @@ const PreprocessingButton = ({ header }: PreprocessingButtonProps) => {
 		return <></>;
 	} else {
 		return (
-			<Button className="bg-slate-100/10 hover:bg-slate-100/20">
+			<Button
+				className="bg-slate-100/10 hover:bg-slate-100/20"
+				onClick={handleClick}
+			>
 				Démarrer le prétraitement
 			</Button>
 		);

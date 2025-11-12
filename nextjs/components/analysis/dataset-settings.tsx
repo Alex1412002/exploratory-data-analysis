@@ -7,7 +7,7 @@ import {
 } from "@/components/ui/popover";
 import { Button } from "../ui/button";
 import { Checkbox } from "../ui/checkbox";
-import { Input } from "../ui/input";
+import { Input, NumberInput } from "../ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import {
@@ -15,17 +15,30 @@ import {
 	TooltipContent,
 	TooltipTrigger,
 } from "@/components/ui/tooltip";
-import type { DatasetHeader } from "@/app/types/dataset";
+import type { DatasetHeader, PreprocessingSettings } from "@/app/types/dataset";
 import { useState, useMemo } from "react";
 import { Settings } from "lucide-react";
 import { useEditDatasetHeader } from "@/hooks/use-edit-dataset-header";
 import clsx from "clsx";
+import { Select, SelectContent, SelectItem, SelectTrigger } from "../ui/select";
+import { on } from "events";
+import { ppid } from "process";
 
 interface DatasetSettingsProps {
 	header: DatasetHeader;
+	open: boolean;
+	setOpen: (open: boolean) => void;
+	settingsTab: string;
+	setSettingsTab: (tab: string) => void;
 }
 
-const DatasetSettings = ({ header }: DatasetSettingsProps) => {
+const DatasetSettings = ({
+	header,
+	open,
+	setOpen,
+	settingsTab,
+	setSettingsTab,
+}: DatasetSettingsProps) => {
 	const editDatasetHeader = useEditDatasetHeader();
 
 	// ---- sources ----
@@ -51,16 +64,14 @@ const DatasetSettings = ({ header }: DatasetSettingsProps) => {
 
 	// ---- state: Preprocessing (mock) ----
 	const [pp, setPp] = useState({
-		min_length: 1,
-		remove_duplicates: true,
-		remove_missing: true,
-		normalize_names: true,
-		group_by_columns: [] as string[],
-		item_column: "" as string,
-		timestamp_column: "" as string | null,
-		binarize: false,
-		numerical_columns: [] as string[],
-		max_sequence_length: "" as number | "" | null,
+		min_length: header.min_length,
+		remove_duplicates: header.remove_duplicates,
+		remove_missing: header.remove_missing,
+		normalize_names: header.normalize_names,
+		group_by_columns: header.group_by_columns,
+		item_column: header.item_column,
+		order_by_column: header.order_by_column,
+		max_sequence_length: header.max_sequence_length,
 	});
 
 	// ----------------- Actions: Colonnes (rename) -----------------
@@ -125,31 +136,6 @@ const DatasetSettings = ({ header }: DatasetSettingsProps) => {
 		});
 	};
 
-	// ----------------- Actions: Preprocessing (mock) -----------------
-	const savePreprocessing = () => {
-		// MOCK : ici tu appelleras ton endpoint plus tard
-		// par ex: prettyFetch("/api/preprocessing", { method: "POST", body: {...pp, datasetId: header.id } })
-		// Pour l’instant on log seulement:
-		// eslint-disable-next-line no-console
-		console.log("Preprocessing settings (mock):", {
-			...pp,
-			datasetId: header.id,
-		});
-	};
-
-	const numericGuess = useMemo(() => {
-		// devine les colonnes numériques: simple heuristique (si nom contient 'id' ou 'amount' etc.)
-		const guessers = [
-			/id$/i,
-			/score/i,
-			/amount/i,
-			/price/i,
-			/qty|quantity/i,
-			/age/i,
-		];
-		return cols.filter((c) => guessers.some((r) => r.test(c ?? "")));
-	}, [cols]);
-
 	// UI helpers
 	const badge = (label: string) => (
 		<span className="inline-flex items-center rounded-md bg-slate-100/10 px-2 py-0.5 text-[10px] font-medium text-slate-200">
@@ -157,8 +143,24 @@ const DatasetSettings = ({ header }: DatasetSettingsProps) => {
 		</span>
 	);
 
+	const onPPSave = (pp: PreprocessingSettings) => {
+		const truePP: PreprocessingSettings = {
+			...pp,
+			min_length: pp.min_length < 1 ? 1 : pp.min_length,
+			max_sequence_length:
+				pp.max_sequence_length < pp.min_length
+					? pp.min_length
+					: pp.max_sequence_length,
+		};
+		setPp(truePP);
+		editDatasetHeader.mutate({
+			...header,
+			...truePP,
+		});
+	};
+
 	return (
-		<Popover>
+		<Popover open={open} onOpenChange={setOpen}>
 			<Tooltip>
 				<TooltipTrigger asChild>
 					<PopoverTrigger asChild>
@@ -174,11 +176,16 @@ const DatasetSettings = ({ header }: DatasetSettingsProps) => {
 			</Tooltip>
 
 			<PopoverContent
-				className="w-[720px] bg-[#303034] border border-slate-100/10 mr-4 p-0"
+				className="w-[720px] bg-[#303034] border border-slate-100/10 p-0"
 				align="end"
 				onClick={(e) => e.stopPropagation()}
 			>
-				<Tabs defaultValue="columns" className="w-full">
+				<Tabs
+					defaultValue="columns"
+					value={settingsTab}
+					onValueChange={setSettingsTab}
+					className="w-full"
+				>
 					<div className="flex items-center justify-between px-3 pt-3 pb-4">
 						<TabsList className="bg-transparent">
 							<TabsTrigger value="columns">Colonnes</TabsTrigger>
@@ -292,185 +299,143 @@ const DatasetSettings = ({ header }: DatasetSettingsProps) => {
 						</ScrollArea>
 					</TabsContent>
 
-					{/* ---- Preprocessing: mock ---- */}
 					<TabsContent value="preprocessing" className="px-3 pb-3">
 						<ScrollArea className="h-64 pr-3">
-							<div className="grid grid-cols-2 gap-3">
+							<div className="text-slate-100/50 mb-2">Options de nettoyage</div>
+							<div className="grid grid-cols-2 gap-3 mx-4">
 								{/* Lignes 1: switches / inputs simples */}
 								<label className="flex items-center justify-between gap-2">
 									<span className="text-sm">Longueur minimale</span>
-									<Input
-										type="number"
-										min={1}
+									<NumberInput
 										value={pp.min_length}
-										onChange={(e) =>
-											setPp((p) => ({
-												...p,
-												min_length: Math.max(1, Number(e.target.value || 1)),
-											}))
-										}
+										onChange={(v) => setPp((p) => ({ ...p, min_length: v }))}
+										onBlur={() => {
+											onPPSave({
+												...pp,
+												min_length: pp.min_length < 1 ? 1 : pp.min_length,
+											});
+										}}
 										className="w-24 bg-black/20 border-slate-100/10 text-slate-100"
 									/>
 								</label>
 
 								<label className="flex items-center justify-between gap-2">
-									<span className="text-sm">
-										Supprimer doublons
-									</span>
+									<span className="text-sm">Supprimer doublons</span>
 									<Checkbox
 										checked={pp.remove_duplicates}
 										onCheckedChange={(c) =>
-											setPp((p) => ({ ...p, remove_duplicates: !!c }))
-										}
-									/>
-								</label>
-
-								<label className="flex items-center justify-between gap-2">
-									<span className="text-sm">
-										Supprimer manquants
-									</span>
-									<Checkbox
-										checked={pp.remove_missing}
-										onCheckedChange={(c) =>
-											setPp((p) => ({ ...p, remove_missing: !!c }))
-										}
-									/>
-								</label>
-
-								<label className="flex items-center justify-between gap-2">
-									<span className="text-sm">
-										Normaliser noms
-									</span>
-									<Checkbox
-										checked={pp.normalize_names}
-										onCheckedChange={(c) =>
-											setPp((p) => ({ ...p, normalize_names: !!c }))
+											onPPSave({ ...pp, remove_duplicates: !!c })
 										}
 									/>
 								</label>
 
 								<label className="flex items-center justify-between gap-2">
 									<span className="text-sm">Longueur max séquence</span>
-									<Input
-										type="number"
-										min={1}
-										value={pp.max_sequence_length ?? ""}
-										onChange={(e) =>
-											setPp((p) => ({
-												...p,
-												max_sequence_length: e.target.value
-													? Number(e.target.value)
-													: null,
-											}))
+									<NumberInput
+										value={pp.max_sequence_length}
+										onChange={(v) =>
+											setPp((p) => ({ ...p, max_sequence_length: v }))
 										}
+										onBlur={() => {
+											onPPSave({
+												...pp,
+												max_sequence_length:
+													pp.max_sequence_length < pp.min_length
+														? pp.min_length
+														: pp.max_sequence_length,
+											});
+										}}
 										className="w-24 bg-black/20 border-slate-100/10 text-slate-100"
+									/>
+								</label>
+
+								<label className="flex items-center justify-between gap-2">
+									<span className="text-sm">Supprimer manquants</span>
+									<Checkbox
+										checked={pp.remove_missing}
+										onCheckedChange={(c) =>
+											onPPSave({ ...pp, remove_missing: !!c })
+										}
+									/>
+								</label>
+
+								<label className="flex items-center justify-between gap-2">
+									<span className="text-sm">Normaliser noms</span>
+									<Checkbox
+										checked={pp.normalize_names}
+										onCheckedChange={(c) =>
+											onPPSave({ ...pp, normalize_names: !!c })
+										}
 									/>
 								</label>
 							</div>
 
 							{/* Sélections par colonnes (mock multi-sélection via checkboxes simples) */}
-							<div className="mt-4 space-y-3">
-								<div>
-									<div className="text-xs text-slate-400 mb-1">
-										Colonnes de regroupement
-									</div>
-									<div className="grid grid-cols-2 md:grid-cols-3 gap-2">
-										{cols.map((c, i) => (
-											<label key={`g-${i}`} className="flex items-center gap-2">
-												<Checkbox
-													checked={pp.group_by_columns.includes(c)}
-													onCheckedChange={(checked) =>
-														setPp((p) => ({
-															...p,
-															group_by_columns: checked
-																? Array.from(
-																		new Set([...p.group_by_columns, c])
-																  )
-																: p.group_by_columns.filter((x) => x !== c),
-														}))
+							<div className="mt-8 text-slate-100/50 mb-2">
+								Options d'aggregation
+							</div>
+							<div className="grid grid-cols-2 gap-3 mx-4">
+								<label className="flex items-center justify-between gap-2">
+									<span className="text-sm">Group By</span>
+									<Select
+										onValueChange={(e) =>
+											onPPSave({ ...pp, group_by_columns: e })
+										}
+									>
+										<SelectTrigger className="w-48">
+											{pp.group_by_columns === "none"
+												? "—"
+												: pp.group_by_columns}
+										</SelectTrigger>
+										<SelectContent>
+											{header.columns?.map((c, i) => {
+												if (
+													header.usefulColumns.includes(i) &&
+													c !== pp.group_by_columns
+												) {
+													return (
+														<SelectItem key={`o-${i}`} value={c}>
+															{c}
+														</SelectItem>
+													);
+												}
+											})}
+										</SelectContent>
+									</Select>
+								</label>
+
+								{header.data_type === "sequenciel" && (
+									<label className="flex items-center justify-between gap-2">
+										<span className="text-sm">Order By</span>
+										<Select
+											onValueChange={(e) =>
+												onPPSave({ ...pp, order_by_column: e })
+											}
+										>
+											<SelectTrigger className="w-48">
+												{pp.order_by_column === "none"
+													? "—"
+													: pp.order_by_column}
+											</SelectTrigger>
+											<SelectContent>
+												{header.columns?.map((c, i) => {
+													if (
+														header.usefulColumns.includes(i) &&
+														c !== pp.order_by_column
+													) {
+														return (
+															<SelectItem key={`o-${i}`} value={c}>
+																{c}
+															</SelectItem>
+														);
 													}
-												/>
-												<span className="text-sm truncate">
-													{c || `Col ${i + 1}`}
-												</span>
-											</label>
-										))}
-									</div>
-								</div>
-
-								<div className="grid grid-cols-2 gap-3">
-									<label className="flex items-center justify-between gap-2">
-										<span className="text-sm">Colonne items (item_column)</span>
-										<select
-											className="w-48 rounded-md bg-black/20 border border-slate-100/10 px-2 py-1 text-slate-100"
-											value={pp.item_column}
-											onChange={(e) =>
-												setPp((p) => ({ ...p, item_column: e.target.value }))
-											}
-										>
-											<option value="">—</option>
-											{cols.map((c, i) => (
-												<option key={`i-${i}`} value={c}>
-													{c || `Col ${i + 1}`}
-												</option>
-											))}
-										</select>
+												})}
+											</SelectContent>
+										</Select>
 									</label>
-
-									<label className="flex items-center justify-between gap-2">
-										<span className="text-sm">
-											Colonne temporelle
-										</span>
-										<select
-											className="w-48 rounded-md bg-black/20 border border-slate-100/10 px-2 py-1 text-slate-100"
-											value={pp.timestamp_column ?? ""}
-											onChange={(e) =>
-												setPp((p) => ({
-													...p,
-													timestamp_column: e.target.value || null,
-												}))
-											}
-										>
-											<option value="">—</option>
-											{cols.map((c, i) => (
-												<option key={`t-${i}`} value={c}>
-													{c || `Col ${i + 1}`}
-												</option>
-											))}
-										</select>
-									</label>
-								</div>
+								)}
 							</div>
 						</ScrollArea>
-
-						<div className="flex justify-end gap-2 pt-3">
-							<Button
-								variant="ghost"
-								className="bg-slate-100/10 hover:bg-slate-100/20"
-								onClick={() =>
-									setPp({
-										min_length: 1,
-										remove_duplicates: true,
-										remove_missing: true,
-										normalize_names: true,
-										group_by_columns: [],
-										item_column: "",
-										timestamp_column: null,
-										binarize: false,
-										numerical_columns: [],
-										max_sequence_length: null,
-									})
-								}
-							>
-								Réinitialiser
-							</Button>
-							<Button
-								className="bg-slate-200 text-slate-900 hover:bg-slate-300"
-								onClick={savePreprocessing}
-							>
-								Enregistrer
-							</Button>
-						</div>
 					</TabsContent>
 				</Tabs>
 			</PopoverContent>

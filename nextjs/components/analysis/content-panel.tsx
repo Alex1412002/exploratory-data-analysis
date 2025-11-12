@@ -25,6 +25,8 @@ export function ContentPanel({ dataset, header }: ContentPanelProps) {
 	);
 	const [firstLine, setFirstLine] = useState<string | null>(null);
 	const [firstFiveLines, setFirstFiveLines] = useState<string[] | null>(null);
+	const [settingsOpen, setSettingsOpen] = useState(false);
+	const [settingsTab, setSettingsTab] = useState("columns");
 
 	// extraire les colonnes depuis le dataset
 	useEffect(() => {
@@ -101,9 +103,15 @@ export function ContentPanel({ dataset, header }: ContentPanelProps) {
 						</TooltipTrigger>
 						<TooltipContent>Télécharger le dataset</TooltipContent>
 					</Tooltip>
-					<PreprocessingButton header={header} />
+					<PreprocessingButton header={header} setSettingsOpen={setSettingsOpen} setSettingsTab={setSettingsTab} />
 				</div>
-				<DatasetSettings header={header} />
+				<DatasetSettings
+					header={header}
+					open={settingsOpen}
+					setOpen={setSettingsOpen}
+					settingsTab={settingsTab}
+					setSettingsTab={setSettingsTab}
+				/>
 			</div>
 
 			<CSVReader content={dataset.content} datasetHeader={header} />

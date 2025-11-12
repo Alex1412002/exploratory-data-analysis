@@ -63,7 +63,16 @@ export async function PUT(req: Request) {
 		usefulColumns,
 		data_type,
 		separator,
-		headerLine
+		headerLine,
+		isPPsettedup,
+		min_length,
+		remove_duplicates,
+		remove_missing,
+		normalize_names,
+		group_by_columns,
+		item_column,
+		order_by_column,
+		max_sequence_length,
 	}: {
 		id?: string;
 		name?: string;
@@ -72,6 +81,15 @@ export async function PUT(req: Request) {
 		data_type?: string | null;
 		separator?: string | null;
 		headerLine?: boolean | null;
+		isPPsettedup?: boolean;
+		min_length?: number;
+		remove_duplicates?: boolean;
+		remove_missing?: boolean;
+		normalize_names?: boolean;
+		group_by_columns?: string;
+		item_column?: string;
+		order_by_column?: string;
+		max_sequence_length?: number;
 	} = body;
 
 	if (!id) {
@@ -114,6 +132,15 @@ export async function PUT(req: Request) {
 		data: {
 			separator,
 			headerLine,
+			isPPsettedup,
+			min_length,
+			remove_duplicates,
+			remove_missing,
+			normalize_names,
+			group_by_columns,
+			item_column,
+			order_by_column,
+			max_sequence_length,
 			// si name est undefined, on ne touche pas
 			...(typeof name !== "undefined" ? { name } : {}),
 			...(typeof data_type !== "undefined" ? { data_type } : {}),

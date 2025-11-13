@@ -51,9 +51,9 @@ model DatasetHeader {
 
   isPPsettedup Boolean @default(false)
   min_length Int @default(1)
-  remove_duplicates Boolean @default(false)
-  remove_missing Boolean @default(false)
-  normalize_names Boolean @default(false)
+  remove_duplicates Boolean @default(true)
+  remove_missing Boolean @default(true)
+  normalize_names Boolean @default(true)
   group_by_columns String @default("none")
   item_column String @default("none")
   order_by_column String @default("none")

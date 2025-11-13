@@ -132,6 +132,42 @@ class DataTransformer:
 
         return dataframe
 
+    def _create_binary_matrix(self, dataframe: pd.DataFrame, transaction_column: str, item_columns: list[str]):
+        try:
+            columns_to_select = [transaction_column] + list(item_columns)
+            dataframe_copy = dataframe[columns_to_select].copy()
+
+            # Check if item columns contain lists and explode them
+            for item_col in item_columns:
+                if dataframe_copy[item_col].apply(lambda x: isinstance(x, list)).any():
+                    # Explode the list to have one row per item
+                    dataframe_copy = dataframe_copy.explode(item_col)
+            
+            # Reset index after explode to avoid issues
+            dataframe_copy = dataframe_copy.reset_index(drop=True)
+
+            # add a presence indicator
+            dataframe_copy["presence"] = 1
+
+            binary_matrix = dataframe_copy.pivot_table(
+                index=transaction_column,
+                columns=item_columns,
+                values="presence",
+                aggfunc="max",
+                fill_value=0,
+            )
+
+            binary_matrix = binary_matrix.astype(int)
+
+            # sort columns alphabetically for consistency
+            binary_matrix = binary_matrix.sort_index(axis=1)
+
+            return binary_matrix
+        except BinarizePivotError:
+            raise
+        except Exception as e:
+            raise BinarizePivotError(f"Failed to create binary matrix: {str(e)}")
+
     def binarize(
         self,
         dataframe: pd.DataFrame,
@@ -160,11 +196,9 @@ class DataTransformer:
             BinarizeMissingColumnError: If required column is missing (error_code: 481)
             BinarizePivotError: If pivot operation fails (error_code: 482)
         """
-        # Validate dataframe
         if dataframe is None or dataframe.empty:
             raise BinarizeInvalidDataFrameError("DataFrame is None or empty")
         
-        # Validate transaction column exists
         try:
             if transaction_column not in dataframe.columns:
                 raise BinarizeMissingColumnError(f"Column '{transaction_column}' not found in DataFrame")
@@ -173,8 +207,9 @@ class DataTransformer:
         except Exception as e:
             raise BinarizeMissingColumnError(f"Error validating transaction column: {str(e)}")
         
-        # Validate item columns exist
+
         try:
+            print("item_columns:", item_columns)
             for col in item_columns:
                 if col not in dataframe.columns:
                     raise BinarizeMissingColumnError(f"Column '{col}' not found in DataFrame")
@@ -183,32 +218,7 @@ class DataTransformer:
         except Exception as e:
             raise BinarizeMissingColumnError(f"Error validating item columns: {str(e)}")
         
-        # Create binary matrix
-        try:
-            columns_to_select = [transaction_column] + list(item_columns)
-            dataframe_copy = dataframe[columns_to_select].copy()
-
-            # add a presence indicator
-            dataframe_copy["presence"] = 1
-
-            binary_matrix = dataframe_copy.pivot_table(
-                index=transaction_column,
-                columns=item_columns,
-                values="presence",
-                aggfunc="max",
-                fill_value=0,
-            )
-
-            binary_matrix = binary_matrix.astype(int)
-
-            # sort columns alphabetically for consistency
-            binary_matrix = binary_matrix.sort_index(axis=1)
-
-            return binary_matrix
-        except BinarizePivotError:
-            raise
-        except Exception as e:
-            raise BinarizePivotError(f"Failed to create binary matrix: {str(e)}")
+        return self._create_binary_matrix(dataframe, transaction_column, item_columns)
 
     def aggregate(
         self,
@@ -283,7 +293,8 @@ class DataTransformer:
         except Exception as e:
             raise AggregateMissingColumnError(f"Error validating columns: {str(e)}")
 
-        output_column = "items" if data_type == "transactional" else "sequence"
+        # output_column = "items" if data_type == "transactional" else "sequence"
+        # output_column = "items"
 
         try:
             df_copy = dataframe.copy()
@@ -297,7 +308,8 @@ class DataTransformer:
                     .apply(lambda x: list(set(x)))
                     .reset_index()
                 )
-                aggregated.columns = [group_by_column, output_column]
+                # aggregated.columns = [group_by_column, output_column]
+                aggregated.columns = [group_by_column, item_column]
 
             elif data_type == "sequential":
                 # sequential: group by key, sort by position, and create ordered lists
@@ -315,7 +327,9 @@ class DataTransformer:
                     .apply(list)  # Keep order, preserve duplicates
                     .reset_index()
                 )
-                aggregated.columns = [group_by_column, output_column]
+                # aggregated.columns = [group_by_column, output_column]
+                aggregated.columns = [group_by_column, item_column]
+
 
             return aggregated
         except (AggregateMissingColumnError, AggregateInvalidDataTypeError):

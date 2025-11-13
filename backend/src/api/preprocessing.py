@@ -8,9 +8,16 @@ from .models import (
     CleanRequest,
     CleanResponse,
 )
-from .utils import get_file, put_file, put_file_json
+from .utils import get_file, put_file_json
 
-from ..preprocessing.transformer import DataTransformer
+from ..api.error_codes.preprocessing_error_codes import (
+    DataCleaningError,
+    DataAggregationError,
+    DataBinarizationError,
+)
+from ..preprocessing.transformer import (
+    DataTransformer,
+)
 from ..storage.minio_client import MinioClient
 
 router = APIRouter(prefix="/preprocessing", tags=["preprocessing"])
@@ -63,8 +70,11 @@ async def clean_endpoint(request: CleanRequest):
 
     except HTTPException:
         raise
+    except DataCleaningError as e:
+        print(f"[ERROR] [CLEAN] (code {e.error_code}): {e.message}")
+        raise HTTPException(status_code=e.error_code, detail=e.message)
     except Exception as e:
-        print(str(e))
+        print(f"Unexpected error: {str(e)}")
         raise HTTPException(status_code=500, detail=f"Error while cleaning: {str(e)}")
 
 
@@ -111,6 +121,9 @@ async def binarize_endpoint(request: BinarizeRequest):
 
     except HTTPException:
         raise
+    except DataBinarizationError as e:
+        print(f"[ERROR] [BINARIZE] (code {e.error_code}): {e.message}")
+        raise HTTPException(status_code=e.error_code, detail=e.message)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Error while binarize: {str(e)}")
 
@@ -160,6 +173,9 @@ async def aggregate_endpoint(request: AggregateRequest):
 
     except HTTPException:
         raise
+    except DataAggregationError as e:
+        print(f"[ERROR] [AGGREGATE] (code {e.error_code}): {e.message}")
+        raise HTTPException(status_code=e.error_code, detail=e.message)
     except Exception as e:
         raise HTTPException(
             status_code=500, detail=f"Error while aggregating: {str(e)}"

@@ -5,14 +5,15 @@ import { useGetDataset } from "@/hooks/use-get-dataset";
 import { useGetDatasetHeader } from "@/hooks/use-get-dataset-header";
 import { useParams } from "next/navigation";
 import { ContentPanel } from "@/components/analysis/content-panel";
-import PatternSetupPanel from "@/components/analysis/patternsetup-panel";
+import PatternSetupPanel from "@/components/analysis/mining-panel";
 import ContentPanelSkeleton from "@/components/analysis/content-panel-skeleton";
 
 interface AnalysisProps {
-	panel: "content" | "insights" | "patternsetup";
+	panel: "content" | "mining";
+	setPanel: (panel: "content" | "mining") => void;
 }
 
-const Analysis = ({ panel }: AnalysisProps) => {
+const Analysis = ({ panel, setPanel }: AnalysisProps) => {
 	const params = useParams() as { id: string };
 	const { id } = params;
 
@@ -49,14 +50,16 @@ const Analysis = ({ panel }: AnalysisProps) => {
 							Impossible de charger le dataset.
 						</div>
 					) : (
-						<ContentPanel dataset={dataset ?? null} header={header ?? null} />
+						<ContentPanel
+							dataset={dataset ?? null}
+							header={header ?? null}
+							setPanel={setPanel}
+						/>
 					)}
 				</div>
 			)}
 
-			{panel === "insights" && <div>Insights (à faire)</div>}
-
-			{panel === "patternsetup" && <PatternSetupPanel />}
+			{panel === "mining" && <PatternSetupPanel header={header ?? null} />}
 		</div>
 	);
 };

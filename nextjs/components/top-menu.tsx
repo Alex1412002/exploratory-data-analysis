@@ -9,7 +9,7 @@ import { LogOut } from "lucide-react";
 interface TopMenuProps {
 	currentPage: string;
 	onAnalysisButtonClick?: Dispatch<
-		SetStateAction<"content" | "insights" | "patternsetup">
+		SetStateAction<"content" | "mining">
 	>;
 }
 
@@ -45,8 +45,8 @@ const TopMenu = ({ currentPage, onAnalysisButtonClick }: TopMenuProps) => {
 						Contenu
 					</NavItem>
 					<NavItem
-						selected={currentPage === "analysis-patternsetup"}
-						onClick={() => onAnalysisButtonClick?.("patternsetup")}
+						selected={currentPage === "analysis-mining"}
+						onClick={() => onAnalysisButtonClick?.("mining")}
 					>
 						Pattern mining
 					</NavItem>

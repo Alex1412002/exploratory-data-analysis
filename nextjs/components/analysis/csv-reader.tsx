@@ -123,19 +123,3 @@ export function CSVReader({ content, datasetHeader }: CSVReaderProps) {
 		</div>
 	);
 }
-
-function detectSeparator(sample: string): string {
-	const candidates = [",", ";", "\t", "|"];
-	let best = ",";
-	let bestCount = -1;
-
-	for (const sep of candidates) {
-		const count = sample.split(sep).length;
-		if (count > bestCount) {
-			bestCount = count;
-			best = sep;
-		}
-	}
-
-	return best;
-}

@@ -4,7 +4,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "../../auth/auth-options"; // adapte le chemin
 import { prisma } from "@/prisma/client";
 import { Prisma } from "@/lib/generated/prisma/client";
-import { deleteFromS3 } from "@/lib/s3";
+import { deletePrefixFromS3 } from "@/lib/s3";
 
 // GET → tous les headers du user
 export async function GET() {
@@ -179,12 +179,19 @@ export async function DELETE(req: Request) {
 		return NextResponse.json({ error: "Not found" }, { status: 404 });
 	}
 
-	// 1) supprimer dans S3 (si s3Key présent)
-	if (header.s3Key) {
-		await deleteFromS3(header.s3Key);
+	// 🔥 Supprimer tous les fichiers S3 liés au dataset
+	const prefixesToDelete = [
+		`datasets/${id}`,
+		`cleaned/${id}`,
+		`aggregated/${id}`,
+		`binary_matrices/${id}`,
+	];
+
+	for (const prefix of prefixesToDelete) {
+		await deletePrefixFromS3(prefix);
 	}
 
-	// 2) supprimer en base
+	// Supprimer le header en base
 	await prisma.datasetHeader.delete({
 		where: { id: header.id },
 	});

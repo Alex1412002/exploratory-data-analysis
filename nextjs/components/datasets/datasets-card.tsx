@@ -33,6 +33,14 @@ const formatDate = (dateStr?: string) => {
 	});
 };
 
+function formatBytes(bytes: number) {
+	if (bytes === 0) return "0 B";
+	const k = 1024;
+	const sizes = ["B", "KB", "MB", "GB"];
+	const i = Math.floor(Math.log(bytes) / Math.log(k));
+	return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + " " + sizes[i];
+}
+
 export function DatasetCard({ dataset, onDelete }: DatasetCardProps) {
 	const router = useRouter();
 
@@ -61,7 +69,7 @@ export function DatasetCard({ dataset, onDelete }: DatasetCardProps) {
 					<div className="flex items-center gap-4 text-xs text-muted-foreground">
 						<span>Importé le {formatDate(dataset.createdAt)}</span>
 						<span>•</span>
-						<span>{dataset.size}</span>
+						<span>{formatBytes(dataset.size)}</span>
 					</div>
 				</div>
 			</Card>

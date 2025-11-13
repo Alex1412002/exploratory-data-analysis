@@ -1,7 +1,8 @@
 import { DatasetHeader } from "@/app/types/dataset";
 import { Button } from "../ui/button";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { prettyFetch } from "@/lib/pretty-fetch";
+import { Spinner } from "../ui/spinner";
 
 interface PreprocessingButtonProps {
 	header: DatasetHeader;
@@ -9,47 +10,230 @@ interface PreprocessingButtonProps {
 	setSettingsTab: (tab: string) => void;
 }
 
+const CLEAN_STEPS = [
+	"Suppression des valeurs manquantes",
+	"Suppression des duplicatas",
+	"Nettoyage des strings",
+	"Normalisation des noms",
+	"Filtrage du nombre d'items par transaction",
+];
+
+const AGGREGATE_STEPS = ["Réalisation du regroupement"];
+
+const BINARIZE_STEPS = ["Réalisation du regroupement"];
+
 const process = async (
 	header: DatasetHeader,
 	setProgress: (state: string) => void
 ) => {
-	setProgress("clean");
-	const data_clean = await prettyFetch("/api/preprocess/clean", {
-		method: "POST",
-		headers: {
-			"Content-Type": "application/json",
-		},
-		body: { id: header.id },
-	});
-	if (data_clean.error) {
-		console.error("Preprocessing error:", data_clean.error);
-		return;
-	}
-	setProgress("aggregate");
-	const data_aggregate = await prettyFetch("/api/preprocess/aggregate", {
-		method: "POST",
-		headers: {
-			"Content-Type": "application/json",
-		},
-		body: { id: header.id, cleaned_file_path: data_clean.cleaned_file_path },
-	});
-	if (data_aggregate.error) {
-		console.error("Preprocessing error:", data_aggregate.error);
-		return;
-	}
-	if (header.data_type === "transactionnel") {
-		setProgress("binarize");
-		const data_binarize = await prettyFetch("/api/preprocess/binarize", {
+	try {
+		setProgress("clean");
+		const data_clean = await prettyFetch("/api/preprocess/clean", {
 			method: "POST",
 			headers: {
 				"Content-Type": "application/json",
 			},
-			body: { id: header.id, aggregated_file_path: data_aggregate.aggregated_file_path },
-		})
+			body: { id: header.id },
+		});
+		if (data_clean.error) {
+			console.error("Preprocessing error:", data_clean.error);
+			setProgress("default");
+			return;
+		}
 
+		setProgress("aggregate");
+		const data_aggregate = await prettyFetch("/api/preprocess/aggregate", {
+			method: "POST",
+			headers: {
+				"Content-Type": "application/json",
+			},
+			body: { id: header.id, cleaned_file_path: data_clean.cleaned_file_path },
+		});
+		if (data_aggregate.error) {
+			console.error("Preprocessing error:", data_aggregate.error);
+			setProgress("default");
+			return;
+		}
+
+		// if (header.data_type === "transactionnel") {
+		// 	setProgress("binarize");
+		// 	const data_binarize = await prettyFetch("/api/preprocess/binarize", {
+		// 		method: "POST",
+		// 		headers: {
+		// 			"Content-Type": "application/json",
+		// 		},
+		// 		body: {
+		// 			id: header.id,
+		// 			aggregated_file_path: data_aggregate.aggregated_file_path,
+		// 		},
+		// 	});
+
+		// 	if (data_binarize.error) {
+		// 		console.error("Preprocessing error:", data_binarize.error);
+		// 		setProgress("default");
+		// 		return;
+		// 	}
+		// }
+
+		// // Fin du pipeline → on ferme le popup
+		// setProgress("default");
+		return;
+	} catch (e) {
+		console.error("Preprocessing error:", e);
+		setProgress("default");
 	}
+};
 
-	return data_aggregate;
+interface ProgressModalProps {
+	progress: string;
+	dataType: DatasetHeader["data_type"];
+}
+
+const PreprocessingProgressModal = ({
+	progress,
+	dataType,
+}: ProgressModalProps) => {
+	const [visibleChecks, setVisibleChecks] = useState({
+		clean: 0,
+		aggregate: 0,
+		binarize: 0,
+	});
+
+	useEffect(() => {
+		let interval: number | null = null;
+
+		if (progress === "clean") {
+			setVisibleChecks({
+				clean: 0,
+				aggregate: 0,
+				binarize: 0,
+			});
+
+			interval = window.setInterval(() => {
+				setVisibleChecks((prev) => {
+					const max = CLEAN_STEPS.length;
+					if (prev.clean >= max) {
+						if (interval) window.clearInterval(interval);
+						return prev;
+					}
+					return { ...prev, clean: prev.clean + 1 };
+				});
+			}, 500);
+		} else if (progress === "aggregate") {
+			setVisibleChecks((prev) => ({
+				...prev,
+				clean: CLEAN_STEPS.length,
+				aggregate: 0,
+			}));
+
+			interval = window.setInterval(() => {
+				setVisibleChecks((prev) => {
+					const max = AGGREGATE_STEPS.length;
+					if (prev.aggregate >= max) {
+						if (interval) window.clearInterval(interval);
+						return prev;
+					}
+					return { ...prev, aggregate: prev.aggregate + 1 };
+				});
+			}, 500);
+		} else if (progress === "binarize" && dataType === "transactionnel") {
+			setVisibleChecks({
+				clean: CLEAN_STEPS.length,
+				aggregate: AGGREGATE_STEPS.length,
+				binarize: 0,
+			});
+
+			interval = window.setInterval(() => {
+				setVisibleChecks((prev) => {
+					const max = BINARIZE_STEPS.length;
+					if (prev.binarize >= max) {
+						if (interval) window.clearInterval(interval);
+						return prev;
+					}
+					return { ...prev, binarize: prev.binarize + 1 };
+				});
+			}, 500);
+		} else if (progress === "default") {
+			setVisibleChecks({
+				clean: 0,
+				aggregate: 0,
+				binarize: 0,
+			});
+		}
+
+		return () => {
+			if (interval) window.clearInterval(interval);
+		};
+	}, [progress, dataType]);
+
+	if (progress === "default") return null;
+
+	const renderBlock = (
+		title: string,
+		steps: string[],
+		completedSteps: number
+	) => (
+		<div className="rounded-xl bg-black/10 p-4 space-y-2">
+			<h3 className="text-sm font-semibold text-slate-100">{title}</h3>
+			<ul className="space-y-1">
+				{steps.map((step, index) => {
+					const done = index < completedSteps;
+					return (
+						<li key={step} className="flex items-center gap-2 text-xs">
+							<span
+								className={`flex h-4 w-4 items-center justify-center rounded-full border text-[10px] ${
+									done
+										? "border-emerald-400 bg-emerald-500 text-white"
+										: "border-slate-100/20 text-transparent"
+								}`}
+							>
+								✓
+							</span>
+							<span className={done ? "text-slate-100" : "text-slate-100/30"}>
+								{step}
+							</span>
+						</li>
+					);
+				})}
+			</ul>
+		</div>
+	);
+
+	return (
+		<div className="fixed inset-0 z-50 flex items-center justify-center bg-black/20">
+			<div className="w-full max-w-lg rounded-2xl bg-[#46464a] border border-slate-100/30 p-6 shadow-2xl">
+				<div className="flex items-center justify-between mb-4">
+					<h2 className="text-lg font-semibold text-slate-50 ">
+						Prétraitement du dataset
+					</h2>
+					<Spinner className="text-slate-100" />
+				</div>
+
+				<p className="text-xs text-slate-100/30 mb-4">
+					Merci de patienter pendant les différentes étapes de préparation de
+					vos données.
+				</p>
+				<div className="space-y-3">
+					{renderBlock(
+						"Nettoyage du dataset",
+						CLEAN_STEPS,
+						visibleChecks.clean
+					)}
+					{renderBlock(
+						"Aggregation du dataset",
+						AGGREGATE_STEPS,
+						visibleChecks.aggregate
+					)}
+					{dataType === "transactionnel" &&
+						renderBlock(
+							"Binarisation du dataset",
+							BINARIZE_STEPS,
+							visibleChecks.binarize
+						)}
+				</div>
+			</div>
+		</div>
+	);
 };
 
 const PreprocessingButton = ({
@@ -72,30 +256,39 @@ const PreprocessingButton = ({
 		process(header, setProgress);
 	};
 
-	if (progress === "clean") {
-		return (
-			<Button disabled className="bg-slate-100/10 cursor-not-allowed">
-				{"Nettoyage en cours..."}
-			</Button>
-		);
-	} else if (progress === "aggregate") {
-		return (
-			<Button disabled className="bg-slate-100/10 cursor-not-allowed">
-				{"Aggregation en cours..."}
-			</Button>
-		);
-	} else if (preprocessingStatus === "DONE") {
-		return <></>;
-	} else {
-		return (
-			<Button
-				className="bg-slate-100/10 hover:bg-slate-100/20"
-				onClick={handleClick}
-			>
-				Démarrer le prétraitement
-			</Button>
-		);
-	}
+	return (
+		<>
+			{/* Modal de progression */}
+			<PreprocessingProgressModal
+				progress={progress}
+				dataType={header.data_type}
+			/>
+
+			{/* Bouton principal */}
+			{progress === "clean" ? (
+				<Button disabled className="bg-slate-100/10 cursor-not-allowed">
+					{"Nettoyage en cours..."}
+				</Button>
+			) : progress === "aggregate" ? (
+				<Button disabled className="bg-slate-100/10 cursor-not-allowed">
+					{"Agrégation en cours..."}
+				</Button>
+			) : progress === "binarize" ? (
+				<Button disabled className="bg-slate-100/10 cursor-not-allowed">
+					{"Binarisation en cours..."}
+				</Button>
+			) : preprocessingStatus === "DONE" ? (
+				<></>
+			) : (
+				<Button
+					className="bg-slate-100/10 hover:bg-slate-100/20"
+					onClick={handleClick}
+				>
+					Démarrer le prétraitement
+				</Button>
+			)}
+		</>
+	);
 };
 
 export default PreprocessingButton;

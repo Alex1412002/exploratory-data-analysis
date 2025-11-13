@@ -6,7 +6,7 @@ export type DatasetHeader = {
 	name: string;
 	createdAt?: string;
 	extension: string;
-	size: string;
+	size: number;
 	headerLine: boolean | null;
 	data_type: "transactionnel" | "sequenciel" | null;
 	columns: string[] | null;

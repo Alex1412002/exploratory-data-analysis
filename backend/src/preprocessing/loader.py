@@ -2,6 +2,7 @@ import pandas as pd
 from typing import Union
 from pathlib import Path
 from io import BytesIO
+import json
 
 
 class DataLoader:
@@ -33,6 +34,8 @@ class DataLoader:
                 self.data = pd.read_csv(self.file_buffer)
             else:
                 self.data = pd.read_csv(self.filepath)
+        elif format_type == "json":
+            self.data = self._load_json_format()
         elif format_type == "transaction":
             self.data = self._load_transaction_format()
         elif format_type == "basket":
@@ -47,10 +50,45 @@ class DataLoader:
         Auto detect the file format.
         """
         if self.file_buffer:
+            # Try to detect JSON
+            try:
+                self.file_buffer.seek(0)
+                first_bytes = self.file_buffer.read(10)
+                self.file_buffer.seek(0)
+                if first_bytes.startswith(b'{') or first_bytes.startswith(b'['):
+                    return "json"
+            except:
+                pass
             return "csv"
-        if self.filepath and self.filepath.suffix == ".csv":
-            return "csv"
+        if self.filepath:
+            if self.filepath.suffix == ".json":
+                return "json"
+            elif self.filepath.suffix == ".csv":
+                return "csv"
         return "transaction"
+
+    def _load_json_format(self):
+        """
+        Load data from JSON format (preprocessed files).
+        Expected format: {"dataframe": [...], "data_type": "...", ...}
+        """
+        if self.file_buffer:
+            self.file_buffer.seek(0)
+            content = self.file_buffer.read().decode('utf-8')
+        else:
+            with open(self.filepath, 'r') as f:
+                content = f.read()
+        
+        data_dict = json.loads(content)
+        
+        # Extract dataframe from JSON structure
+        if "dataframe" in data_dict:
+            df = pd.DataFrame(data_dict["dataframe"])
+        else:
+            # Fallback: assume entire JSON is the data
+            df = pd.DataFrame(data_dict)
+        
+        return df
 
     def _load_transaction_format(self):
         """
@@ -194,3 +232,57 @@ class DataLoader:
             "max_length": max(len(seq) for seq in data),
             "total_items": len(all_items),
         }
+
+    @classmethod
+    def load_for_mining(cls, minio_client, bucket_name: str, file_path: str, data_type: str = "transactional"):
+        """
+        Load data from MinIO and convert to format ready for mining algorithms.
+        
+        This is a convenience method that:
+        1. Loads a cleaned JSON file from MinIO
+        2. Converts it to transactions/sequences list format
+        3. Returns data ready to be used with Apriori, FP-Growth, PrefixSpan, etc.
+        
+        Args:
+            minio_client: MinIO client instance
+            bucket_name: Bucket name in MinIO
+            file_path: Path to the cleaned JSON file (e.g., "cleaned/dataset_cleaned.json")
+            data_type: "transactional" or "sequential"
+        
+        Returns:
+            list: List of transactions (for transactional) or sequences (for sequential)
+            
+        Example:
+            ```python
+            from storage.minio_client import MinioClient
+            from mining.transactional.apriori import AprioriMiner
+            
+            minio = MinioClient()
+            transactions = DataLoader.load_for_mining(
+                minio, 
+                "eda", 
+                "cleaned/dataset_cleaned.json",
+                "transactional"
+            )
+            
+            miner = AprioriMiner(min_support=0.01)
+            patterns = miner.fit(transactions)
+            ```
+        """
+        # Load file from MinIO
+        file_buffer = minio_client.get_file(bucket_name, file_path)
+        
+        # Create loader instance
+        loader = cls(
+            file_buffer=file_buffer,
+            data_type=data_type
+        )
+        
+        # Load data (auto-detects JSON format)
+        loader.load(format_type="auto")
+        
+        # Convert to appropriate format
+        if data_type == "sequential":
+            return loader.to_sequences()
+        else:
+            return loader.to_transactions()

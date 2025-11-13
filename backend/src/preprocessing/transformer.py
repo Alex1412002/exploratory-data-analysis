@@ -111,7 +111,14 @@ class DataTransformer:
         order_by_column: str = None,
     ):
         """
-        Aggregate similar items (e.g., prefix grouping).
+        Aggregate items by transaction/user for display purposes.
+        
+        NOTE: This method is designed for UI display and data exploration.
+        For mining algorithms (Apriori, FP-Growth, etc.), use DataLoader.to_transactions()
+        or DataLoader.load_for_mining() which provide the proper format.
+        
+        This method groups items into lists/sequences which are saved as JSON
+        for visualization in the frontend.
 
         Example (transactional):
             Input Dataframe:

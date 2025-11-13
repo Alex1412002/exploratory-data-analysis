@@ -102,7 +102,7 @@ Cleans data by removing missing values, normalizing item names, removing duplica
 {
     "success": true,
     "message": "Data successfully cleaned",
-    "cleaned_file_path": "cleaned/transactions_cleaned.txt",
+    "cleaned_file_path": "cleaned/transactions_cleaned.json",
     "statistics": {
         "row_count": 950,
         "columns": ["transaction_id", "item"],
@@ -113,6 +113,81 @@ Cleans data by removing missing values, normalizing item names, removing duplica
         {"transaction_id": 0, "item": "bread"},
         {"transaction_id": 0, "item": "milk"}
     ]
+}
+```
+
+#### Error responses
+
+##### 400 Bad Request
+```json
+{
+    "detail": "Invalid request parameters"
+}
+```
+
+##### 404 Not Found
+```json
+{
+    "detail": "Non existent file {file_path} in the bucket {bucket_name}"
+}
+```
+
+##### 405 Missing Value Error
+```json
+{
+    "detail": "Failed to remove missing values: {specific_error}"
+}
+```
+**Cause**: Error during removal of missing values (NaN, empty values)  
+**Action**: Check data quality, reduce dataset size if memory issues
+
+##### 406 Normalization Error
+```json
+{
+    "detail": "Column 'item' not found in dataframe"
+}
+```
+**Cause**: Error during item name normalization  
+**Action**: Verify 'item' column exists in your data
+
+##### 407 Duplicate Removal Error
+```json
+{
+    "detail": "Failed to remove duplicates: {specific_error}"
+}
+```
+**Cause**: Error during duplicate removal (sequential data)  
+**Action**: Verify data structure is valid for sequential type
+
+##### 408 Length Filter Error
+```json
+{
+    "detail": "Failed to filter by minimum length: {specific_error}"
+}
+```
+**Cause**: Error when filtering by minimum transaction length  
+**Action**: Try lower min_length value or check transaction IDs
+
+##### 409 Invalid DataFrame Error
+```json
+{
+    "detail": "DataFrame is None or empty"
+}
+```
+**Cause**: Invalid or corrupted dataframe structure  
+**Action**: Check file format and ensure file is not empty
+
+##### 422 Unprocessable Content
+```json
+{
+    "detail": "A parameter value might be null"
+}
+```
+
+##### 500 Internal Server Error
+```json
+{
+    "detail": "Error while processing: {error_message}"
 }
 ```
 
@@ -135,7 +210,7 @@ Aggregates data by transaction/user according to specified columns.
 ```json
 {
     "bucket_name": "eda",
-    "file_path": "cleaned/transactions_cleaned.txt",
+    "file_path": "cleaned/transactions_cleaned.json",
     "data_type": "transactional",
     "format_type": "auto",
     "group_by_column": "transaction_id",
@@ -148,7 +223,7 @@ Aggregates data by transaction/user according to specified columns.
 ```json
 {
     "bucket_name": "eda",
-    "file_path": "cleaned/sequences_cleaned.txt",
+    "file_path": "cleaned/sequences_cleaned.json",
     "data_type": "sequential",
     "format_type": "auto",
     "group_by_column": "user_id",
@@ -173,7 +248,7 @@ Aggregates data by transaction/user according to specified columns.
 {
     "success": true,
     "message": "Data successfully aggregated",
-    "aggregated_file_path": "aggregated/transactions_aggregated.txt",
+    "aggregated_file_path": "aggregated/transactions_aggregated.json",
     "statistics": {
         "row_count": 100,
         "columns": ["transaction_id", "items"]
@@ -184,6 +259,44 @@ Aggregates data by transaction/user according to specified columns.
     ]
 }
 ```
+
+#### Error responses
+
+##### 470 Invalid DataFrame Error
+```json
+{
+    "detail": "DataFrame is None or empty"
+}
+```
+**Cause**: Invalid or corrupted dataframe structure  
+**Action**: Check file format and ensure file is not empty
+
+##### 471 Missing Column Error
+```json
+{
+    "detail": "Column 'transaction_id' not found in DataFrame"
+}
+```
+**Cause**: Required column is missing from the dataframe  
+**Action**: Verify group_by_column, item_column, and order_by_column names match your data
+
+##### 472 Invalid Data Type Error
+```json
+{
+    "detail": "data_type must be 'transactional' or 'sequential', got 'invalid'"
+}
+```
+**Cause**: Invalid data_type parameter value  
+**Action**: Use either "transactional" or "sequential" for data_type
+
+##### 473 Grouping Error
+```json
+{
+    "detail": "Failed to group data: {specific_error}"
+}
+```
+**Cause**: Error during grouping operation  
+**Action**: Verify data structure and column types are compatible
 
 ---
 
@@ -201,7 +314,7 @@ Transforms aggregated data into a binary matrix where rows represent transaction
 ```json
 {
     "bucket_name": "eda",
-    "file_path": "aggregated/transactions_aggregated.txt",
+    "file_path": "aggregated/transactions_aggregated.json",
     "data_type": "transactional",
     "format_type": "auto",
     "transaction_column": "transaction_id",
@@ -224,7 +337,7 @@ Transforms aggregated data into a binary matrix where rows represent transaction
 {
     "success": true,
     "message": "Data successfully transformed into binary matrix",
-    "binarized_file_path": "binary_matrices/transactions_binary_matrix.txt",
+    "binarized_file_path": "binary_matrices/transactions_binary_matrix.json",
     "statistics": {
         "row_count": 100,
         "columns": ["bread", "milk", "butter", "coffee"]
@@ -236,61 +349,63 @@ Transforms aggregated data into a binary matrix where rows represent transaction
 }
 ```
 
+#### Error responses
+
+##### 480 Invalid DataFrame Error
+```json
+{
+    "detail": "DataFrame is None or empty"
+}
+```
+**Cause**: Invalid or corrupted dataframe structure  
+**Action**: Check file format and ensure file is not empty
+
+##### 481 Missing Column Error
+```json
+{
+    "detail": "Column 'transaction_id' not found in DataFrame"
+}
+```
+**Cause**: Required column is missing from the dataframe  
+**Action**: Verify transaction_column and item_columns names match your data
+
+##### 482 Pivot Error
+```json
+{
+    "detail": "Failed to create binary matrix: {specific_error}"
+}
+```
+**Cause**: Error during pivot table creation  
+**Action**: Check data structure and ensure compatible types for binarization
+
 ---
 
-## Error Responses
-
-All endpoints may return the following error responses:
-
-### 400 Bad Request
-```json
-{
-    "detail": "Invalid request parameters"
-}
-```
-
-### 404 Not Found
-```json
-{
-    "detail": "Non existent file {file_path} in the bucket {bucket_name}"
-}
-```
-
-### 422 Unprocessable Content
-```json
-{
-    "detail": "A parameter value might be null"
-}
-```
-
-### 500 Internal Server Error
-```json
-{
-    "detail": "Error while processing: {error_message}"
-}
-```
-
----
 
 ## Data Flow
 
 ```
 Raw Data (CSV/TXT)
     ↓
-[1. Clean] → Cleaned Data (TXT)
+[1. Clean] → Cleaned Data (JSON) - transaction_id, item
     ↓
-[2. Aggregate] → Aggregated Data (TXT)
+[2. Aggregate] → Aggregated Data (JSON) - transaction_id, items[] (FOR UI DISPLAY)
     ↓
-[3. Binarize] → Binary Matrix (TXT)
+[3. Binarize] → Binary Matrix (JSON) - Binary matrix format (FOR VISUALIZATION)
 ```
+
+**Important**: 
+- Use **cleaned JSON files** with `DataLoader.load_for_mining()` for mining algorithms
+- Use **aggregated/binary files** for UI display and visualization only
 
 ---
 
 ## Notes
 
 - All files are stored in MinIO S3-compatible storage
-- The `format_type` parameter with value "auto" automatically detects the file format
+- **All preprocessing outputs are saved as JSON** to preserve data structures (lists, arrays)
+- The `format_type` parameter with value "auto" automatically detects the file format (JSON, CSV, etc.)
 - For transactional data: each transaction is a set of items (no order)
 - For sequential data: each sequence is an ordered list of items
-- Cleaned files use CSV format with .txt extension
 - All preprocessing responses include sample data (first 10 rows) for verification
+- **For mining algorithms**: Always use `DataLoader.load_for_mining()` with cleaned JSON files
+- **For UI display**: Use aggregated or binary matrix JSON files

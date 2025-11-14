@@ -1,13 +1,16 @@
 import { DatasetHeader } from "@/app/types/dataset";
 import { Button } from "../ui/button";
-import { useState, useEffect } from "react";
+import { useState, useEffect, use } from "react";
 import { prettyFetch } from "@/lib/pretty-fetch";
 import { Spinner } from "../ui/spinner";
+import { useRouter } from "next/navigation";
+import { cn } from "@/lib/utils";
 
 interface PreprocessingButtonProps {
 	header: DatasetHeader;
 	setSettingsOpen: (state: boolean) => void;
 	setSettingsTab: (tab: string) => void;
+	setPanel: (panel: "mining" | "content") => void;
 }
 
 const CLEAN_STEPS = [
@@ -55,28 +58,26 @@ const process = async (
 			return;
 		}
 
-		// if (header.data_type === "transactionnel") {
-		// 	setProgress("binarize");
-		// 	const data_binarize = await prettyFetch("/api/preprocess/binarize", {
-		// 		method: "POST",
-		// 		headers: {
-		// 			"Content-Type": "application/json",
-		// 		},
-		// 		body: {
-		// 			id: header.id,
-		// 			aggregated_file_path: data_aggregate.aggregated_file_path,
-		// 		},
-		// 	});
+		if (header.data_type === "transactionnel") {
+			setProgress("binarize");
+			const data_binarize = await prettyFetch("/api/preprocess/binarize", {
+				method: "POST",
+				headers: {
+					"Content-Type": "application/json",
+				},
+				body: {
+					id: header.id,
+					aggregated_file_path: data_aggregate.aggregated_file_path,
+				},
+			});
 
-		// 	if (data_binarize.error) {
-		// 		console.error("Preprocessing error:", data_binarize.error);
-		// 		setProgress("default");
-		// 		return;
-		// 	}
-		// }
-
-		// // Fin du pipeline → on ferme le popup
-		// setProgress("default");
+			if (data_binarize.error) {
+				console.error("Preprocessing error:", data_binarize.error);
+				setProgress("default");
+				return;
+			}
+		}
+		setProgress("done");
 		return;
 	} catch (e) {
 		console.error("Preprocessing error:", e);
@@ -87,17 +88,20 @@ const process = async (
 interface ProgressModalProps {
 	progress: string;
 	dataType: DatasetHeader["data_type"];
+	setPanel: (panel: "mining" | "content") => void;
 }
 
 const PreprocessingProgressModal = ({
 	progress,
 	dataType,
+	setPanel,
 }: ProgressModalProps) => {
 	const [visibleChecks, setVisibleChecks] = useState({
 		clean: 0,
 		aggregate: 0,
 		binarize: 0,
 	});
+	const router = useRouter();
 
 	useEffect(() => {
 		let interval: number | null = null;
@@ -153,6 +157,12 @@ const PreprocessingProgressModal = ({
 					return { ...prev, binarize: prev.binarize + 1 };
 				});
 			}, 500);
+		} else if (progress === "done") {
+			setVisibleChecks({
+				clean: CLEAN_STEPS.length,
+				aggregate: AGGREGATE_STEPS.length,
+				binarize: BINARIZE_STEPS.length,
+			});
 		} else if (progress === "default") {
 			setVisibleChecks({
 				clean: 0,
@@ -206,10 +216,23 @@ const PreprocessingProgressModal = ({
 					<h2 className="text-lg font-semibold text-slate-50 ">
 						Prétraitement du dataset
 					</h2>
-					<Spinner className="text-slate-100" />
+					{progress !== "done" && <Spinner className="text-slate-100" />}
+					{progress === "done" && (
+						<Button
+							className="bg-slate-100/10 hover:bg-slate-100/20"
+							onClick={() => setPanel("mining")}
+						>
+							Demarrer le pattern mining
+						</Button>
+					)}
 				</div>
 
-				<p className="text-xs text-slate-100/30 mb-4">
+				<p
+					className={cn(
+						"text-xs text-slate-100/30 mb-4",
+						progress === "done" && "text-transparent"
+					)}
+				>
 					Merci de patienter pendant les différentes étapes de préparation de
 					vos données.
 				</p>
@@ -240,6 +263,7 @@ const PreprocessingButton = ({
 	header,
 	setSettingsOpen,
 	setSettingsTab,
+	setPanel,
 }: PreprocessingButtonProps) => {
 	const [progress, setProgress] = useState("default");
 	const preprocessingStatus = header.preprocessing;
@@ -262,6 +286,7 @@ const PreprocessingButton = ({
 			<PreprocessingProgressModal
 				progress={progress}
 				dataType={header.data_type}
+				setPanel={setPanel}
 			/>
 
 			{/* Bouton principal */}
@@ -277,7 +302,7 @@ const PreprocessingButton = ({
 				<Button disabled className="bg-slate-100/10 cursor-not-allowed">
 					{"Binarisation en cours..."}
 				</Button>
-			) : preprocessingStatus === "DONE" ? (
+			) : preprocessingStatus === "DONE" || progress === "done" ? (
 				<></>
 			) : (
 				<Button

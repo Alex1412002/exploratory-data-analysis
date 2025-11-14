@@ -14,9 +14,10 @@ import PreprocessingButton from "./preprocessing-button";
 type ContentPanelProps = {
 	dataset: DatasetData | null;
 	header: DatasetHeader | null;
+	setPanel: (panel: "mining" | "content") => void;
 };
 
-export function ContentPanel({ dataset, header }: ContentPanelProps) {
+export function ContentPanel({ dataset, header, setPanel }: ContentPanelProps) {
 	const [detectedSeparator, setDetectedSeparator] = useState<string | null>(
 		null
 	);
@@ -103,7 +104,12 @@ export function ContentPanel({ dataset, header }: ContentPanelProps) {
 						</TooltipTrigger>
 						<TooltipContent>Télécharger le dataset</TooltipContent>
 					</Tooltip>
-					<PreprocessingButton header={header} setSettingsOpen={setSettingsOpen} setSettingsTab={setSettingsTab} />
+					<PreprocessingButton
+						header={header}
+						setSettingsOpen={setSettingsOpen}
+						setSettingsTab={setSettingsTab}
+						setPanel={setPanel}
+					/>
 				</div>
 				<DatasetSettings
 					header={header}

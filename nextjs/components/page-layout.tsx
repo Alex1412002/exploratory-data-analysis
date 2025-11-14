@@ -10,9 +10,7 @@ import { SessionProvider } from "next-auth/react";
 interface PageProps {
 	children?: React.ReactNode;
 	currentPage: string;
-	onAnalysisButtonClick?: Dispatch<
-		SetStateAction<"content" | "insights" | "patternsetup">
-	>;
+	onAnalysisButtonClick?: Dispatch<SetStateAction<"content" | "mining">>;
 }
 
 const Page = ({ children, currentPage, onAnalysisButtonClick }: PageProps) => {

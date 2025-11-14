@@ -5,12 +5,10 @@ import Analysis from "./analysis";
 import { useState } from "react";
 
 const AnalysisPage = () => {
-	const [panel, setPanel] = useState<"content" | "insights" | "patternsetup">(
-		"content"
-	);
+	const [panel, setPanel] = useState<"content" | "mining">("content");
 	return (
 		<Page currentPage={"analysis-" + panel} onAnalysisButtonClick={setPanel}>
-			<Analysis panel={panel} />
+			<Analysis panel={panel} setPanel={setPanel} />
 		</Page>
 	);
 };

@@ -67,7 +67,7 @@ export async function POST(req: Request) {
 			data_type: "transactional",
 			format_type: "auto",
 			transaction_column: header.group_by_columns,
-			item_columns: ["items"],
+			item_columns: [item_column],
 		}),
 	});
 

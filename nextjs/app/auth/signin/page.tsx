@@ -4,7 +4,6 @@
 import { useState } from "react";
 import { signIn } from "next-auth/react";
 import { useSearchParams } from "next/navigation";
-import Image from "next/image";
 
 export default function LoginPage() {
 	const [email, setEmail] = useState("");
@@ -22,6 +21,15 @@ export default function LoginPage() {
 	return (
 		<main className="mx-auto max-w-sm p-8 space-y-8">
 			{/* Formulaire */}
+			<img
+				src="/logo2.png"
+				alt="Logo"
+				className="mx-auto my-6"
+				style={{ width: "60%" }}
+			/>
+			<div className="text-3xl font-semibold w-full text-center">
+				Pattern Minator
+			</div>
 			<form onSubmit={onSubmit} className="space-y-3">
 				<div className="space-y-1.5">
 					<label htmlFor="email" className="text-sm font-medium">
@@ -32,7 +40,7 @@ export default function LoginPage() {
 						type="email"
 						autoComplete="email"
 						required
-						className="w-full rounded-lg border px-3 py-2 outline-none focus:ring-2 focus:ring-primary/30"
+						className="w-full rounded-lg bg-slate-100/5 border border-slate-100/20 px-3 py-2 outline-none focus:ring-2 focus:ring-slate-100/30"
 						placeholder="email@exemple.com"
 						value={email}
 						onChange={(e) => setEmail(e.target.value)}
@@ -48,7 +56,7 @@ export default function LoginPage() {
 						type="password"
 						autoComplete="current-password"
 						required
-						className="w-full rounded-lg border px-3 py-2 outline-none focus:ring-2 focus:ring-primary/30"
+						className="w-full rounded-lg bg-slate-100/5 border border-slate-100/20 px-3 py-2 outline-none focus:ring-2 focus:ring-slate-100/30"
 						placeholder="••••••••"
 						value={password}
 						onChange={(e) => setPassword(e.target.value)}
@@ -56,7 +64,7 @@ export default function LoginPage() {
 				</div>
 
 				<button
-					className="w-full px-3 py-2 rounded-lg bg-primary text-primary-foreground font-medium hover:opacity-95 active:opacity-90"
+					className="w-full px-3 py-2 rounded-lg bg-slate-100/10 text-slate-100 font-medium hover:opacity-90 active:opacity-90"
 					type="submit"
 				>
 					Se connecter
@@ -67,22 +75,12 @@ export default function LoginPage() {
 					Pas encore de compte ?{" "}
 					<a
 						href="/auth/register"
-						className="font-medium text-primary hover:underline"
+						className="font-medium text-slate-100 hover:underline"
 					>
 						Créer un compte
 					</a>
 				</p>
 			</form>
-
-			{/* séparateur */}
-			<div className="relative">
-				<div className="absolute inset-0 flex items-center">
-					<span className="w-full border-t" />
-				</div>
-				<div className="relative flex justify-center text-xs uppercase">
-					<span className="bg-background px-2 text-muted-foreground">ou</span>
-				</div>
-			</div>
 		</main>
 	);
 }

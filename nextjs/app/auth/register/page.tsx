@@ -2,7 +2,7 @@
 "use client";
 
 import { useState } from "react";
-import { useSearchParams, useRouter } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { signIn } from "next-auth/react";
 
 export default function RegisterPage() {
@@ -14,7 +14,6 @@ export default function RegisterPage() {
 	const [err, setErr] = useState<string | null>(null);
 
 	const sp = useSearchParams();
-	const router = useRouter();
 
 	let callbackUrl = sp.get("callbackUrl") ?? "/";
 	if (callbackUrl.startsWith("/auth")) callbackUrl = "/";
@@ -64,6 +63,15 @@ export default function RegisterPage() {
 
 	return (
 		<main className="mx-auto max-w-sm p-8 space-y-6">
+			<img
+				src="/logo2.png"
+				alt="Logo"
+				className="mx-auto my-6"
+				style={{ width: "60%" }}
+			/>
+			<div className="text-3xl font-semibold w-full text-center">
+				Pattern Minator
+			</div>
 			<form onSubmit={onSubmit} className="space-y-3">
 				<div className="space-y-1.5">
 					<label htmlFor="name" className="text-sm font-medium">
@@ -74,7 +82,7 @@ export default function RegisterPage() {
 						type="text"
 						autoComplete="name"
 						required
-						className="w-full rounded-lg border px-3 py-2 outline-none focus:ring-2 focus:ring-primary/30"
+						className="w-full rounded-lg bg-slate-100/5 border border-slate-100/20 px-3 py-2 outline-none focus:ring-2 focus:ring-slate-100/30"
 						placeholder="Votre nom"
 						value={name}
 						onChange={(e) => setName(e.target.value)}
@@ -90,7 +98,7 @@ export default function RegisterPage() {
 						type="email"
 						autoComplete="email"
 						required
-						className="w-full rounded-lg border px-3 py-2 outline-none focus:ring-2 focus:ring-primary/30"
+						className="w-full rounded-lg bg-slate-100/5 border border-slate-100/20 px-3 py-2 outline-none focus:ring-2 focus:ring-slate-100/30"
 						placeholder="email@exemple.com"
 						value={email}
 						onChange={(e) => setEmail(e.target.value)}
@@ -106,7 +114,7 @@ export default function RegisterPage() {
 						type="password"
 						autoComplete="new-password"
 						required
-						className="w-full rounded-lg border px-3 py-2 outline-none focus:ring-2 focus:ring-primary/30"
+						className="w-full rounded-lg bg-slate-100/5 border border-slate-100/20 px-3 py-2 outline-none focus:ring-2 focus:ring-slate-100/30"
 						placeholder="••••••••"
 						value={password}
 						onChange={(e) => setPassword(e.target.value)}
@@ -125,7 +133,7 @@ export default function RegisterPage() {
 						type="password"
 						autoComplete="new-password"
 						required
-						className="w-full rounded-lg border px-3 py-2 outline-none focus:ring-2 focus:ring-primary/30"
+						className="w-full rounded-lg bg-slate-100/5 border border-slate-100/20 px-3 py-2 outline-none focus:ring-2 focus:ring-slate-100/30"
 						placeholder="••••••••"
 						value={checkPassword}
 						onChange={(e) => setCheckPassword(e.target.value)}
@@ -136,7 +144,7 @@ export default function RegisterPage() {
 
 				<button
 					disabled={loading}
-					className="w-full px-3 py-2 rounded-lg bg-primary text-primary-foreground font-medium hover:opacity-95 active:opacity-90 disabled:opacity-60"
+					className="w-full px-3 py-2 rounded-lg bg-slate-100/10 text-slate-100 font-medium hover:opacity-90 active:opacity-90 disabled:opacity-60"
 					type="submit"
 				>
 					{loading ? "Création en cours…" : "Créer un compte"}
@@ -146,7 +154,7 @@ export default function RegisterPage() {
 					Déjà inscrit ?{" "}
 					<a
 						href="/auth/signin"
-						className="font-medium text-primary hover:underline"
+						className="font-medium text-slate-100 hover:underline"
 					>
 						Se connecter
 					</a>

@@ -12,6 +12,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { motion, AnimatePresence } from "framer-motion";
 import { useEditDatasetHeader } from "@/hooks/use-edit-dataset-header";
 import type { DatasetHeader } from "@/app/types/dataset";
+import { useRouter } from "next/navigation";
 
 interface DatasetSettingsProps {
 	header: DatasetHeader;
@@ -99,7 +100,7 @@ export const DatasetSetup = ({
 }: DatasetSettingsProps) => {
 	const editHeader = useEditDatasetHeader();
 	const [open, setOpen] = useState(false);
-
+	const router = useRouter();
 	// étapes
 	const [step, setStep] = useState<Step>(0);
 
@@ -216,7 +217,14 @@ export const DatasetSetup = ({
 
 	return (
 		<Dialog open={open} onOpenChange={setOpen}>
-			<DialogContent className="sm:max-w-4xl w-full bg-[#1f1f21] border-slate-100/10 flex flex-col max-h-[80vh]">
+			<DialogContent
+				className="sm:max-w-4xl w-full bg-[#1f1f21] border-slate-100/10 flex flex-col max-h-[80vh]"
+				onInteractOutside={(e) => {
+					e.preventDefault();
+				}}
+				onEscapeKeyDown={(e) => e.preventDefault()}
+				showCloseButton={false}
+			>
 				<DialogHeader className="pb-2">
 					<DialogTitle className="text-lg">
 						Première configuration du dataset
@@ -545,7 +553,7 @@ export const DatasetSetup = ({
 					) : (
 						<Button
 							onClick={handleFinish}
-							className="bg-slate-100 text-black"
+							className="bg-slate-100 hover:bg-slate-100/80 text-black"
 							disabled={editHeader.isPending}
 						>
 							{editHeader.isPending ? "Enregistrement..." : "Terminer"}

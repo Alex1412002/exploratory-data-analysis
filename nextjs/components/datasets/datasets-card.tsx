@@ -75,7 +75,7 @@ export function DatasetCard({ dataset, onDelete }: DatasetCardProps) {
 			</Card>
 
 			{/* Modale de confirmation */}
-			<AlertDialogContent>
+			<AlertDialogContent className="bg-[#46464a]">
 				<AlertDialogHeader>
 					<AlertDialogTitle>Supprimer ce dataset ?</AlertDialogTitle>
 					<AlertDialogDescription>
@@ -84,11 +84,11 @@ export function DatasetCard({ dataset, onDelete }: DatasetCardProps) {
 					</AlertDialogDescription>
 				</AlertDialogHeader>
 				<AlertDialogFooter>
-					<AlertDialogCancel className="hover:bg-slate-200 text-slate-100 bg-slate-200">
+					<AlertDialogCancel className="bg-slate-100/10 hover:bg-slate-100/20 text-slate-100">
 						Annuler
 					</AlertDialogCancel>
 					<AlertDialogAction
-						className="bg-destructive hover:bg-destructive/80"
+						className="bg-red-500/70 hover:bg-red-500/80"
 						onClick={() => onDelete(dataset.id)}
 					>
 						Supprimer

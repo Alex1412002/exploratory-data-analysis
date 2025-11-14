@@ -5,6 +5,11 @@ import { prettyFetch } from "@/lib/pretty-fetch";
 import { Spinner } from "../ui/spinner";
 import { useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
+import {
+	EditDatasetHeaderInput,
+	useEditDatasetHeader,
+} from "@/hooks/use-edit-dataset-header";
+import { UseMutationResult } from "@tanstack/react-query";
 
 interface PreprocessingButtonProps {
 	header: DatasetHeader;
@@ -27,7 +32,13 @@ const BINARIZE_STEPS = ["Réalisation du regroupement"];
 
 const process = async (
 	header: DatasetHeader,
-	setProgress: (state: string) => void
+	setProgress: (state: string) => void,
+	editHeader: UseMutationResult<
+		DatasetHeader,
+		Error,
+		EditDatasetHeaderInput,
+		unknown
+	>
 ) => {
 	try {
 		setProgress("clean");
@@ -77,6 +88,10 @@ const process = async (
 				return;
 			}
 		}
+		editHeader.mutate({
+			...header,
+			preprocessing: "DONE",
+		});
 		setProgress("done");
 		return;
 	} catch (e) {
@@ -266,6 +281,7 @@ const PreprocessingButton = ({
 	setPanel,
 }: PreprocessingButtonProps) => {
 	const [progress, setProgress] = useState("default");
+	const editHeader = useEditDatasetHeader();
 	const preprocessingStatus = header.preprocessing;
 
 	const handleClick = () => {
@@ -277,7 +293,7 @@ const PreprocessingButton = ({
 			setSettingsOpen(true);
 			return;
 		}
-		process(header, setProgress);
+		process(header, setProgress, editHeader);
 	};
 
 	return (

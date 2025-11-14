@@ -25,6 +25,8 @@ type EditDatasetHeaderInput = {
 	max_sequence_length: number;
 };
 
+export type { EditDatasetHeaderInput };
+
 export function useEditDatasetHeader() {
 	const queryClient = useQueryClient();
 

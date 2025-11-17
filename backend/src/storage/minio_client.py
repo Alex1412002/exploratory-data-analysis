@@ -1,6 +1,6 @@
 from minio import Minio
 from io import BytesIO
-import os
+from minio.error import S3Error
 
 
 class MinioClient:
@@ -70,3 +70,12 @@ class MinioClient:
             )
         except Exception as e:
             raise Exception(f"Erreur lors de l'upload du fichier: {str(e)}")
+
+    def test_connection(self):
+        try:
+            self.client.list_buckets()
+            print("Connexion à MinIO réussie !")
+        except S3Error as e:
+            print("Erreur MinIO :", e)
+        except Exception as e:
+            print("Impossible de se connecter :", e)

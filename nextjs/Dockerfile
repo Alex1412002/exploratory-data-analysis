@@ -13,6 +13,8 @@ RUN npm ci
 COPY . .
 
 # Build de l’application Next.js
+RUN npx prisma generate
+RUN npx prisma db push
 RUN npm run build
 
 # Supprimer les dépendances de développement

@@ -20,7 +20,7 @@ from ..api.error_codes.preprocessing_error_codes import (
 class DataTransformer:
     """
     Responsible for TRANSFORMING data for pattern mining.
-    
+
     Responsibilities:
     - Clean data (remove missing, normalize, deduplicate, filter)
     - Aggregate data (group items into transactions/sequences)
@@ -28,24 +28,25 @@ class DataTransformer:
     - Convert DataFrame to mining formats (lists of transactions/sequences)
     - Calculate statistics
     - Encode items
-    
+
     Does NOT handle loading/parsing files - DataLoader is for that.
     """
-    
+
     def __init__(self):
         self.item_mapping = {}
-    
+
     def clean(
-        self, 
-        dataframe: pd.DataFrame, 
-        min_length: int = 1, 
-        remove_duplicates: bool = True, 
+        self,
+        dataframe: pd.DataFrame,
+        min_length: int = 1,
+        remove_duplicates: bool = True,
         remove_missing: bool = True,
-        normalize_names: bool = True, 
-        data_type: str = "transactional"):
+        normalize_names: bool = True,
+        data_type: str = "transactional",
+    ):
         """
         Clean DataFrame for mining preparation.
-        
+
         Raises:
             CleanInvalidDataFrameError (464): If dataframe is invalid
             CleanMissingValueError (460): If removing missing values fails
@@ -60,7 +61,7 @@ class DataTransformer:
             dataframe = dataframe.copy()
         except Exception as e:
             raise CleanInvalidDataFrameError(f"Failed to copy dataframe: {str(e)}")
-        
+
         if remove_missing:
             self._remove_missing(dataframe)
 
@@ -77,7 +78,7 @@ class DataTransformer:
             raise CleanInvalidDataFrameError("DataFrame is empty after cleaning steps")
 
         return dataframe
-    
+
     def _remove_missing(self, dataframe: pd.DataFrame):
         """
         Remove missing values from dataframe (in-place).
@@ -98,12 +99,12 @@ class DataTransformer:
         try:
             if "item" not in dataframe.columns:
                 raise CleanNormalizationError("Column 'item' not found in dataframe")
-                
+
             dataframe["item"] = (
                 dataframe["item"]
                 .astype(str)
                 .str.strip()
-                .str.replace(r'\s+', '', regex=True)
+                .str.replace(r"\s+", "", regex=True)
                 .str.lower()
             )
         except CleanNormalizationError:
@@ -118,19 +119,21 @@ class DataTransformer:
         try:
             if len(dataframe.columns) == 0:
                 raise CleanDuplicateRemovalError("Dataframe has no columns")
-                
+
             initial_rows = len(dataframe)
-            
+
             # note: this modifies the dataframe in the calling context
             duplicates_removed = dataframe.drop_duplicates(
                 subset=[group_column, "item"], keep="first"
             )
-            
-            # update the dataframe reference
-            dataframe.drop(dataframe.index, inplace=True)
-            dataframe = pd.concat([dataframe, duplicates_removed])
+
             removed_rows = initial_rows - len(duplicates_removed)
-            
+
+            # update the dataframe in place by reassigning all data at once
+            dataframe.drop(dataframe.index, inplace=True)
+            dataframe[duplicates_removed.columns] = duplicates_removed.values
+            dataframe.index = duplicates_removed.index
+
             if removed_rows > 0:
                 print(f"Removed {removed_rows} duplicate rows")
         except CleanDuplicateRemovalError:
@@ -138,46 +141,52 @@ class DataTransformer:
         except Exception as e:
             raise CleanDuplicateRemovalError(f"Failed to remove duplicates: {str(e)}")
 
-    def _filter_by_min_length(self, dataframe: pd.DataFrame, min_length: int, data_type: str):
+    def _filter_by_min_length(
+        self, dataframe: pd.DataFrame, min_length: int, data_type: str
+    ):
         """
         Filter transactions/sequences by minimum length (modifies dataframe).
         """
         try:
             if len(dataframe.columns) == 0:
                 raise CleanLengthFilterError("Dataframe has no columns")
-                
+
             transaction_col = dataframe.columns[0]
             initial_count = len(dataframe[transaction_col].unique())
-                
+
             counts = dataframe.groupby(transaction_col).size()
             valid_transactions = counts[counts >= min_length].index
-            
+
             # filter in place
             mask = dataframe[transaction_col].isin(valid_transactions)
             dataframe.drop(dataframe[~mask].index, inplace=True)
-                
+
             final_count = len(dataframe[transaction_col].unique())
             filtered_count = initial_count - final_count
             if filtered_count > 0:
-                print(f"Filtered out {filtered_count} transactions with length < {min_length}")
+                print(
+                    f"Filtered out {filtered_count} transactions with length < {min_length}"
+                )
         except CleanLengthFilterError:
             raise
         except Exception as e:
-            raise CleanLengthFilterError(f"Failed to filter by minimum length: {str(e)}")
-    
+            raise CleanLengthFilterError(
+                f"Failed to filter by minimum length: {str(e)}"
+            )
+
     def aggregate(
-        self, 
-        dataframe: pd.DataFrame, 
-        group_by_column: str, 
-        item_column: str, 
-        data_type: str, 
-        order_by_column: str = None
+        self,
+        dataframe: pd.DataFrame,
+        group_by_column: str,
+        item_column: str,
+        data_type: str,
+        order_by_column: str = None,
     ):
         """
         Aggregate items by transaction/user for UI display.
-        
+
         NOTE: For mining algorithms, use to_transactions() or to_sequences() instead.
-        
+
         Raises:
             AggregateInvalidDataFrameError (470): If dataframe is invalid
             AggregateMissingColumnError (471): If required column is missing
@@ -186,17 +195,21 @@ class DataTransformer:
         """
         if dataframe is None or dataframe.empty:
             raise AggregateInvalidDataFrameError("DataFrame is None or empty")
-        
+
         if data_type not in ["transactional", "sequential"]:
             raise AggregateInvalidDataTypeError(
                 f"data_type must be 'transactional' or 'sequential', got '{data_type}'"
             )
-        
+
         try:
             if group_by_column not in dataframe.columns:
-                raise AggregateMissingColumnError(f"Column '{group_by_column}' not found in DataFrame")
+                raise AggregateMissingColumnError(
+                    f"Column '{group_by_column}' not found in DataFrame"
+                )
             if item_column not in dataframe.columns:
-                raise AggregateMissingColumnError(f"Column '{item_column}' not found in DataFrame")
+                raise AggregateMissingColumnError(
+                    f"Column '{item_column}' not found in DataFrame"
+                )
         except AggregateMissingColumnError:
             raise
         except Exception as e:
@@ -218,10 +231,14 @@ class DataTransformer:
 
             elif data_type == "sequential":
                 if order_by_column is None:
-                    raise AggregateMissingColumnError("order_by_column is required for sequential data type")
+                    raise AggregateMissingColumnError(
+                        "order_by_column is required for sequential data type"
+                    )
 
                 if order_by_column not in df_copy.columns:
-                    raise AggregateMissingColumnError(f"Column '{order_by_column}' not found in DataFrame")
+                    raise AggregateMissingColumnError(
+                        f"Column '{order_by_column}' not found in DataFrame"
+                    )
 
                 df_copy = df_copy.sort_values(by=[group_by_column, order_by_column])
 
@@ -237,11 +254,13 @@ class DataTransformer:
             raise
         except Exception as e:
             raise AggregateGroupingError(f"Failed to group data: {str(e)}")
-    
-    def binarize(self, dataframe: pd.DataFrame, transaction_column: str, item_columns: list[str]):
+
+    def binarize(
+        self, dataframe: pd.DataFrame, transaction_column: str, item_columns: list[str]
+    ):
         """
         Create binary matrix from transactions.
-        
+
         Raises:
             BinarizeInvalidDataFrameError (480): If dataframe is invalid
             BinarizeMissingColumnError (481): If required column is missing
@@ -249,31 +268,34 @@ class DataTransformer:
         """
         if dataframe is None or dataframe.empty:
             raise BinarizeInvalidDataFrameError("DataFrame is None or empty")
-        
+
         try:
             if transaction_column not in dataframe.columns:
-                raise BinarizeMissingColumnError(f"Column '{transaction_column}' not found in DataFrame")
+                raise BinarizeMissingColumnError(
+                    f"Column '{transaction_column}' not found in DataFrame"
+                )
         except BinarizeMissingColumnError:
             raise
         except Exception as e:
-            raise BinarizeMissingColumnError(f"Error validating transaction column: {str(e)}")
-        
+            raise BinarizeMissingColumnError(
+                f"Error validating transaction column: {str(e)}"
+            )
+
         try:
             for col in item_columns:
                 if col not in dataframe.columns:
-                    raise BinarizeMissingColumnError(f"Column '{col}' not found in DataFrame")
+                    raise BinarizeMissingColumnError(
+                        f"Column '{col}' not found in DataFrame"
+                    )
         except BinarizeMissingColumnError:
             raise
         except Exception as e:
             raise BinarizeMissingColumnError(f"Error validating item columns: {str(e)}")
-        
+
         return self._create_binary_matrix(dataframe, transaction_column, item_columns)
-    
+
     def _create_binary_matrix(
-        self, 
-        dataframe: pd.DataFrame, 
-        transaction_column: str, 
-        item_columns: list[str]
+        self, dataframe: pd.DataFrame, transaction_column: str, item_columns: list[str]
     ):
         """
         Create binary matrix using pivot table.
@@ -287,7 +309,7 @@ class DataTransformer:
                 if dataframe_copy[item_col].apply(lambda x: isinstance(x, list)).any():
                     # explode the list to have one row per item
                     dataframe_copy = dataframe_copy.explode(item_col)
-            
+
             # reset index after explode
             dataframe_copy = dataframe_copy.reset_index(drop=True)
 
@@ -311,11 +333,11 @@ class DataTransformer:
             raise
         except Exception as e:
             raise BinarizePivotError(f"Failed to create binary matrix: {str(e)}")
-    
+
     def to_transactions(self, dataframe: pd.DataFrame):
         """
         Convert DataFrame to list of transactions for mining algorithms.
-        
+
         Example:
             Input Dataframe:
                 transaction_id | item
@@ -341,16 +363,16 @@ class DataTransformer:
         )
 
         return transactions
-    
+
     def to_sequences(
-        self, 
+        self,
         dataframe: pd.DataFrame,
         sequence_column: str = None,
-        order_column: str = None
+        order_column: str = None,
     ):
         """
         Convert DataFrame to list of sequences for mining algorithms.
-        
+
         Example:
             Input Dataframe:
                 user_id | timestamp | item
@@ -374,15 +396,17 @@ class DataTransformer:
             elif "transaction_id" in dataframe.columns:
                 sequence_column = "transaction_id"
             else:
-                raise ValueError("No sequence column found (sequence_id, user_id, transaction_id). Provide sequence_column parameter.")
-        
+                raise ValueError(
+                    "No sequence column found (sequence_id, user_id, transaction_id). Provide sequence_column parameter."
+                )
+
         # auto-detect order column
         if order_column is None:
             if "timestamp" in dataframe.columns:
                 order_column = "timestamp"
             elif "position" in dataframe.columns:
                 order_column = "position"
-        
+
         # sort and group
         if order_column:
             sequences = (
@@ -392,19 +416,15 @@ class DataTransformer:
                 .tolist()
             )
         else:
-            sequences = (
-                dataframe.groupby(sequence_column)["item"]
-                .apply(tuple)
-                .tolist()
-            )
+            sequences = dataframe.groupby(sequence_column)["item"].apply(tuple).tolist()
 
         return sequences
-    
+
     def get_statistics(
-        self, 
+        self,
         data: Union[list[list[str]], list[tuple[str, ...]]],
-        data_type: str = "transactional"
-    ) :
+        data_type: str = "transactional",
+    ):
         """
         Calculate statistics on transactions/sequences.
         """
@@ -420,27 +440,24 @@ class DataTransformer:
             "min_length": min(len(seq) for seq in data) if data else 0,
             "max_length": max(len(seq) for seq in data) if data else 0,
         }
-    
-    def encode_items(
-        self, 
-        transactions: list[list[str]]
-    ):
+
+    def encode_items(self, transactions: list[list[str]]):
         """
         Encode items as integers for mining optimization.
-        
+
         Example:
             Input Dataframe:
                 [
                     [
-                        'bread', 
+                        'bread',
                         'milk'
                     ],
                     [
-                        'bread', 
+                        'bread',
                         'butter'
                     ]
                 ]
-            
+
             Output:
                 [[0, 2], [0, 1]]
                 {0: 'bread', 1: 'butter', 2: 'milk'}
@@ -451,10 +468,7 @@ class DataTransformer:
         id_to_item = {idx: item for item, idx in item_to_id.items()}
 
         # encode transactions
-        encoded = [
-            [item_to_id[item] for item in trans]
-            for trans in transactions
-        ]
+        encoded = [[item_to_id[item] for item in trans] for trans in transactions]
 
         self.item_mapping = id_to_item
         return encoded, id_to_item

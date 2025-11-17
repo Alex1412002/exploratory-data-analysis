@@ -1,13 +1,7 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import HTTPException
 from io import BytesIO
 from pathlib import Path
 import json
-
-from .models import (
-    AggregateRequest,
-    BinarizeRequest,
-    CleanRequest,
-)
 
 from ..preprocessing.loader import DataLoader
 from ..storage.minio_client import MinioClient
@@ -16,22 +10,16 @@ import pandas as pd
 
 def get_file(minio_client: MinioClient, bucket_name: str, file_path: str, data_type: str, format_type: str):
     """
-    Get DataFrame from MinIO.
+    Get DataFrame from MinIO using DataLoader.
     """
     if not minio_client.file_exists(bucket_name, file_path):
+        print("[ERROR] File does not exist:", file_path)
         raise HTTPException(
             status_code=404,
             detail=f"Non existent file {file_path} in the bucket {bucket_name}",
         )
 
-    file_buffer = minio_client.get_file(bucket_name, file_path)
-
-    loader = DataLoader(
-            file_buffer=file_buffer,
-            data_type=data_type,
-        )
-        
-    dataframe = loader.load(format_type=format_type)
+    dataframe = DataLoader.from_minio(minio_client, bucket_name, file_path, format_type)
 
     return dataframe
 

@@ -108,6 +108,7 @@ async def binarize_endpoint(request: BinarizeRequest):
 
         statistics = {
             "row_count": len(dataframe),
+            "column_count": len(dataframe.columns),
             "columns": dataframe.columns.tolist(),
         }
 

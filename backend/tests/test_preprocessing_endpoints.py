@@ -1,0 +1,552 @@
+import pytest
+from fastapi.testclient import TestClient
+from unittest.mock import Mock, patch
+from io import BytesIO
+import json
+import pandas as pd
+
+from src.api.main import app
+
+
+class TestPreprocessingEndpointsIntegration:
+    """
+    Integration tests for preprocessing endpoints.
+    Simulates real frontend calls to /clean, /aggregate, /binarize.
+    """
+    @pytest.fixture
+    def client(self):
+        """
+        Create FastAPI test client.
+        """
+        return TestClient(app)
+
+    @pytest.fixture
+    def transactional_dataframe(self):
+        """
+        Sample transactional data (before cleaning).
+        """
+        return pd.DataFrame({
+            "transaction_id": ["T1", "T1", "T2", "T2", "T3", "T3", "T4"],
+            "item": ["bread", "milk", "bread", "butter", "milk", None, "cheese"],
+        })
+
+    @pytest.fixture
+    def sequential_dataframe(self):
+        """
+        Sample sequential data (before cleaning).
+        """
+        return pd.DataFrame({
+            "sequence_id": ["S1", "S1", "S1", "S2", "S2", "S3"],
+            "item": ["login", "view_product", "logout", "login", "purchase", "view_product"],
+            "timestamp": [1, 2, 3, 1, 2, 1],
+        })
+
+    @pytest.fixture
+    def mock_minio_with_transactional_data(self, transactional_dataframe):
+        """
+        Mock MinIO with transactional data.
+        """
+        def _mock(file_path="test/transactions.csv"):
+            with patch("src.api.preprocessing.MinioClient") as mock_minio_class:
+                mock_instance = Mock()
+                mock_instance.file_exists.return_value = True
+                
+                # simulate file content
+                json_data = {
+                    "dataframe": transactional_dataframe.to_dict(orient="records"),
+                    "data_type": "transactional",
+                }
+                mock_instance.get_file.return_value = BytesIO(
+                    json.dumps(json_data).encode("utf-8")
+                )
+                mock_instance.put_file.return_value = None
+                mock_minio_class.return_value = mock_instance
+                
+                return mock_minio_class, mock_instance
+        return _mock
+    
+    def test_clean_endpoint_success(self, client, mock_minio_with_transactional_data):
+        """
+        Test successful cleaning (same as frontend call).
+        """
+        mock_minio_class, mock_instance = mock_minio_with_transactional_data()
+        
+        with patch("src.api.preprocessing.MinioClient", mock_minio_class):
+            request_data = {
+                "bucket_name": "eda",
+                "file_path": "datasets/transactions.csv",
+                "data_type": "transactional",
+                "format_type": "auto",
+                "min_length": 2,
+                "remove_duplicates": True,
+                "remove_missing": True,
+                "normalize_names": True,
+            }
+
+            response = client.post("/preprocessing/clean", json=request_data)
+
+            assert response.status_code == 200
+            data = response.json()
+            
+            # verify response structure
+            assert data["success"] is True
+            assert "cleaned_file_path" in data
+            assert "statistics" in data
+            assert "sample_data" in data
+            
+            # verify statistics
+            assert "row_count" in data["statistics"]
+            assert "columns" in data["statistics"]
+            assert data["statistics"]["missing_values_removed"] is True
+            assert data["statistics"]["normalized"] is True
+
+    def test_clean_endpoint_with_missing_values(self, client, mock_minio_with_transactional_data):
+        """
+        Test that clean removes missing values.
+        """
+        mock_minio_class, mock_instance = mock_minio_with_transactional_data()
+        
+        with patch("src.api.preprocessing.MinioClient", mock_minio_class):
+            request_data = {
+                "bucket_name": "eda",
+                "file_path": "datasets/transactions.csv",
+                "data_type": "transactional",
+                "format_type": "auto",
+                "remove_missing": True,
+            }
+
+            response = client.post("/preprocessing/clean", json=request_data)
+
+            assert response.status_code == 200
+            data = response.json()
+            
+            # should have removed the row with None
+            assert data["statistics"]["row_count"] < 7
+
+    def test_clean_endpoint_error_460_missing_values(self, client):
+        """
+        Test error 460: MissingValueError.
+        """
+        # create a DataFrame with all missing values
+        df_all_missing = pd.DataFrame({
+            "transaction_id": [None, None],
+            "item": [None, None],
+        })
+        
+        with patch("src.api.preprocessing.MinioClient") as mock_minio_class:
+            mock_instance = Mock()
+            mock_instance.file_exists.return_value = True
+            json_data = {
+                "dataframe": df_all_missing.to_dict(orient="records"),
+                "data_type": "transactional",
+            }
+            mock_instance.get_file.return_value = BytesIO(
+                json.dumps(json_data).encode("utf-8")
+            )
+            mock_minio_class.return_value = mock_instance
+            
+            request_data = {
+                "bucket_name": "eda",
+                "file_path": "datasets/bad_data.csv",
+                "data_type": "transactional",
+                "remove_missing": True,
+            }
+
+            response = client.post("/preprocessing/clean", json=request_data)
+
+            # should return error 460 (or 464 if DataFrame becomes empty)
+            assert response.status_code in [460, 464]
+            assert "detail" in response.json()
+
+    def test_clean_endpoint_error_464_empty_dataframe(self, client):
+        """
+        Test error 464: InvalidDataFrameError (empty after cleaning).
+        """
+        df_single_short = pd.DataFrame({
+            "transaction_id": ["T1"],
+            "item": ["A"],
+        })
+        
+        with patch("src.api.preprocessing.MinioClient") as mock_minio_class:
+            mock_instance = Mock()
+            mock_instance.file_exists.return_value = True
+            json_data = {
+                "dataframe": df_single_short.to_dict(orient="records"),
+                "data_type": "transactional",
+            }
+            mock_instance.get_file.return_value = BytesIO(
+                json.dumps(json_data).encode("utf-8")
+            )
+            mock_minio_class.return_value = mock_instance
+            
+            request_data = {
+                "bucket_name": "eda",
+                "file_path": "datasets/short_data.csv",
+                "data_type": "transactional",
+                "min_length": 10,  # too high, will filter out everything
+            }
+
+            response = client.post("/preprocessing/clean", json=request_data)
+
+            assert response.status_code == 464
+            assert "empty" in response.json()["detail"].lower()
+
+    def test_clean_endpoint_file_not_found(self, client):
+        """
+        Test clean endpoint with non-existent file.
+        """
+        with patch("src.api.preprocessing.MinioClient") as mock_minio_class:
+            mock_instance = Mock()
+            mock_instance.file_exists.return_value = False
+            mock_minio_class.return_value = mock_instance
+            
+            request_data = {
+                "bucket_name": "eda",
+                "file_path": "nonexistent/file.csv",
+                "data_type": "transactional",
+            }
+
+            response = client.post("/preprocessing/clean", json=request_data)
+
+            assert response.status_code == 404
+            assert "Non existent file" in response.json()["detail"]
+
+    def test_aggregate_endpoint_success(self, client):
+        """
+        Test successful aggregation (same as frontend call).
+        """
+        # cleaned data ready for aggregation
+        cleaned_df = pd.DataFrame({
+            "transaction_id": ["T1", "T1", "T2", "T2", "T3", "T3"],
+            "item": ["bread", "milk", "bread", "butter", "milk", "cheese"],
+        })
+        
+        with patch("src.api.preprocessing.MinioClient") as mock_minio_class:
+            mock_instance = Mock()
+            mock_instance.file_exists.return_value = True
+            json_data = {
+                "dataframe": cleaned_df.to_dict(orient="records"),
+                "data_type": "transactional",
+            }
+            mock_instance.get_file.return_value = BytesIO(
+                json.dumps(json_data).encode("utf-8")
+            )
+            mock_instance.put_file.return_value = None
+            mock_minio_class.return_value = mock_instance
+            
+            request_data = {
+                "bucket_name": "eda",
+                "file_path": "cleaned/transactions_cleaned.json",
+                "data_type": "transactional",
+                "format_type": "auto",
+                "group_by_column": "transaction_id",
+                "item_column": "item",
+            }
+
+            response = client.post("/preprocessing/aggregate", json=request_data)
+
+            assert response.status_code == 200
+            data = response.json()
+            
+            # Verify response structure
+            assert data["success"] is True
+            assert "aggregated_file_path" in data
+            assert "statistics" in data
+            assert "sample_data" in data
+            
+            # Should have 3 rows (T1, T2, T3)
+            assert data["statistics"]["row_count"] == 3
+
+    def test_aggregate_endpoint_error_471_missing_column(self, client):
+        """
+        Test error 471: MissingColumnError.
+        """
+        cleaned_df = pd.DataFrame({
+            "transaction_id": ["T1", "T1"],
+            "item": ["bread", "milk"],
+        })
+        
+        with patch("src.api.preprocessing.MinioClient") as mock_minio_class:
+            mock_instance = Mock()
+            mock_instance.file_exists.return_value = True
+            json_data = {
+                "dataframe": cleaned_df.to_dict(orient="records"),
+                "data_type": "transactional",
+            }
+            mock_instance.get_file.return_value = BytesIO(
+                json.dumps(json_data).encode("utf-8")
+            )
+            mock_minio_class.return_value = mock_instance
+            
+            request_data = {
+                "bucket_name": "eda",
+                "file_path": "cleaned/data.json",
+                "data_type": "transactional",
+                "group_by_column": "nonexistent_column",  # Wrong column name
+                "item_column": "item",
+            }
+
+            response = client.post("/preprocessing/aggregate", json=request_data)
+
+            assert response.status_code == 471
+            assert "column" in response.json()["detail"].lower()
+            assert "not found" in response.json()["detail"].lower()
+
+    def test_aggregate_endpoint_error_470_empty_dataframe(self, client):
+        """
+        Test error 470: InvalidDataFrameError (empty input).
+        """
+        empty_df = pd.DataFrame()
+        
+        with patch("src.api.preprocessing.MinioClient") as mock_minio_class:
+            mock_instance = Mock()
+            mock_instance.file_exists.return_value = True
+            json_data = {
+                "dataframe": empty_df.to_dict(orient="records"),
+                "data_type": "transactional",
+            }
+            mock_instance.get_file.return_value = BytesIO(
+                json.dumps(json_data).encode("utf-8")
+            )
+            mock_minio_class.return_value = mock_instance
+            
+            request_data = {
+                "bucket_name": "eda",
+                "file_path": "cleaned/empty.json",
+                "data_type": "transactional",
+                "group_by_column": "transaction_id",
+                "item_column": "item",
+            }
+
+            response = client.post("/preprocessing/aggregate", json=request_data)
+
+            assert response.status_code == 470
+            assert "empty" in response.json()["detail"].lower()
+
+    def test_binarize_endpoint_success(self, client):
+        """
+        Test successful binarization (same as frontend call).
+        """
+        # aggregated data ready for binarization
+        aggregated_df = pd.DataFrame({
+            "transaction_id": ["T1", "T2", "T3"],
+            "item": [["bread", "milk"], ["bread", "butter"], ["milk", "cheese"]],
+        })
+        
+        with patch("src.api.preprocessing.MinioClient") as mock_minio_class:
+            mock_instance = Mock()
+            mock_instance.file_exists.return_value = True
+            json_data = {
+                "dataframe": aggregated_df.to_dict(orient="records"),
+                "data_type": "transactional",
+            }
+            mock_instance.get_file.return_value = BytesIO(
+                json.dumps(json_data).encode("utf-8")
+            )
+            mock_instance.put_file.return_value = None
+            mock_minio_class.return_value = mock_instance
+            
+            request_data = {
+                "bucket_name": "eda",
+                "file_path": "aggregated/transactions_aggregated.json",
+                "data_type": "transactional",
+                "format_type": "auto",
+                "transaction_column": "transaction_id",
+                "item_columns": ["item"],
+            }
+
+            response = client.post("/preprocessing/binarize", json=request_data)
+
+            assert response.status_code == 200
+            data = response.json()
+            
+            # verify response structure
+            assert data["success"] is True
+            assert "binarized_file_path" in data
+            assert "statistics" in data
+            assert "sample_data" in data
+            
+            # should have 3 rows (T1, T2, T3)
+            assert data["statistics"]["row_count"] == 3
+            # should have unique items as columns
+            assert data["statistics"]["column_count"] > 0
+
+    def test_binarize_endpoint_error_481_missing_column(self, client):
+        """
+        Test error 481: MissingColumnError.
+        """
+        aggregated_df = pd.DataFrame({
+            "transaction_id": ["T1", "T2"],
+            "item": [["bread"], ["milk"]],
+        })
+        
+        with patch("src.api.preprocessing.MinioClient") as mock_minio_class:
+            mock_instance = Mock()
+            mock_instance.file_exists.return_value = True
+            json_data = {
+                "dataframe": aggregated_df.to_dict(orient="records"),
+                "data_type": "transactional",
+            }
+            mock_instance.get_file.return_value = BytesIO(
+                json.dumps(json_data).encode("utf-8")
+            )
+            mock_minio_class.return_value = mock_instance
+            
+            request_data = {
+                "bucket_name": "eda",
+                "file_path": "aggregated/data.json",
+                "data_type": "transactional",
+                "transaction_column": "nonexistent_column",  # wrong column
+                "item_columns": ["item"],
+            }
+
+            response = client.post("/preprocessing/binarize", json=request_data)
+
+            assert response.status_code == 481
+            assert "column" in response.json()["detail"].lower()
+            assert "not found" in response.json()["detail"].lower()
+
+    def test_binarize_endpoint_error_480_empty_dataframe(self, client):
+        """
+        Test error 480: InvalidDataFrameError (empty input).
+        """
+        empty_df = pd.DataFrame()
+        
+        with patch("src.api.preprocessing.MinioClient") as mock_minio_class:
+            mock_instance = Mock()
+            mock_instance.file_exists.return_value = True
+            json_data = {
+                "dataframe": empty_df.to_dict(orient="records"),
+                "data_type": "transactional",
+            }
+            mock_instance.get_file.return_value = BytesIO(
+                json.dumps(json_data).encode("utf-8")
+            )
+            mock_minio_class.return_value = mock_instance
+            
+            request_data = {
+                "bucket_name": "eda",
+                "file_path": "aggregated/empty.json",
+                "data_type": "transactional",
+                "transaction_column": "transaction_id",
+                "item_columns": ["item"],
+            }
+
+            response = client.post("/preprocessing/binarize", json=request_data)
+
+            assert response.status_code == 480
+            assert "empty" in response.json()["detail"].lower()
+
+    def test_complete_preprocessing_pipeline(self, client, transactional_dataframe):
+        """
+        Test complete pipeline: clean -> aggregate -> binarize
+        Simulates exactly what the frontend does in route.ts
+        """
+        with patch("src.api.preprocessing.MinioClient") as mock_minio_class:
+            mock_instance = Mock()
+            mock_instance.file_exists.return_value = True
+            mock_instance.put_file.return_value = None
+            
+            json_data = {
+                "dataframe": transactional_dataframe.to_dict(orient="records"),
+                "data_type": "transactional",
+            }
+            
+            def get_file_side_effect(*args, **kwargs):
+                """
+                Simulate file evolution through pipeline.
+                """
+                return BytesIO(json.dumps(json_data).encode("utf-8"))
+            
+            mock_instance.get_file.side_effect = get_file_side_effect
+            mock_minio_class.return_value = mock_instance
+            
+            # step 1: clean
+            clean_request = {
+                "bucket_name": "eda",
+                "file_path": "datasets/transactions.csv",
+                "data_type": "transactional",
+                "format_type": "auto",
+                "min_length": 2,
+                "remove_duplicates": True,
+                "remove_missing": True,
+                "normalize_names": True,
+            }
+            
+            response_clean = client.post("/preprocessing/clean", json=clean_request)
+            assert response_clean.status_code == 200
+            clean_data = response_clean.json()
+            assert clean_data["success"] is True
+            cleaned_file_path = clean_data["cleaned_file_path"]
+            
+            # step 2: aggregate
+            aggregate_request = {
+                "bucket_name": "eda",
+                "file_path": cleaned_file_path,
+                "data_type": "transactional",
+                "format_type": "auto",
+                "group_by_column": "transaction_id",
+                "item_column": "item",
+            }
+            
+            response_aggregate = client.post("/preprocessing/aggregate", json=aggregate_request)
+            assert response_aggregate.status_code == 200
+            aggregate_data = response_aggregate.json()
+            assert aggregate_data["success"] is True
+            aggregated_file_path = aggregate_data["aggregated_file_path"]
+            
+            # step 3: binarize
+            binarize_request = {
+                "bucket_name": "eda",
+                "file_path": aggregated_file_path,
+                "data_type": "transactional",
+                "format_type": "auto",
+                "transaction_column": "transaction_id",
+                "item_columns": ["item"],
+            }
+            
+            response_binarize = client.post("/preprocessing/binarize", json=binarize_request)
+            assert response_binarize.status_code == 200
+            binarize_data = response_binarize.json()
+            assert binarize_data["success"] is True
+            
+            # verify complete pipeline output
+            assert "binarized_file_path" in binarize_data
+            assert binarize_data["statistics"]["row_count"] > 0
+
+    def test_sequential_data_preprocessing(self, client, sequential_dataframe):
+        """
+        Test preprocessing with sequential data type.
+        """
+        with patch("src.api.preprocessing.MinioClient") as mock_minio_class:
+            mock_instance = Mock()
+            mock_instance.file_exists.return_value = True
+            mock_instance.put_file.return_value = None
+            
+            json_data = {
+                "dataframe": sequential_dataframe.to_dict(orient="records"),
+                "data_type": "sequential",
+            }
+            mock_instance.get_file.return_value = BytesIO(
+                json.dumps(json_data).encode("utf-8")
+            )
+            mock_minio_class.return_value = mock_instance
+            
+            # Clean sequential data
+            request_data = {
+                "bucket_name": "eda",
+                "file_path": "datasets/sequences.csv",
+                "data_type": "sequential",
+                "format_type": "auto",
+                "min_length": 2,
+                "remove_duplicates": False,
+                "remove_missing": True,
+                "normalize_names": True,
+            }
+
+            response = client.post("/preprocessing/clean", json=request_data)
+
+            assert response.status_code == 200
+            data = response.json()
+            assert data["success"] is True
+            assert "cleaned_file_path" in data

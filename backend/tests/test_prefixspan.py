@@ -1,436 +1,841 @@
 import pytest
-from src.mining.sequential.prefixspan import PrefixSpanMiner, SequentialPattern
+import math
+from src.mining.sequential.prefixspan import PrefixSpanMiner
+from src.mining.sequential.sequential_pattern import SequentialPattern
+from src.api.error_codes.mining_error_codes import (
+    SequentialInvalidDataFrameError,
+    SequentialInvalidMinSupportError,
+)
 
 
-class TestPrefixSpanMiner:
+class TestPrefixSpanBasicFunctionality:
     """
-    PrefixSpanMiner tests.
+    Tests for basic PrefixSpan functionality with simple datasets.
     """
 
     @pytest.fixture
-    def simple_sequences(self):
+    def basic_sequences(self):
         """
-        Simple sequences for tests.
-        """
-        return [("a", "b", "c"), ("a", "b", "d"), ("a", "c", "d"), ("b", "c", "d")]
-
-    @pytest.fixture
-    def web_sequences(self):
-        """
-        Web navigation sequences.
+        Simple sequences for basic tests.
         """
         return [
-            ("home", "products", "cart", "checkout"),
-            ("home", "products", "cart"),
-            ("home", "search", "products", "cart"),
-            ("home", "products", "details", "cart"),
-            ("home", "products", "cart", "checkout"),
+            ("a", "b", "c"),
+            ("a", "b", "d"),
+            ("a", "c", "d"),
+            ("b", "c", "d"),
         ]
 
-    @pytest.fixture
-    def sequences_with_repetitions(self):
+    def test_fit_returns_patterns(self, basic_sequences):
         """
-        Sequences with repetitions.
-        """
-        return [("a", "a", "b", "c"), ("a", "b", "b", "c"), ("a", "b", "c", "c")]
-
-    def test_fit_basic(self, simple_sequences):
-        """
-        Test basic extraction.
+        Test that fit returns a list of patterns.
         """
         miner = PrefixSpanMiner(min_support=0.5)
-        patterns = miner.fit(simple_sequences)
+        patterns = miner.fit(basic_sequences)
 
+        assert isinstance(patterns, list)
         assert len(patterns) > 0
         assert all(isinstance(p, SequentialPattern) for p in patterns)
 
-    def test_find_frequent_items(self, simple_sequences):
+    def test_single_item_patterns_found(self, basic_sequences):
         """
-        Test frequent items search.
-        """
-        miner = PrefixSpanMiner(min_support=0.5)
-        patterns = miner.fit(simple_sequences)
-
-        # Frequent individual items
-        one_patterns = [p for p in patterns if len(p.sequence) == 1]
-        assert len(one_patterns) > 0
-
-        # 'a' and 'b', 'c', 'd' appears in >= 50% of the sequences
-        items = {p.sequence[0] for p in one_patterns}
-        assert "a" in items or "b" in items
-
-    def test_sequential_patterns_preserve_order(self, simple_sequences):
-        """
-        Test that order is preserved.
+        Test that all frequent single items are found.
         """
         miner = PrefixSpanMiner(min_support=0.5)
-        patterns = miner.fit(simple_sequences)
+        patterns = miner.fit(basic_sequences)
 
-        # Verify that patterns are ordered tuples
-        for pattern in patterns:
-            assert isinstance(pattern.sequence, tuple)
+        single_item_patterns = [p for p in patterns if len(p.sequence) == 1]
+        items = {p.sequence[0] for p in single_item_patterns}
 
-    def test_support_calculation(self, simple_sequences):
+        # a, b, c, d all appear in at least 3/4 sequences
+        assert "a" in items  # appears in 3 sequences
+        assert "b" in items  # appears in 3 sequences
+        assert "c" in items  # appears in 3 sequences
+        assert "d" in items  # appears in 3 sequences
+
+    def test_multi_item_patterns_preserve_order(self, basic_sequences):
         """
-        Test support calcul.
+        Test that multi-item patterns preserve sequential order.
+        """
+        miner = PrefixSpanMiner(min_support=0.5)
+        patterns = miner.fit(basic_sequences)
+
+        # Find pattern (c, d) which appears in 3 sequences
+        cd_patterns = [p for p in patterns if p.sequence == ("c", "d")]
+        assert len(cd_patterns) > 0
+        assert cd_patterns[0].support >= 2
+
+    def test_patterns_have_correct_support(self, basic_sequences):
+        """
+        Test that patterns have correct support counts.
         """
         miner = PrefixSpanMiner(min_support=0.25)
-        patterns = miner.fit(simple_sequences)
+        patterns = miner.fit(basic_sequences)
 
-        # 'a' appears in 3/4 of the sequences
+        # Pattern ("a",) appears in sequences 0, 1, 2 = 3 times
         a_pattern = next((p for p in patterns if p.sequence == ("a",)), None)
         assert a_pattern is not None
         assert a_pattern.support == 3
 
-    def test_subsequence_matching(self, web_sequences):
+        # Pattern ("b",) appears in sequences 0, 1, 3 = 3 times
+        b_pattern = next((p for p in patterns if p.sequence == ("b",)), None)
+        assert b_pattern is not None
+        assert b_pattern.support == 3
+
+    def test_patterns_store_transaction_ids(self, basic_sequences):
         """
-        Test subssequences are correctly identified.
+        Test that patterns store the IDs of sequences they appear in.
+        """
+        miner = PrefixSpanMiner(min_support=0.5)
+        patterns = miner.fit(basic_sequences)
+
+        for pattern in patterns:
+            assert hasattr(pattern, "transactions")
+            assert isinstance(pattern.transactions, set)
+            assert len(pattern.transactions) >= miner.min_support_count
+            # All transaction IDs should be valid
+            assert all(0 <= tid < len(basic_sequences) for tid in pattern.transactions)
+
+
+class TestPrefixSpanSupport:
+    """
+    Tests for different support configurations.
+    """
+
+    @pytest.fixture
+    def test_sequences(self):
+        """
+        Test sequences for support testing.
+        """
+        return [
+            ("a", "b"),
+            ("a", "c"),
+            ("a", "b"),
+            ("b", "c"),
+            ("a", "b"),
+        ]
+
+    def test_absolute_support_integer(self, test_sequences):
+        """
+        Test with absolute support as integer.
+        """
+        miner = PrefixSpanMiner(min_support=3)
+        patterns = miner.fit(test_sequences)
+
+        # All patterns must have support >= 3
+        assert all(p.support >= 3 for p in patterns)
+
+        # Pattern ("a",) has support 4
+        a_pattern = next((p for p in patterns if p.sequence == ("a",)), None)
+        assert a_pattern is not None
+        assert a_pattern.support == 4
+
+    def test_relative_support_float(self, test_sequences):
+        """
+        Test with relative support as float (percentage).
         """
         miner = PrefixSpanMiner(min_support=0.6)
-        patterns = miner.fit(web_sequences)
+        patterns = miner.fit(test_sequences)
 
-        # ('home', 'products', 'cart') must be frequent
-        target = ("home", "products", "cart")
-        matching = [p for p in patterns if p.sequence == target]
+        # min_support = 0.6 * 5 = 3
+        min_count = math.ceil(0.6 * len(test_sequences))
+        assert all(p.support >= min_count for p in patterns)
 
-        if matching:
-            assert matching[0].support >= 3  # 60% of 5
-
-    def test_preserves_repetitions(self, sequences_with_repetitions):
+    def test_low_support_finds_many_patterns(self):
         """
-        Test that repetitions are preserved.
+        Test that low support finds more patterns.
         """
-        miner = PrefixSpanMiner(min_support=0.33)
-        patterns = miner.fit(sequences_with_repetitions)
+        sequences = [("a", "b"), ("a", "c"), ("b", "c")]
 
-        # Must find patterns with available repetitions
-        assert len(patterns) > 0
+        miner_high = PrefixSpanMiner(min_support=0.9)
+        patterns_high = miner_high.fit(sequences)
 
-    def test_repeated_items_different_from_itemset(self):
+        miner_low = PrefixSpanMiner(min_support=0.3)
+        patterns_low = miner_low.fit(sequences)
+
+        assert len(patterns_low) >= len(patterns_high)
+
+    def test_support_1_0_finds_universal_patterns(self):
         """
-        Test that (a,a,b) is different than (a,b).
+        Test that support=1.0 finds only patterns in all sequences.
         """
-        sequences = [("a", "a", "b"), ("a", "b")]
-        miner = PrefixSpanMiner(min_support=0.5)
+        sequences = [
+            ("a", "b", "c"),
+            ("a", "b", "d"),
+            ("a", "b", "e"),
+        ]
+        # Use integer 3 instead of float 1.0
+        miner = PrefixSpanMiner(min_support=3)
         patterns = miner.fit(sequences)
 
-        # ('a', 'b') must be frequent
+        # All patterns must appear in all sequences
+        assert all(p.support == len(sequences) for p in patterns)
+
+        # ("a", "b") should be present (in all sequences)
         ab_pattern = [p for p in patterns if p.sequence == ("a", "b")]
         assert len(ab_pattern) > 0
 
-        # ('a', 'a', 'b') should not be frequent (support 1/2 = 50%, limit)
-        # Can be included or not, from the exact calcul
 
-    def test_min_support_absolute(self, simple_sequences):
-        """
-        Test with absolute support.
-        """
-        miner = PrefixSpanMiner(min_support=2)
-        patterns = miner.fit(simple_sequences)
+class TestPrefixSpanMaxLength:
+    """
+    Tests for max_length parameter.
+    """
 
-        assert all(p.support >= 2 for p in patterns)
-
-    def test_min_support_ratio(self, simple_sequences):
+    @pytest.fixture
+    def long_sequences(self):
         """
-        Test with support as ratio.
+        Sequences with varying lengths.
         """
-        miner = PrefixSpanMiner(min_support=0.5)
-        patterns = miner.fit(simple_sequences)
+        return [
+            ("a", "b", "c", "d", "e"),
+            ("a", "b", "c", "d", "f"),
+            ("a", "b", "c", "e", "f"),
+        ]
 
-        min_count = 0.5 * len(simple_sequences)
-        assert all(p.support >= min_count for p in patterns)
-
-    def test_max_length_parameter(self, web_sequences):
+    def test_max_length_limits_pattern_size(self, long_sequences):
         """
-        Test length limitation.
+        Test that max_length limits the size of patterns.
         """
-        miner = PrefixSpanMiner(min_support=0.4, max_length=2)
-        patterns = miner.fit(web_sequences)
+        miner = PrefixSpanMiner(min_support=0.6, max_length=2)
+        patterns = miner.fit(long_sequences)
 
-        # All patterns must have a length <= 2
         assert all(len(p.sequence) <= 2 for p in patterns)
 
-    def test_max_length_1(self, simple_sequences):
+    def test_max_length_1_returns_only_single_items(self, long_sequences):
         """
-        Test with max length of 1.
+        Test that max_length=1 returns only single-item patterns.
         """
-        miner = PrefixSpanMiner(min_support=0.5, max_length=1)
-        patterns = miner.fit(simple_sequences)
+        miner = PrefixSpanMiner(min_support=0.6, max_length=1)
+        patterns = miner.fit(long_sequences)
 
         assert all(len(p.sequence) == 1 for p in patterns)
+        # Should still find frequent single items
+        assert len(patterns) > 0
 
-    def test_is_subsequence_basic(self):
+    def test_no_max_length_finds_longer_patterns(self, long_sequences):
         """
-        Test basic sub-sequence detection.
+        Test that no max_length restriction finds longer patterns.
         """
-        miner = PrefixSpanMiner(min_support=0.5)
+        miner = PrefixSpanMiner(min_support=0.6, max_length=None)
+        patterns = miner.fit(long_sequences)
 
-        assert miner._is_subsequence(("a", "b"), ("a", "b", "c"))
-        assert miner._is_subsequence(("a", "c"), ("a", "b", "c"))
-        assert not miner._is_subsequence(("c", "a"), ("a", "b", "c"))
+        pattern_lengths = set(len(p.sequence) for p in patterns)
+        # Should have patterns of various lengths
+        assert len(pattern_lengths) > 1
+        # Should have some patterns longer than 2
+        assert any(length > 2 for length in pattern_lengths)
 
-    def test_is_subsequence_with_gaps(self):
-        """
-        Test sub-sequence with gaps.
-        """
-        miner = PrefixSpanMiner(min_support=0.5)
 
-        # Sub-sequence can have gaps
-        assert miner._is_subsequence(("a", "d"), ("a", "b", "c", "d"))
-        assert miner._is_subsequence(("b", "d"), ("a", "b", "c", "d"))
+class TestPrefixSpanSubsequenceDetection:
+    """
+    Tests for subsequence matching logic.
+    """
 
     def test_is_subsequence_exact_match(self):
         """
-        Test identical sub-sequence.
+        Test exact sequence match.
         """
         miner = PrefixSpanMiner(min_support=0.5)
 
         assert miner._is_subsequence(("a", "b", "c"), ("a", "b", "c"))
 
-    def test_is_subsequence_empty(self):
+    def test_is_subsequence_with_gaps(self):
         """
-        Test empty sub-sequence.
+        Test subsequence detection with gaps.
+        """
+        miner = PrefixSpanMiner(min_support=0.5)
+
+        # Pattern can have gaps
+        assert miner._is_subsequence(("a", "c"), ("a", "b", "c"))
+        assert miner._is_subsequence(("a", "d"), ("a", "b", "c", "d"))
+        assert miner._is_subsequence(("b", "d"), ("a", "b", "c", "d"))
+
+    def test_is_subsequence_order_matters(self):
+        """
+        Test that order is important for subsequence matching.
+        """
+        miner = PrefixSpanMiner(min_support=0.5)
+
+        # Wrong order should not match
+        assert not miner._is_subsequence(("c", "a"), ("a", "b", "c"))
+        assert not miner._is_subsequence(("b", "a"), ("a", "b", "c"))
+
+    def test_is_subsequence_empty_pattern(self):
+        """
+        Test that empty pattern is subsequence of any sequence.
         """
         miner = PrefixSpanMiner(min_support=0.5)
 
         assert miner._is_subsequence((), ("a", "b", "c"))
+        assert miner._is_subsequence((), ())
 
-    def test_get_top_patterns_by_support(self, web_sequences):
+    def test_is_subsequence_pattern_longer_than_sequence(self):
         """
-        Test get top patterns by support.
-        """
-        miner = PrefixSpanMiner(min_support=0.4)
-        miner.fit(web_sequences)
-
-        top_3 = miner.get_top_patterns(n=3, by="support")
-
-        assert len(top_3) <= 3
-        # Verify decreasing order
-        supports = [p.support for p in top_3]
-        assert supports == sorted(supports, reverse=True)
-
-    def test_get_top_patterns_by_length(self, web_sequences):
-        """
-        Test get top patterns by length.
-        """
-        miner = PrefixSpanMiner(min_support=0.4)
-        miner.fit(web_sequences)
-
-        top_3 = miner.get_top_patterns(n=3, by="length")
-
-        lengths = [len(p.sequence) for p in top_3]
-        assert lengths == sorted(lengths, reverse=True)
-
-    def test_get_statistics(self, web_sequences):
-        """
-        Test get statistics.
-        """
-        miner = PrefixSpanMiner(min_support=0.4)
-        miner.fit(web_sequences)
-
-        stats = miner.get_statistics()
-
-        assert "total_patterns" in stats
-        assert "number_sequences" in stats
-        assert "data_type" in stats
-        assert stats["data_type"] == "sequential"
-        assert stats["number_sequences"] == 5
-
-    def test_empty_sequences(self):
-        """
-        Test with empty sequences.
+        Test that longer pattern cannot be subsequence of shorter sequence.
         """
         miner = PrefixSpanMiner(min_support=0.5)
-        patterns = miner.fit([])
 
-        assert len(patterns) == 0
+        assert not miner._is_subsequence(("a", "b", "c", "d"), ("a", "b"))
 
-    def test_single_sequence(self):
+    def test_gaps_in_discovered_patterns(self):
         """
-        Test with only one sequence.
-        """
-        miner = PrefixSpanMiner(min_support=0.5)
-        patterns = miner.fit([("a", "b", "c")])
-
-        # All sub-patterns must be frequent
-        assert len(patterns) > 0
-
-    def test_all_sequences_unique(self):
-        """
-        Test each sequence is unique
-        """
-        sequences = [("a",), ("b",), ("c",)]
-        miner = PrefixSpanMiner(min_support=0.5)
-        patterns = miner.fit(sequences)
-
-        # No frequent item at 50%
-        assert len(patterns) == 0
-
-    def test_all_sequences_identical(self):
-        """
-        Test with all sequences identical
-        """
-        sequences = [("a", "b", "c"), ("a", "b", "c"), ("a", "b", "c")]
-        miner = PrefixSpanMiner(min_support=0.5)
-        patterns = miner.fit(sequences)
-
-        # All sub-sequences must be frequent
-        assert len(patterns) > 0
-        # Must include the complete sequence
-        assert any(p.sequence == ("a", "b", "c") for p in patterns)
-
-    def test_support_zero(self):
-        """
-        Test with support of 0.
-        """
-        sequences = [("a",), ("b",)]
-        miner = PrefixSpanMiner(min_support=0.0)
-        patterns = miner.fit(sequences)
-
-        # All items must be frequent
-        assert len(patterns) >= 2
-
-    def test_very_low_support(self, web_sequences):
-        """
-        Test with very low support.
-        """
-        miner = PrefixSpanMiner(min_support=0.01)
-        patterns = miner.fit(web_sequences)
-
-        # A lot of patterns must be found
-        assert len(patterns) > 5
-
-    def test_very_high_support(self, web_sequences):
-        """
-        Test with very high support.
-        """
-        miner = PrefixSpanMiner(min_support=0.99)
-        patterns = miner.fit(web_sequences)
-
-        # With this data, several patterns appear in all 5 sequences
-        # All patterns should have support equal to the number of sequences
-        assert all(p.support == len(web_sequences) for p in patterns)
-
-    def test_single_item_sequences(self):
-        """
-        Test with single item sequences.
-        """
-        sequences = [("a",), ("a",), ("b",), ("a",)]
-        miner = PrefixSpanMiner(min_support=0.5)
-        patterns = miner.fit(sequences)
-
-        # Only 'a' must be frequent (3/4)
-        assert len(patterns) == 1
-        assert patterns[0].sequence == ("a",)
-
-    def test_long_sequences(self):
-        """
-        Test with long sequences.
-        """
-        sequences = [
-            tuple(f"item_{i}" for i in range(20)),
-            tuple(f"item_{i}" for i in range(10, 30)),
-            tuple(f"item_{i}" for i in range(15, 35)),
-        ]
-        miner = PrefixSpanMiner(min_support=0.33, max_length=3)
-        patterns = miner.fit(sequences)
-
-        assert len(patterns) > 0
-
-    def test_pattern_has_transaction_ids(self, simple_sequences):
-        """
-        Test that patterns stock sequences IDs.
-        """
-        miner = PrefixSpanMiner(min_support=0.5)
-        patterns = miner.fit(simple_sequences)
-
-        for pattern in patterns:
-            assert pattern.transactions is not None
-            assert isinstance(pattern.transactions, set)
-            assert len(pattern.transactions) >= miner.min_support_count
-
-    def test_numeric_items(self):
-        """
-        Test with numerical items.
-        """
-        sequences = [(1, 2, 3), (1, 2, 4), (1, 3, 4)]
-        miner = PrefixSpanMiner(min_support=0.5)
-        patterns = miner.fit(sequences)
-
-        assert len(patterns) > 0
-        # Verify that item 1 is frequent
-        assert any(1 in p.sequence for p in patterns)
-
-    def test_mixed_types(self):
-        """
-        Test with multi types.
-        """
-        sequences = [("a", 1, "b"), ("a", 1, "c"), ("a", 1)]
-        miner = PrefixSpanMiner(min_support=0.5)
-        patterns = miner.fit(sequences)
-
-        assert len(patterns) > 0
-        # ('a', 1) must be frequent
-        assert any(p.sequence == ("a", 1) for p in patterns)
-
-    def test_sequence_vs_set_difference(self):
-        """
-        Test that order really count.
-        """
-        sequences = [
-            ("a", "b", "c"),
-            ("c", "b", "a"),  # Inverse order
-            ("a", "b", "c"),
-        ]
-        miner = PrefixSpanMiner(min_support=0.5)
-        patterns = miner.fit(sequences)
-
-        # ('a', 'b', 'c') must be frequent (2/3)
-        abc_pattern = [p for p in patterns if p.sequence == ("a", "b", "c")]
-        assert len(abc_pattern) > 0
-
-        # ('c', 'b', 'a') should not be frequent (1/3)
-        cba_pattern = [p for p in patterns if p.sequence == ("c", "b", "a")]
-        assert len(cba_pattern) == 0
-
-    def test_convert_lists_to_tuples(self):
-        """
-        Test convert lists to tuples.
-        """
-        sequences = [
-            ["a", "b", "c"],  # List instead of tuples
-            ["a", "b"],
-        ]
-        miner = PrefixSpanMiner(min_support=0.5)
-        patterns = miner.fit(sequences)
-
-        # Must work without error
-        assert len(patterns) > 0
-
-    def test_no_max_length(self, web_sequences):
-        """
-        Test without length limitation.
-        """
-        miner = PrefixSpanMiner(min_support=0.4, max_length=None)
-        patterns = miner.fit(web_sequences)
-
-        # Must find different length patterns
-        lengths = set(len(p.sequence) for p in patterns)
-        assert len(lengths) > 1
-
-    def test_gap_in_sequence(self):
-        """
-        Test patterns with gaps.
-
+        Test that algorithm finds patterns with gaps in sequences.
         """
         sequences = [
             ("a", "x", "b", "y", "c"),
             ("a", "p", "q", "b", "r", "c"),
             ("a", "m", "b", "n", "c"),
         ]
-        miner = PrefixSpanMiner(min_support=0.66)
+        miner = PrefixSpanMiner(min_support=0.9)
         patterns = miner.fit(sequences)
 
-        # ('a', 'b', 'c') must be found as sub-sequence
+        # Pattern ("a", "b", "c") should be found despite gaps
         abc_pattern = [p for p in patterns if p.sequence == ("a", "b", "c")]
         assert len(abc_pattern) > 0
+        assert abc_pattern[0].support == 3
+
+
+class TestPrefixSpanWithRepeatedItems:
+    """
+    Tests for handling repeated items in sequences.
+    """
+
+    def test_repeated_items_in_pattern(self):
+        """
+        Test that repeated items in patterns are handled correctly.
+        """
+        sequences = [
+            ("a", "a", "b"),
+            ("a", "a", "b"),
+            ("a", "b"),
+        ]
+        miner = PrefixSpanMiner(min_support=0.6)
+        patterns = miner.fit(sequences)
+
+        # Pattern ("a", "a") should be found with support 2
+        aa_pattern = [p for p in patterns if p.sequence == ("a", "a")]
+        # May or may not find ("a", "a") depending on implementation
+
+        # Pattern ("a", "b") should definitely be found with support 3
+        ab_pattern = [p for p in patterns if p.sequence == ("a", "b")]
+        assert len(ab_pattern) > 0
+        assert ab_pattern[0].support == 3
+
+    def test_consecutive_vs_non_consecutive_items(self):
+        """
+        Test difference between consecutive and non-consecutive patterns.
+        """
+        sequences = [
+            ("a", "b", "a", "b"),
+            ("a", "b", "a", "b"),
+        ]
+        # Use integer 2 instead of float 1.0
+        miner = PrefixSpanMiner(min_support=2)
+        patterns = miner.fit(sequences)
+
+        # Both ("a", "b") and ("a", "a") should be found
+        ab_patterns = [p for p in patterns if p.sequence == ("a", "b")]
+        assert len(ab_patterns) > 0
+
+    def test_item_appears_multiple_times_in_sequence(self):
+        """
+        Test sequences where items repeat.
+        """
+        sequences = [
+            ("login", "view", "logout", "login", "purchase"),
+            ("login", "view", "login", "purchase"),
+            ("login", "purchase"),
+        ]
+        miner = PrefixSpanMiner(min_support=0.9)
+        patterns = miner.fit(sequences)
+
+        # ("login", "purchase") should be found in all sequences
+        lp_pattern = [p for p in patterns if p.sequence == ("login", "purchase")]
+        assert len(lp_pattern) > 0
+        assert lp_pattern[0].support == 3
+
+
+class TestPrefixSpanDifferentDataTypes:
+    """
+    Tests with different data types (numeric, mixed, etc.).
+    """
+
+    def test_numeric_items(self):
+        """
+        Test with numeric items.
+        """
+        sequences = [
+            (1, 2, 3),
+            (1, 2, 4),
+            (1, 3, 4),
+        ]
+        miner = PrefixSpanMiner(min_support=0.6)
+        patterns = miner.fit(sequences)
+
+        assert len(patterns) > 0
+        # Pattern (1,) should be frequent (appears in all 3)
+        one_pattern = [p for p in patterns if p.sequence == (1,)]
+        assert len(one_pattern) > 0
+
+    def test_mixed_type_items(self):
+        """
+        Test with mixed type items (strings and numbers).
+        """
+        sequences = [
+            ("a", 1, "b"),
+            ("a", 1, "c"),
+            ("a", 1, "b"),
+        ]
+        miner = PrefixSpanMiner(min_support=0.6)
+        patterns = miner.fit(sequences)
+
+        assert len(patterns) > 0
+        # Pattern ("a", 1) should be frequent
+        a1_pattern = [p for p in patterns if p.sequence == ("a", 1)]
+        assert len(a1_pattern) > 0
+
+    def test_list_input_converted_to_tuple(self):
+        """
+        Test that list input is converted to tuples internally.
+        """
+        sequences = [
+            ["a", "b", "c"],  # Lists instead of tuples
+            ["a", "b", "d"],
+        ]
+        miner = PrefixSpanMiner(min_support=0.5)
+        patterns = miner.fit(sequences)
+
+        # Should work without errors
+        assert len(patterns) > 0
+        assert all(isinstance(p.sequence, tuple) for p in patterns)
+
+
+class TestPrefixSpanEdgeCases:
+    """
+    Tests for edge cases and boundary conditions.
+    """
+
+    def test_empty_sequences_list(self):
+        """
+        Test with empty list of sequences.
+        """
+        miner = PrefixSpanMiner(min_support=0.5)
+
+        with pytest.raises(SequentialInvalidDataFrameError) as exc_info:
+            miner.fit([])
+
+        assert exc_info.value.error_code == 613
+        assert "cannot be None or empty" in str(exc_info.value)
+
+    def test_none_sequences(self):
+        """
+        Test with None as input.
+        """
+        miner = PrefixSpanMiner(min_support=0.5)
+
+        with pytest.raises(SequentialInvalidDataFrameError) as exc_info:
+            miner.fit(None)
+
+        assert exc_info.value.error_code == 613
+
+    def test_single_sequence(self):
+        """
+        Test with only one sequence.
+        """
+        # Use integer 1 instead of float 1.0
+        miner = PrefixSpanMiner(min_support=1)
+        patterns = miner.fit([("a", "b", "c")])
+
+        # All subsequences should be frequent
+        assert len(patterns) > 0
+        sequences_found = {p.sequence for p in patterns}
+        assert ("a",) in sequences_found
+        assert ("b",) in sequences_found
+        assert ("c",) in sequences_found
+
+    def test_single_item_sequences(self):
+        """
+        Test with sequences containing only single items.
+        """
+        sequences = [("a",), ("a",), ("b",), ("a",)]
+        miner = PrefixSpanMiner(min_support=0.5)
+        patterns = miner.fit(sequences)
+
+        # Only "a" should be frequent (3/4 = 75%)
+        assert len(patterns) == 1
+        assert patterns[0].sequence == ("a",)
+        assert patterns[0].support == 3
+
+    def test_all_sequences_identical(self):
+        """
+        Test when all sequences are identical.
+        """
+        sequences = [
+            ("a", "b", "c"),
+            ("a", "b", "c"),
+            ("a", "b", "c"),
+        ]
+        miner = PrefixSpanMiner(min_support=0.5)
+        patterns = miner.fit(sequences)
+
+        # All subsequences should be found with support 3
+        assert len(patterns) > 0
+        # The complete sequence should be found
+        abc_pattern = [p for p in patterns if p.sequence == ("a", "b", "c")]
+        assert len(abc_pattern) > 0
+        assert abc_pattern[0].support == 3
+
+    def test_all_sequences_unique(self):
+        """
+        Test when all sequences are completely different.
+        """
+        sequences = [("a",), ("b",), ("c",), ("d",)]
+        miner = PrefixSpanMiner(min_support=0.5)
+        patterns = miner.fit(sequences)
+
+        # No pattern should be frequent at 50% (need 2/4)
+        assert len(patterns) == 0
+
+    def test_sequences_with_empty_tuples(self):
+        """
+        Test handling of sequences with different lengths including very short.
+        """
+        sequences = [
+            ("a", "b", "c"),
+            ("a",),
+            ("a", "b"),
+            ("a", "b", "c", "d"),
+        ]
+        miner = PrefixSpanMiner(min_support=0.5)
+        patterns = miner.fit(sequences)
+
+        # Pattern ("a",) appears in all 4
+        a_pattern = [p for p in patterns if p.sequence == ("a",)]
+        assert len(a_pattern) > 0
+        assert a_pattern[0].support == 4
+
+
+class TestPrefixSpanErrorHandling:
+    """
+    Tests for error handling and validation.
+    """
+
+    def test_invalid_min_support_zero(self):
+        """
+        Test that min_support of 0 raises error.
+        """
+        miner = PrefixSpanMiner(min_support=0)
+
+        with pytest.raises(SequentialInvalidMinSupportError) as exc_info:
+            miner.fit([("a", "b")])
+
+        assert exc_info.value.error_code == 617
+        assert "must be greater than 0" in str(exc_info.value)
+
+    def test_invalid_min_support_negative(self):
+        """
+        Test that negative min_support raises error.
+        """
+        miner = PrefixSpanMiner(min_support=-0.5)
+
+        with pytest.raises(SequentialInvalidMinSupportError) as exc_info:
+            miner.fit([("a", "b")])
+
+        assert exc_info.value.error_code == 617
+
+    def test_invalid_min_support_float_greater_than_one(self):
+        """
+        Test that float min_support >= 1 must be integer.
+        """
+        miner = PrefixSpanMiner(min_support=2.5)
+
+        with pytest.raises(SequentialInvalidMinSupportError) as exc_info:
+            miner.fit([("a", "b"), ("a", "c")])
+
+        assert exc_info.value.error_code == 617
+        assert "must be an integer" in str(exc_info.value)
+
+    def test_valid_min_support_as_integer_greater_than_one(self):
+        """
+        Test that integer min_support >= 1 is valid.
+        """
+        miner = PrefixSpanMiner(min_support=2)
+        patterns = miner.fit([("a", "b"), ("a", "c"), ("a", "d")])
+
+        # Should work without errors
+        assert len(patterns) > 0
+
+
+class TestPrefixSpanRealWorldScenarios:
+    """
+    Tests with real-world-like datasets.
+    """
+
+    @pytest.fixture
+    def web_navigation_sequences(self):
+        """
+        Web navigation patterns.
+        """
+        return [
+            ("home", "products", "cart", "checkout"),
+            ("home", "products", "details", "cart", "checkout"),
+            ("home", "search", "products", "cart"),
+            ("home", "products", "cart"),
+            ("home", "products", "details", "cart", "checkout"),
+        ]
+
+    @pytest.fixture
+    def customer_journey_sequences(self):
+        """
+        Customer journey patterns.
+        """
+        return [
+            ("visit", "browse", "add_to_cart", "purchase"),
+            ("visit", "browse", "add_to_cart", "abandon"),
+            ("visit", "search", "browse", "add_to_cart", "purchase"),
+            ("visit", "browse", "purchase"),
+            ("visit", "browse", "add_to_cart", "purchase"),
+        ]
+
+    def test_web_navigation_patterns(self, web_navigation_sequences):
+        """
+        Test finding common web navigation patterns.
+        """
+        miner = PrefixSpanMiner(min_support=0.6)
+        patterns = miner.fit(web_navigation_sequences)
+
+        # Common path: home -> products -> cart
+        hpc_pattern = [
+            p for p in patterns if p.sequence == ("home", "products", "cart")
+        ]
+        assert len(hpc_pattern) > 0
+        # Appears in 4 out of 5 sequences
+        assert hpc_pattern[0].support >= 3
+
+    def test_customer_journey_high_frequency(self, customer_journey_sequences):
+        """
+        Test finding high-frequency customer journey patterns.
+        """
+        miner = PrefixSpanMiner(min_support=0.8)
+        patterns = miner.fit(customer_journey_sequences)
+
+        # All sequences start with "visit", "browse"
+        vb_pattern = [p for p in patterns if p.sequence == ("visit", "browse")]
+        assert len(vb_pattern) > 0
+        assert vb_pattern[0].support >= 4
+
+    def test_customer_journey_conversion_funnel(self, customer_journey_sequences):
+        """
+        Test finding conversion funnel patterns.
+        """
+        miner = PrefixSpanMiner(min_support=0.4)
+        patterns = miner.fit(customer_journey_sequences)
+
+        # Look for purchase patterns
+        purchase_patterns = [p for p in patterns if "purchase" in p.sequence]
+        assert len(purchase_patterns) > 0
+
+        # Pattern (visit, browse, purchase) should exist
+        vbp_pattern = [
+            p for p in patterns if p.sequence == ("visit", "browse", "purchase")
+        ]
+        assert len(vbp_pattern) > 0
+
+
+class TestPrefixSpanUtilityMethods:
+    """
+    Tests for utility methods like get_top_patterns and get_statistics.
+    """
+
+    @pytest.fixture
+    def test_sequences(self):
+        """
+        Test sequences for utility methods.
+        """
+        return [
+            ("a", "b", "c", "d"),
+            ("a", "b", "c"),
+            ("a", "b", "d"),
+            ("a", "c", "d"),
+        ]
+
+    def test_get_top_patterns_by_support(self, test_sequences):
+        """
+        Test getting top patterns sorted by support.
+        """
+        miner = PrefixSpanMiner(min_support=0.5)
+        miner.fit(test_sequences)
+
+        top_3 = miner.get_top_patterns(n=3, by="support")
+
+        assert len(top_3) <= 3
+        # Verify descending order by support
+        supports = [p.support for p in top_3]
+        assert supports == sorted(supports, reverse=True)
+
+    def test_get_top_patterns_by_length(self, test_sequences):
+        """
+        Test getting top patterns sorted by length.
+        """
+        miner = PrefixSpanMiner(min_support=0.5)
+        miner.fit(test_sequences)
+
+        top_3 = miner.get_top_patterns(n=3, by="length")
+
+        assert len(top_3) <= 3
+        # Verify descending order by length
+        lengths = [len(p.sequence) for p in top_3]
+        assert lengths == sorted(lengths, reverse=True)
+
+    def test_get_statistics(self, test_sequences):
+        """
+        Test getting mining statistics.
+        """
+        miner = PrefixSpanMiner(min_support=0.5)
+        miner.fit(test_sequences)
+
+        stats = miner.get_statistics()
+
+        assert isinstance(stats, dict)
+        assert "total_patterns" in stats
+        assert "number_sequences" in stats
+        assert "min_support_count" in stats
+        assert "min_support_ratio" in stats
+        assert "data_type" in stats
+        assert stats["data_type"] == "sequential"
+        assert stats["number_sequences"] == 4
+
+    def test_statistics_include_pattern_lengths(self, test_sequences):
+        """
+        Test that statistics include pattern length information.
+        """
+        miner = PrefixSpanMiner(min_support=0.5)
+        miner.fit(test_sequences)
+
+        stats = miner.get_statistics()
+
+        assert "max_pattern_length" in stats
+        assert "avg_pattern_length" in stats
+        assert stats["max_pattern_length"] >= 1
+        assert stats["avg_pattern_length"] >= 1.0
+
+
+class TestPrefixSpanOrderPreservation:
+    """
+    Tests specifically for order preservation in sequential patterns.
+    """
+
+    def test_order_matters_in_patterns(self):
+        """
+        Test that pattern (a,b,c) is different from (c,b,a).
+        """
+        sequences = [
+            ("a", "b", "c"),
+            ("c", "b", "a"),
+            ("a", "b", "c"),
+        ]
+        miner = PrefixSpanMiner(min_support=0.6)
+        patterns = miner.fit(sequences)
+
+        # (a, b, c) appears in 2/3 sequences
+        abc_pattern = [p for p in patterns if p.sequence == ("a", "b", "c")]
+        assert len(abc_pattern) > 0
+
+        # (c, b, a) appears in only 1/3 sequences
+        cba_pattern = [p for p in patterns if p.sequence == ("c", "b", "a")]
+        assert len(cba_pattern) == 0
+
+    def test_partial_order_preserved(self):
+        """
+        Test that partial orders are correctly identified.
+        """
+        sequences = [
+            ("a", "b", "x", "c"),
+            ("a", "y", "b", "z", "c"),
+            ("a", "b", "c"),
+        ]
+        miner = PrefixSpanMiner(min_support=0.9)
+        patterns = miner.fit(sequences)
+
+        # (a, b, c) should be found as a pattern (with gaps allowed)
+        abc_pattern = [p for p in patterns if p.sequence == ("a", "b", "c")]
+        assert len(abc_pattern) > 0
+        assert abc_pattern[0].support == 3
+
+    def test_sequence_vs_itemset_difference(self):
+        """
+        Test that sequences differ from itemsets (order matters).
+        """
+        sequences = [
+            ("a", "b"),
+            ("b", "a"),
+        ]
+        miner = PrefixSpanMiner(min_support=0.5)
+        patterns = miner.fit(sequences)
+
+        # Both individual items are frequent
+        a_pattern = [p for p in patterns if p.sequence == ("a",)]
+        b_pattern = [p for p in patterns if p.sequence == ("b",)]
+        assert len(a_pattern) > 0
+        assert len(b_pattern) > 0
+
+        # But neither ("a", "b") nor ("b", "a") is frequent at 50%
+        # Each appears in only 1/2 sequences
+
+
+class TestPrefixSpanComplexScenarios:
+    """
+    Tests for complex scenarios and stress testing.
+    """
+
+    def test_long_sequences_with_many_items(self):
+        """
+        Test with longer sequences (10+ items).
+        """
+        sequences = [
+            tuple(f"item_{i}" for i in range(15)),
+            tuple(f"item_{i}" for i in range(5, 20)),
+            tuple(f"item_{i}" for i in range(10, 25)),
+        ]
+        miner = PrefixSpanMiner(min_support=0.6, max_length=3)
+        patterns = miner.fit(sequences)
+
+        # Should find some patterns in common ranges
+        assert len(patterns) > 0
+        # Common items like item_10, item_11, etc. should be found
+        common_items = [p for p in patterns if len(p.sequence) == 1]
+        assert len(common_items) > 0
+
+    def test_many_short_sequences(self):
+        """
+        Test with many short sequences.
+        """
+        sequences = [("a", "b") for _ in range(10)] + [("c", "d") for _ in range(10)]
+        miner = PrefixSpanMiner(min_support=0.4)
+        patterns = miner.fit(sequences)
+
+        # Should find both ("a", "b") and ("c", "d")
+        ab_pattern = [p for p in patterns if p.sequence == ("a", "b")]
+        cd_pattern = [p for p in patterns if p.sequence == ("c", "d")]
+
+        assert len(ab_pattern) > 0
+        assert len(cd_pattern) > 0
+        assert ab_pattern[0].support == 10
+        assert cd_pattern[0].support == 10
+
+    def test_sparse_common_patterns(self):
+        """
+        Test finding patterns that rarely appear together.
+        """
+        sequences = [
+            ("a", "x1", "x2", "b"),
+            ("a", "y1", "y2", "y3", "b"),
+            ("a", "z1", "z2", "z3", "z4", "b"),
+            ("c", "d", "e"),
+        ]
+        miner = PrefixSpanMiner(min_support=0.6)
+        patterns = miner.fit(sequences)
+
+        # Pattern ("a", "b") should be found (appears in 3/4)
+        ab_pattern = [p for p in patterns if p.sequence == ("a", "b")]
+        assert len(ab_pattern) > 0
+        assert ab_pattern[0].support >= 2

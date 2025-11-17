@@ -28,22 +28,24 @@ export async function POST(req: Request) {
 		return NextResponse.json({ error: "Not found" }, { status: 404 });
 	}
 
+	const body = JSON.stringify({
+		bucket_name: "eda",
+		file_path: header.s3Key,
+		data_type:
+			header.data_type == "sequentiel" ? "sequential" : "transactional",
+		format_type: "auto",
+		min_length: header.min_length,
+		remove_duplicates: header.remove_duplicates,
+		remove_missing: header.remove_missing,
+		normalize_names: header.normalize_names,
+	});
+
 	const response = await fetch(`${FAST_API_URL}/preprocessing/clean`, {
 		method: "POST",
 		headers: {
 			"Content-Type": "application/json",
 		},
-		body: JSON.stringify({
-			bucket_name: "eda",
-			file_path: header.s3Key,
-			data_type:
-				header.data_type == "sequentiel" ? "sequential" : "transactional",
-			format_type: "auto",
-			min_length: header.min_length,
-			remove_duplicates: header.remove_duplicates,
-			remove_missing: header.remove_missing,
-			normalize_names: header.normalize_names,
-		}),
+		body,
 	});
 
 	if (!response.ok) {

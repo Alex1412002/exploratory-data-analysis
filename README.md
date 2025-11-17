@@ -68,5 +68,16 @@ FAST_API_URL=http://localhost:8001
 ./init.local.sh
 ```
 
+Dans un premier terminal
+```sh
+uvicorn backend.src.api.main:app --host 0.0.0.0 --port 8001 --reload
+```
+
+Dans un second terminal
+```
+cd nextjs
+npm run dev
+```
+
 
 

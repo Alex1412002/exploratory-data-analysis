@@ -1,37 +1,39 @@
 import pytest
-from fastapi.testclient import TestClient
-from unittest.mock import Mock, patch, MagicMock
-from io import BytesIO
-import json
 import pandas as pd
-
-from src.api.main import app
-from src.api.models import (
-    CleanRequest,
-    CleanResponse,
-    BinarizeRequest,
-    BinarizeResponse,
-    AggregateRequest,
-    AggregateResponse,
+from unittest.mock import patch
+from src.preprocessing.transformer import DataTransformer
+from src.api.error_codes.preprocessing_error_codes import (
+    CleanInvalidDataFrameError,
+    CleanMissingValueError,
+    CleanNormalizationError,
+    CleanDuplicateRemovalError,
+    CleanLengthFilterError,
+    AggregateInvalidDataFrameError,
+    AggregateMissingColumnError,
+    AggregateInvalidDataTypeError,
+    AggregateGroupingError,
+    BinarizeInvalidDataFrameError,
+    BinarizeMissingColumnError,
+    BinarizePivotError,
 )
 
 
-class TestPreprocessingEndpoints:
+class TestDataTransformerClean:
     """
-    Tests for preprocessing API endpoints.
+    Tests for DataTransformer.clean() method and related error codes.
     """
 
     @pytest.fixture
-    def client(self):
+    def transformer(self):
         """
-        Create FastAPI test client.
+        Create DataTransformer instance.
         """
-        return TestClient(app)
+        return DataTransformer()
 
     @pytest.fixture
-    def sample_dataframe(self):
+    def valid_transactional_df(self):
         """
-        Create sample DataFrame for testing.
+        Create valid transactional dataframe.
         """
         return pd.DataFrame(
             {
@@ -41,458 +43,546 @@ class TestPreprocessingEndpoints:
         )
 
     @pytest.fixture
-    def sample_json_data(self, sample_dataframe):
+    def valid_sequential_df(self):
         """
-        Create sample JSON data.
+        Create valid sequential dataframe.
         """
-        return {
-            "dataframe": sample_dataframe.to_dict(orient="records"),
-            "data_type": "transactional",
-        }
-
-    @patch("src.api.preprocessing.MinioClient")
-    @patch("src.api.preprocessing.DataLoader")
-    @patch("src.api.preprocessing.DataTransformer")
-    def test_clean_endpoint_success(
-        self, mock_transformer, mock_loader, mock_minio, client, sample_json_data
-    ):
-        """
-        Test successful cleaning of data.
-        """
-        mock_minio_instance = Mock()
-        mock_minio_instance.file_exists.return_value = True
-        mock_minio_instance.get_file.return_value = BytesIO(
-            json.dumps(sample_json_data).encode("utf-8")
-        )
-        mock_minio_instance.put_file.return_value = None
-        mock_minio.return_value = mock_minio_instance
-
-        cleaned_df = pd.DataFrame(
-            {"transaction_id": ["T1", "T2"], "item": ["bread", "milk"]}
-        )
-        mock_transformer_instance = Mock()
-        mock_transformer_instance.clean.return_value = cleaned_df
-        mock_transformer.return_value = mock_transformer_instance
-
-        request_data = {
-            "bucket_name": "test-bucket",
-            "file_path": "test/data.json",
-            "data_type": "transactional",
-            "format_type": "auto",
-            "min_length": 1,
-            "remove_duplicates": True,
-            "remove_missing": True,
-            "normalize_names": True,
-        }
-
-        response = client.post("/preprocessing/clean", json=request_data)
-
-        assert response.status_code == 200
-        data = response.json()
-        assert data["success"] is True
-        assert "cleaned_file_path" in data
-        assert "statistics" in data
-        assert data["statistics"]["row_count"] == 2
-
-    @patch("src.api.preprocessing.MinioClient")
-    def test_clean_endpoint_file_not_found(self, mock_minio, client):
-        """
-        Test clean endpoint with non-existent file.
-        """
-        mock_minio_instance = Mock()
-        mock_minio_instance.file_exists.return_value = False
-        mock_minio.return_value = mock_minio_instance
-
-        request_data = {
-            "bucket_name": "test-bucket",
-            "file_path": "nonexistent.json",
-            "data_type": "transactional",
-            "format_type": "auto",
-        }
-
-        response = client.post("/preprocessing/clean", json=request_data)
-
-        assert response.status_code == 404
-        assert "Non existent file" in response.json()["detail"]
-
-    @patch("src.api.preprocessing.MinioClient")
-    @patch("src.api.preprocessing.DataLoader")
-    @patch("src.api.preprocessing.DataTransformer")
-    def test_clean_endpoint_removes_duplicates(
-        self, mock_transformer, mock_loader, mock_minio, client, sample_json_data
-    ):
-        """
-        Test that clean endpoint removes duplicates when requested.
-        """
-        mock_minio_instance = Mock()
-        mock_minio_instance.file_exists.return_value = True
-        mock_minio_instance.get_file.return_value = BytesIO(
-            json.dumps(sample_json_data).encode("utf-8")
-        )
-        mock_minio_instance.put_file.return_value = None
-        mock_minio.return_value = mock_minio_instance
-
-        cleaned_df = pd.DataFrame({"transaction_id": ["T1"], "item": ["bread"]})
-        mock_transformer_instance = Mock()
-        mock_transformer_instance.clean.return_value = cleaned_df
-        mock_transformer.return_value = mock_transformer_instance
-
-        request_data = {
-            "bucket_name": "test-bucket",
-            "file_path": "test/data.json",
-            "data_type": "transactional",
-            "remove_duplicates": True,
-        }
-
-        response = client.post("/preprocessing/clean", json=request_data)
-
-        assert response.status_code == 200
-        mock_transformer_instance.clean.assert_called_once()
-        call_args = mock_transformer_instance.clean.call_args
-        assert call_args[0][1] == 1  # min_length
-        assert call_args[0][2] is True  # remove_duplicates
-
-    @patch("src.api.preprocessing.MinioClient")
-    @patch("src.api.preprocessing.DataLoader")
-    @patch("src.api.preprocessing.DataTransformer")
-    def test_binarize_endpoint_success(
-        self, mock_transformer, mock_loader, mock_minio, client, sample_json_data
-    ):
-        """
-        Test successful binarization of data.
-        """
-        mock_minio_instance = Mock()
-        mock_minio_instance.file_exists.return_value = True
-        mock_minio_instance.get_file.return_value = BytesIO(
-            json.dumps(sample_json_data).encode("utf-8")
-        )
-        mock_minio_instance.put_file.return_value = None
-        mock_minio.return_value = mock_minio_instance
-
-        binary_matrix = pd.DataFrame(
-            {"bread": [1, 1], "milk": [1, 0], "butter": [0, 1]},
-            index=["T1", "T2"],
-        )
-        mock_transformer_instance = Mock()
-        mock_transformer_instance.binarize.return_value = binary_matrix
-        mock_transformer.return_value = mock_transformer_instance
-
-        request_data = {
-            "bucket_name": "test-bucket",
-            "file_path": "test/cleaned_data.json",
-            "data_type": "transactional",
-            "transaction_column": "transaction_id",
-            "item_columns": ["item"],
-        }
-
-        response = client.post("/preprocessing/binarize", json=request_data)
-
-        assert response.status_code == 200
-        data = response.json()
-        assert data["success"] is True
-        assert "binarized_file_path" in data
-        assert "statistics" in data
-        assert data["statistics"]["row_count"] == 2
-
-    @patch("src.api.preprocessing.MinioClient")
-    def test_binarize_endpoint_file_not_found(self, mock_minio, client):
-        """
-        Test binarize endpoint with non-existent file.
-        """
-        mock_minio_instance = Mock()
-        mock_minio_instance.file_exists.return_value = False
-        mock_minio.return_value = mock_minio_instance
-
-        request_data = {
-            "bucket_name": "test-bucket",
-            "file_path": "nonexistent.json",
-            "data_type": "transactional",
-            "transaction_column": "transaction_id",
-            "item_columns": ["item"],
-        }
-
-        response = client.post("/preprocessing/binarize", json=request_data)
-
-        assert response.status_code == 404
-        assert "Non existent aggregated file" in response.json()["detail"]
-
-    @patch("src.api.preprocessing.MinioClient")
-    @patch("src.api.preprocessing.DataLoader")
-    @patch("src.api.preprocessing.DataTransformer")
-    def test_binarize_endpoint_creates_binary_matrix(
-        self, mock_transformer, mock_loader, mock_minio, client, sample_json_data
-    ):
-        """
-        Test that binarize endpoint creates proper binary matrix.
-        """
-        mock_minio_instance = Mock()
-        mock_minio_instance.file_exists.return_value = True
-        mock_minio_instance.get_file.return_value = BytesIO(
-            json.dumps(sample_json_data).encode("utf-8")
-        )
-        mock_minio_instance.put_file.return_value = None
-        mock_minio.return_value = mock_minio_instance
-
-        binary_matrix = pd.DataFrame(
-            {"bread": [1], "milk": [1], "butter": [0]}, index=["T1"]
-        )
-        mock_transformer_instance = Mock()
-        mock_transformer_instance.binarize.return_value = binary_matrix
-        mock_transformer.return_value = mock_transformer_instance
-
-        request_data = {
-            "bucket_name": "test-bucket",
-            "file_path": "test/cleaned_data.json",
-            "data_type": "transactional",
-            "transaction_column": "transaction_id",
-            "item_columns": ["item"],
-        }
-
-        response = client.post("/preprocessing/binarize", json=request_data)
-
-        assert response.status_code == 200
-        mock_transformer_instance.binarize.assert_called_once()
-
-    @patch("src.api.preprocessing.MinioClient")
-    @patch("src.api.preprocessing.DataLoader")
-    @patch("src.api.preprocessing.DataTransformer")
-    def test_aggregate_endpoint_success(
-        self, mock_transformer, mock_loader, mock_minio, client, sample_json_data
-    ):
-        """
-        Test successful aggregation of data.
-        """
-        mock_minio_instance = Mock()
-        mock_minio_instance.file_exists.return_value = True
-        mock_minio_instance.get_file.return_value = BytesIO(
-            json.dumps(sample_json_data).encode("utf-8")
-        )
-        mock_minio_instance.put_file.return_value = None
-        mock_minio.return_value = mock_minio_instance
-
-        aggregated_df = pd.DataFrame(
+        return pd.DataFrame(
             {
-                "transaction_id": ["T1", "T2"],
-                "items": [["bread", "milk"], ["bread", "butter"]],
+                "user_id": ["U1", "U1", "U1", "U2", "U2"],
+                "position": [1, 2, 3, 1, 2],
+                "item": ["A", "B", "C", "X", "Y"],
             }
         )
-        mock_transformer_instance = Mock()
-        mock_transformer_instance.aggregate.return_value = aggregated_df
-        mock_transformer.return_value = mock_transformer_instance
 
-        request_data = {
-            "bucket_name": "test-bucket",
-            "file_path": "test/cleaned_data.json",
-            "data_type": "transactional",
-            "group_by_column": "transaction_id",
-            "item_column": "item",
-        }
-
-        response = client.post("/preprocessing/aggregate", json=request_data)
-
-        assert response.status_code == 200
-        data = response.json()
-        assert data["success"] is True
-        assert "aggregated_file_path" in data
-        assert "statistics" in data
-
-    @patch("src.api.preprocessing.MinioClient")
-    def test_aggregate_endpoint_file_not_found(self, mock_minio, client):
+    def test_clean_success_transactional(self, transformer, valid_transactional_df):
         """
-        Test aggregate endpoint with non-existent file.
+        Test successful cleaning of transactional data.
         """
-        mock_minio_instance = Mock()
-        mock_minio_instance.file_exists.return_value = False
-        mock_minio.return_value = mock_minio_instance
+        result = transformer.clean(
+            valid_transactional_df,
+            min_length=1,
+            remove_duplicates=False,
+            remove_missing=True,
+            normalize_names=True,
+            data_type="transactional",
+        )
 
-        request_data = {
-            "bucket_name": "test-bucket",
-            "file_path": "nonexistent.json",
-            "data_type": "transactional",
-            "group_by_column": "transaction_id",
-            "item_column": "item",
-        }
+        assert result is not None
+        assert not result.empty
+        assert len(result) == 5
 
-        response = client.post("/preprocessing/aggregate", json=request_data)
+    def test_clean_success_sequential(self, transformer, valid_sequential_df):
+        """
+        Test successful cleaning of sequential data.
+        """
+        result = transformer.clean(
+            valid_sequential_df,
+            min_length=1,
+            remove_duplicates=False,
+            remove_missing=True,
+            normalize_names=True,
+            data_type="sequential",
+        )
 
-        assert response.status_code == 404
-        assert "Non existent cleaned file" in response.json()["detail"]
+        assert result is not None
+        assert not result.empty
+        assert len(result) == 5
 
-    @patch("src.api.preprocessing.MinioClient")
-    @patch("src.api.preprocessing.DataLoader")
-    @patch("src.api.preprocessing.DataTransformer")
-    def test_aggregate_endpoint_transactional(
-        self, mock_transformer, mock_loader, mock_minio, client, sample_json_data
+    def test_clean_removes_duplicates_sequential(self, transformer):
+        """
+        Test that clean removes duplicates in sequential data.
+        """
+        df = pd.DataFrame(
+            {"user_id": ["U1", "U1", "U1", "U1"], "item": ["A", "B", "A", "C"]}
+        )
+
+        result = transformer.clean(df, remove_duplicates=True, data_type="sequential")
+
+        assert len(result) == 3  # One duplicate 'A' should be removed
+
+    def test_clean_normalizes_item_names(self, transformer):
+        """
+        Test that clean normalizes item names to lowercase.
+        """
+        df = pd.DataFrame(
+            {
+                "transaction_id": ["T1", "T1"],
+                "item": ["BREAD", "  Milk  "],
+            }
+        )
+
+        result = transformer.clean(df, normalize_names=True, data_type="transactional")
+
+        assert "bread" in result["item"].values
+        assert "milk" in result["item"].values
+
+    def test_clean_removes_missing_values(self, transformer):
+        """
+        Test that clean removes rows with missing values.
+        """
+        df = pd.DataFrame(
+            {
+                "transaction_id": ["T1", "T2", "T3"],
+                "item": ["bread", None, "milk"],
+            }
+        )
+
+        result = transformer.clean(df, remove_missing=True, data_type="transactional")
+
+        assert len(result) == 2
+        assert result["item"].isna().sum() == 0
+
+    def test_clean_filters_by_min_length(self, transformer):
+        """
+        Test that clean filters groups by minimum length.
+        """
+        df = pd.DataFrame(
+            {
+                "transaction_id": ["T1", "T1", "T1", "T2", "T3"],
+                "item": ["A", "B", "C", "D", "E"],
+            }
+        )
+
+        result = transformer.clean(df, min_length=2, data_type="transactional")
+
+        # Only T1 has 3 items (>= 2), T2 and T3 have 1 each (< 2)
+        assert "T1" in result["transaction_id"].values
+        assert "T2" not in result["transaction_id"].values
+        assert "T3" not in result["transaction_id"].values
+
+    def test_clean_invalid_dataframe_none(self, transformer):
+        """
+        Test clean raises error 604 when dataframe is None.
+        """
+        with pytest.raises(CleanInvalidDataFrameError) as exc_info:
+            transformer.clean(None)
+
+        assert exc_info.value.error_code == 604
+        assert "None or empty" in str(exc_info.value)
+
+    def test_clean_invalid_dataframe_empty(self, transformer):
+        """
+        Test clean raises error 604 when dataframe is empty.
+        """
+        df = pd.DataFrame()
+
+        with pytest.raises(CleanInvalidDataFrameError) as exc_info:
+            transformer.clean(df)
+
+        assert exc_info.value.error_code == 604
+        assert "None or empty" in str(exc_info.value)
+
+    def test_clean_empty_after_filtering(self, transformer):
+        """
+        Test clean raises error 604 when dataframe becomes empty after cleaning.
+        """
+        df = pd.DataFrame(
+            {
+                "transaction_id": ["T1"],
+                "item": ["A"],
+            }
+        )
+
+        with pytest.raises(CleanInvalidDataFrameError) as exc_info:
+            transformer.clean(df, min_length=10, data_type="transactional")
+
+        assert exc_info.value.error_code == 604
+        assert "empty after cleaning" in str(exc_info.value)
+
+    def test_clean_missing_value_error(self, transformer):
+        """Test clean raises error 600 when removing missing values fails."""
+        df = pd.DataFrame({"transaction_id": ["T1"], "item": ["bread"]})
+
+        # Mock dropna to raise an exception
+        with patch.object(
+            pd.DataFrame, "dropna", side_effect=Exception("dropna failed")
+        ):
+            with pytest.raises(CleanMissingValueError) as exc_info:
+                transformer.clean(df, remove_missing=True, data_type="transactional")
+
+            assert exc_info.value.error_code == 600
+            assert "Failed to remove missing values" in str(exc_info.value)
+
+    def test_clean_normalization_error(self, transformer):
+        """Test clean raises error 601 when normalizing item names fails."""
+        df = pd.DataFrame({"transaction_id": ["T1"], "item": ["bread"]})
+
+        # Mock the Series.str accessor to raise an exception
+        with patch(
+            "pandas.core.strings.accessor.StringMethods.strip",
+            side_effect=Exception("strip failed"),
+        ):
+            with pytest.raises(CleanNormalizationError) as exc_info:
+                transformer.clean(df, normalize_names=True, data_type="transactional")
+
+            assert exc_info.value.error_code == 601
+            assert "Failed to normalize item names" in str(exc_info.value)
+
+    def test_clean_duplicate_removal_error(self, transformer):
+        """Test clean raises error 602 when removing duplicates fails."""
+        df = pd.DataFrame({"user_id": ["U1", "U1"], "item": ["A", "B"]})
+
+        # Mock drop_duplicates to raise an exception
+        with patch.object(
+            pd.DataFrame,
+            "drop_duplicates",
+            side_effect=Exception("drop_duplicates failed"),
+        ):
+            with pytest.raises(CleanDuplicateRemovalError) as exc_info:
+                transformer.clean(df, remove_duplicates=True, data_type="sequential")
+
+            assert exc_info.value.error_code == 602
+            assert "Failed to remove duplicates" in str(exc_info.value)
+
+    def test_clean_length_filter_error(self, transformer):
+        """Test clean raises error 603 when filtering by length fails."""
+        df = pd.DataFrame({"transaction_id": ["T1", "T1"], "item": ["A", "B"]})
+
+        # Mock the groupby().size() to raise an exception
+        original_groupby = pd.DataFrame.groupby
+
+        def failing_groupby(self, *args, **kwargs):
+            result = original_groupby(self, *args, **kwargs)
+
+            # Make size() raise an exception
+            def failing_size():
+                raise Exception("size failed")
+
+            result.size = failing_size
+            return result
+
+        with patch.object(pd.DataFrame, "groupby", failing_groupby):
+            with pytest.raises(CleanLengthFilterError) as exc_info:
+                transformer.clean(df, min_length=2, data_type="transactional")
+
+            assert exc_info.value.error_code == 603
+            assert "Failed to filter by minimum length" in str(exc_info.value)
+
+
+class TestDataTransformerAggregate:
+    """
+    Tests for DataTransformer.aggregate() method and related error codes.
+    """
+
+    @pytest.fixture
+    def transformer(self):
+        """Create DataTransformer instance."""
+        return DataTransformer()
+
+    @pytest.fixture
+    def transactional_df(self):
+        """Create transactional dataframe."""
+        return pd.DataFrame(
+            {
+                "transaction_id": ["T1", "T1", "T1", "T2", "T2"],
+                "item": ["bread", "milk", "butter", "bread", "milk"],
+            }
+        )
+
+    @pytest.fixture
+    def sequential_df(self):
+        """Create sequential dataframe."""
+        return pd.DataFrame(
+            {
+                "user_id": ["U1", "U1", "U1", "U2", "U2"],
+                "event": ["A", "B", "C", "X", "Y"],
+                "timestamp": [1, 2, 3, 1, 2],
+            }
+        )
+
+    def test_aggregate_transactional_success(self, transformer, transactional_df):
+        """Test successful aggregation of transactional data."""
+        result = transformer.aggregate(
+            transactional_df,
+            group_by_column="transaction_id",
+            item_column="item",
+            data_type="transactional",
+        )
+
+        assert result is not None
+        assert len(result) == 2
+        assert "transaction_id" in result.columns
+        assert "item" in result.columns
+        assert isinstance(result.loc[0, "item"], list)
+
+    def test_aggregate_sequential_success(self, transformer, sequential_df):
+        """Test successful aggregation of sequential data."""
+        result = transformer.aggregate(
+            sequential_df,
+            group_by_column="user_id",
+            item_column="event",
+            data_type="sequential",
+            order_by_column="timestamp",
+        )
+
+        assert result is not None
+        assert len(result) == 2
+        assert "user_id" in result.columns
+        assert "event" in result.columns
+        assert isinstance(result.loc[0, "event"], list)
+        assert result.loc[0, "event"] == ["A", "B", "C"]
+
+    def test_aggregate_transactional_removes_duplicates(
+        self, transformer, transactional_df
     ):
-        """
-        Test aggregate endpoint with transactional data type.
-        """
-        mock_minio_instance = Mock()
-        mock_minio_instance.file_exists.return_value = True
-        mock_minio_instance.get_file.return_value = BytesIO(
-            json.dumps(sample_json_data).encode("utf-8")
+        """Test that transactional aggregation removes duplicates."""
+        df = pd.DataFrame(
+            {
+                "transaction_id": ["T1", "T1", "T1"],
+                "item": ["bread", "milk", "bread"],
+            }
         )
-        mock_minio_instance.put_file.return_value = None
-        mock_minio.return_value = mock_minio_instance
 
-        aggregated_df = pd.DataFrame(
-            {"transaction_id": ["T1"], "items": [["bread", "milk"]]}
+        result = transformer.aggregate(
+            df,
+            group_by_column="transaction_id",
+            item_column="item",
+            data_type="transactional",
         )
-        mock_transformer_instance = Mock()
-        mock_transformer_instance.aggregate.return_value = aggregated_df
-        mock_transformer.return_value = mock_transformer_instance
 
-        request_data = {
-            "bucket_name": "test-bucket",
-            "file_path": "test/cleaned_data.json",
-            "data_type": "transactional",
-            "group_by_column": "transaction_id",
-            "item_column": "item",
-        }
+        assert len(result.loc[0, "item"]) == 2  # bread and milk (no duplicate bread)
 
-        response = client.post("/preprocessing/aggregate", json=request_data)
+    def test_aggregate_sequential_preserves_order(self, transformer):
+        """Test that sequential aggregation preserves order."""
+        df = pd.DataFrame(
+            {
+                "user_id": ["U1", "U1", "U1"],
+                "event": ["C", "A", "B"],
+                "timestamp": [3, 1, 2],
+            }
+        )
 
-        assert response.status_code == 200
+        result = transformer.aggregate(
+            df,
+            group_by_column="user_id",
+            item_column="event",
+            data_type="sequential",
+            order_by_column="timestamp",
+        )
 
-    @patch("src.api.preprocessing.MinioClient")
-    @patch("src.api.preprocessing.DataLoader")
-    @patch("src.api.preprocessing.DataTransformer")
-    def test_clean_endpoint_normalizes_names(
-        self, mock_transformer, mock_loader, mock_minio, client, sample_json_data
+        assert result.loc[0, "event"] == ["A", "B", "C"]
+
+    def test_aggregate_invalid_dataframe_none(self, transformer):
+        """Test aggregate raises error 605 when dataframe is None."""
+        with pytest.raises(AggregateInvalidDataFrameError) as exc_info:
+            transformer.aggregate(
+                None,
+                group_by_column="id",
+                item_column="item",
+                data_type="transactional",
+            )
+
+        assert exc_info.value.error_code == 605
+        assert "None or empty" in str(exc_info.value)
+
+    def test_aggregate_invalid_dataframe_empty(self, transformer):
+        """Test aggregate raises error 605 when dataframe is empty."""
+        df = pd.DataFrame()
+
+        with pytest.raises(AggregateInvalidDataFrameError) as exc_info:
+            transformer.aggregate(
+                df,
+                group_by_column="id",
+                item_column="item",
+                data_type="transactional",
+            )
+
+        assert exc_info.value.error_code == 605
+        assert "None or empty" in str(exc_info.value)
+
+    def test_aggregate_invalid_data_type(self, transformer, transactional_df):
+        """Test aggregate raises error 607 for invalid data_type."""
+        with pytest.raises(AggregateInvalidDataTypeError) as exc_info:
+            transformer.aggregate(
+                transactional_df,
+                group_by_column="transaction_id",
+                item_column="item",
+                data_type="invalid_type",
+            )
+
+        assert exc_info.value.error_code == 607
+        assert "must be 'transactional' or 'sequential'" in str(exc_info.value)
+
+    def test_aggregate_missing_group_by_column(self, transformer, transactional_df):
+        """Test aggregate raises error 606 when group_by_column is missing."""
+        with pytest.raises(AggregateMissingColumnError) as exc_info:
+            transformer.aggregate(
+                transactional_df,
+                group_by_column="nonexistent",
+                item_column="item",
+                data_type="transactional",
+            )
+
+        assert exc_info.value.error_code == 606
+        assert "nonexistent" in str(exc_info.value)
+
+    def test_aggregate_missing_item_column(self, transformer, transactional_df):
+        """Test aggregate raises error 606 when item_column is missing."""
+        with pytest.raises(AggregateMissingColumnError) as exc_info:
+            transformer.aggregate(
+                transactional_df,
+                group_by_column="transaction_id",
+                item_column="nonexistent",
+                data_type="transactional",
+            )
+
+        assert exc_info.value.error_code == 606
+        assert "nonexistent" in str(exc_info.value)
+
+    def test_aggregate_missing_order_by_column_sequential(
+        self, transformer, sequential_df
     ):
-        """
-        Test that clean endpoint normalizes item names.
-        """
-        mock_minio_instance = Mock()
-        mock_minio_instance.file_exists.return_value = True
-        mock_minio_instance.get_file.return_value = BytesIO(
-            json.dumps(sample_json_data).encode("utf-8")
-        )
-        mock_minio_instance.put_file.return_value = None
-        mock_minio.return_value = mock_minio_instance
+        """Test aggregate raises error 606 when order_by_column is missing for sequential."""
+        with pytest.raises(AggregateMissingColumnError) as exc_info:
+            transformer.aggregate(
+                sequential_df,
+                group_by_column="user_id",
+                item_column="event",
+                data_type="sequential",
+            )
 
-        cleaned_df = pd.DataFrame({"transaction_id": ["T1"], "item": ["bread"]})
-        mock_transformer_instance = Mock()
-        mock_transformer_instance.clean.return_value = cleaned_df
-        mock_transformer.return_value = mock_transformer_instance
+        assert exc_info.value.error_code == 606
+        assert "order_by_column is required" in str(exc_info.value)
 
-        request_data = {
-            "bucket_name": "test-bucket",
-            "file_path": "test/data.json",
-            "data_type": "transactional",
-            "normalize_names": True,
-        }
-
-        response = client.post("/preprocessing/clean", json=request_data)
-
-        assert response.status_code == 200
-        call_args = mock_transformer_instance.clean.call_args
-        assert call_args[0][4] is True  # normalize_names
-
-    @patch("src.api.preprocessing.MinioClient")
-    @patch("src.api.preprocessing.DataLoader")
-    @patch("src.api.preprocessing.DataTransformer")
-    def test_clean_endpoint_min_length_filter(
-        self, mock_transformer, mock_loader, mock_minio, client, sample_json_data
+    def test_aggregate_missing_order_by_column_not_in_df(
+        self, transformer, sequential_df
     ):
-        """
-        Test that clean endpoint filters by minimum length.
-        """
-        mock_minio_instance = Mock()
-        mock_minio_instance.file_exists.return_value = True
-        mock_minio_instance.get_file.return_value = BytesIO(
-            json.dumps(sample_json_data).encode("utf-8")
+        """Test aggregate raises error 606 when order_by_column doesn't exist."""
+        with pytest.raises(AggregateMissingColumnError) as exc_info:
+            transformer.aggregate(
+                sequential_df,
+                group_by_column="user_id",
+                item_column="event",
+                data_type="sequential",
+                order_by_column="nonexistent",
+            )
+
+        assert exc_info.value.error_code == 606
+        assert "nonexistent" in str(exc_info.value)
+
+    def test_aggregate_grouping_error(self, transformer, transactional_df):
+        """Test aggregate raises error 608 when grouping operation fails."""
+        # Mock groupby to raise an exception during aggregation
+        with patch.object(
+            pd.DataFrame, "groupby", side_effect=Exception("groupby failed")
+        ):
+            with pytest.raises(AggregateGroupingError) as exc_info:
+                transformer.aggregate(
+                    transactional_df,
+                    group_by_column="transaction_id",
+                    item_column="item",
+                    data_type="transactional",
+                )
+
+            assert exc_info.value.error_code == 608
+            assert "Failed to group data" in str(exc_info.value)
+
+
+class TestDataTransformerBinarize:
+    """
+    Tests for DataTransformer.binarize() method and related error codes.
+    """
+
+    @pytest.fixture
+    def transformer(self):
+        """Create DataTransformer instance."""
+        return DataTransformer()
+
+    @pytest.fixture
+    def transactional_df(self):
+        """Create transactional dataframe."""
+        return pd.DataFrame(
+            {
+                "transaction_id": ["T1", "T1", "T2", "T2", "T3"],
+                "item": ["bread", "milk", "bread", "butter", "milk"],
+            }
         )
-        mock_minio_instance.put_file.return_value = None
-        mock_minio.return_value = mock_minio_instance
 
-        cleaned_df = pd.DataFrame(
-            {"transaction_id": ["T1", "T2"], "item": ["bread", "milk"]}
+    def test_binarize_success(self, transformer, transactional_df):
+        """Test successful binarization of transactional data."""
+        result = transformer.binarize(
+            transactional_df, transaction_column="transaction_id", item_columns=["item"]
         )
-        mock_transformer_instance = Mock()
-        mock_transformer_instance.clean.return_value = cleaned_df
-        mock_transformer.return_value = mock_transformer_instance
 
-        request_data = {
-            "bucket_name": "test-bucket",
-            "file_path": "test/data.json",
-            "data_type": "transactional",
-            "min_length": 2,
-        }
+        assert result is not None
+        assert not result.empty
+        assert len(result) == 3  # T1, T2, T3
 
-        response = client.post("/preprocessing/clean", json=request_data)
-
-        assert response.status_code == 200
-        call_args = mock_transformer_instance.clean.call_args
-        assert call_args[0][1] == 2  # min_length
-
-    @patch("src.api.preprocessing.MinioClient")
-    @patch("src.api.preprocessing.DataLoader")
-    @patch("src.api.preprocessing.DataTransformer")
-    def test_clean_endpoint_returns_sample_data(
-        self, mock_transformer, mock_loader, mock_minio, client, sample_json_data
-    ):
-        """
-        Test that clean endpoint returns sample data.
-        """
-        mock_minio_instance = Mock()
-        mock_minio_instance.file_exists.return_value = True
-        mock_minio_instance.get_file.return_value = BytesIO(
-            json.dumps(sample_json_data).encode("utf-8")
+    def test_binarize_creates_binary_values(self, transformer, transactional_df):
+        """Test that binarize creates binary (0/1) values."""
+        result = transformer.binarize(
+            transactional_df, transaction_column="transaction_id", item_columns=["item"]
         )
-        mock_minio_instance.put_file.return_value = None
-        mock_minio.return_value = mock_minio_instance
 
-        cleaned_df = pd.DataFrame(
-            {"transaction_id": ["T1", "T2"], "item": ["bread", "milk"]}
+        # All values should be 0 or 1
+        for col in result.columns:
+            assert result[col].isin([0, 1]).all()
+
+    def test_binarize_correct_columns(self, transformer, transactional_df):
+        """Test that binarize creates correct columns for items."""
+        result = transformer.binarize(
+            transactional_df, transaction_column="transaction_id", item_columns=["item"]
         )
-        mock_transformer_instance = Mock()
-        mock_transformer_instance.clean.return_value = cleaned_df
-        mock_transformer.return_value = mock_transformer_instance
 
-        request_data = {
-            "bucket_name": "test-bucket",
-            "file_path": "test/data.json",
-            "data_type": "transactional",
-        }
+        # Columns should be the unique items
+        expected_items = {"bread", "milk", "butter"}
+        assert expected_items.issubset(set(result.columns))
 
-        response = client.post("/preprocessing/clean", json=request_data)
+    def test_binarize_invalid_dataframe_none(self, transformer):
+        """Test binarize raises error 609 when dataframe is None."""
+        with pytest.raises(BinarizeInvalidDataFrameError) as exc_info:
+            transformer.binarize(None, transaction_column="id", item_columns=["item"])
 
-        assert response.status_code == 200
-        data = response.json()
-        assert "sample_data" in data
-        assert isinstance(data["sample_data"], list)
+        assert exc_info.value.error_code == 609
+        assert "None or empty" in str(exc_info.value)
 
-    @patch("src.api.preprocessing.MinioClient")
-    @patch("src.api.preprocessing.DataLoader")
-    @patch("src.api.preprocessing.DataTransformer")
-    def test_clean_endpoint_saves_to_minio(
-        self, mock_transformer, mock_loader, mock_minio, client, sample_json_data
-    ):
-        """
-        Test that clean endpoint saves cleaned data to MinIO.
-        """
-        mock_minio_instance = Mock()
-        mock_minio_instance.file_exists.return_value = True
-        mock_minio_instance.get_file.return_value = BytesIO(
-            json.dumps(sample_json_data).encode("utf-8")
-        )
-        mock_minio_instance.put_file.return_value = None
-        mock_minio.return_value = mock_minio_instance
+    def test_binarize_invalid_dataframe_empty(self, transformer):
+        """Test binarize raises error 609 when dataframe is empty."""
+        df = pd.DataFrame()
 
-        cleaned_df = pd.DataFrame({"transaction_id": ["T1"], "item": ["bread"]})
-        mock_transformer_instance = Mock()
-        mock_transformer_instance.clean.return_value = cleaned_df
-        mock_transformer.return_value = mock_transformer_instance
+        with pytest.raises(BinarizeInvalidDataFrameError) as exc_info:
+            transformer.binarize(df, transaction_column="id", item_columns=["item"])
 
-        request_data = {
-            "bucket_name": "test-bucket",
-            "file_path": "test/data_loaded.json",
-            "data_type": "transactional",
-        }
+        assert exc_info.value.error_code == 609
+        assert "None or empty" in str(exc_info.value)
 
-        response = client.post("/preprocessing/clean", json=request_data)
+    def test_binarize_missing_transaction_column(self, transformer, transactional_df):
+        """Test binarize raises error 610 when transaction_column is missing."""
+        with pytest.raises(BinarizeMissingColumnError) as exc_info:
+            transformer.binarize(
+                transactional_df,
+                transaction_column="nonexistent",
+                item_columns=["item"],
+            )
 
-        assert response.status_code == 200
-        mock_minio_instance.put_file.assert_called_once()
-        assert "cleaned" in mock_minio_instance.put_file.call_args[0][1]
+        assert exc_info.value.error_code == 610
+        assert "nonexistent" in str(exc_info.value)
+
+    def test_binarize_missing_item_column(self, transformer, transactional_df):
+        """Test binarize raises error 610 when item_column is missing."""
+        with pytest.raises(BinarizeMissingColumnError) as exc_info:
+            transformer.binarize(
+                transactional_df,
+                transaction_column="transaction_id",
+                item_columns=["nonexistent"],
+            )
+
+        assert exc_info.value.error_code == 610
+        assert "nonexistent" in str(exc_info.value)
+
+    def test_binarize_pivot_error(self, transformer, transactional_df):
+        """Test binarize raises error 611 when pivot operation fails."""
+        # Mock pivot_table to raise an exception
+        with patch.object(
+            pd.DataFrame, "pivot_table", side_effect=Exception("pivot failed")
+        ):
+            with pytest.raises(BinarizePivotError) as exc_info:
+                transformer.binarize(
+                    transactional_df,
+                    transaction_column="transaction_id",
+                    item_columns=["item"],
+                )
+
+            assert exc_info.value.error_code == 611
+            assert "Failed to create binary matrix" in str(exc_info.value)

@@ -24,7 +24,10 @@ def main():
 
     commands = {
         "all": run_all_tests,
-        "preprocessing_endpoints": lambda: run_specific_module("preprocessing_endpoints"),
+        "preprocessing_endpoints": lambda: run_specific_module(
+            "preprocessing_endpoints"
+        ),
+        "preprocessing_api": lambda: run_specific_module("preprocessing_api"),
         "loader": lambda: run_specific_module("loader"),
         "transformer": lambda: run_specific_module("transformer"),
         "apriori": lambda: run_specific_module("apriori"),

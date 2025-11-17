@@ -287,7 +287,7 @@ const PreprocessingButton = ({
 	const handleClick = () => {
 		if (
 			header.group_by_columns === "none" ||
-			(header.data_type === "sequenciel" && header.group_by_columns === "none")
+			(header.data_type === "sequentiel" && header.group_by_columns === "none")
 		) {
 			setSettingsTab("preprocessing");
 			setSettingsOpen(true);

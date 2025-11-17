@@ -35,18 +35,26 @@ export async function POST(req: Request) {
 		return NextResponse.json({ error: "Not found" }, { status: 404 });
 	}
 
-    const columns = header.columns as string[];
-    const usefulColumns = header.usefulColumns as number[];
-    let item_column = null as string | null;
-    columns.forEach((col, i) => {
-        if (!item_column && usefulColumns.includes(i) && col !== header.group_by_columns && col !== header.order_by_column) {
-            item_column = col;
-        }
-    })
+	const columns = header.columns as string[];
+	const usefulColumns = header.usefulColumns as number[];
+	let item_column = null as string | null;
+	columns.forEach((col, i) => {
+		if (
+			!item_column &&
+			usefulColumns.includes(i) &&
+			col !== header.group_by_columns &&
+			col !== header.order_by_column
+		) {
+			item_column = col;
+		}
+	});
 
-    if (!item_column) {
-        return NextResponse.json({ error: "Item column could not be determined" }, { status: 400 });
-    }
+	if (!item_column) {
+		return NextResponse.json(
+			{ error: "Item column could not be determined" },
+			{ status: 400 }
+		);
+	}
 
 	const response = await fetch(`${FAST_API_URL}/preprocessing/aggregate`, {
 		method: "POST",
@@ -57,10 +65,10 @@ export async function POST(req: Request) {
 			bucket_name: "eda",
 			file_path: cleaned_file_path,
 			data_type:
-				header.data_type == "sequenciel" ? "sequential" : "transactional",
+				header.data_type == "sequentiel" ? "sequential" : "transactional",
 			format_type: "auto",
 			group_by_column: header.group_by_columns,
-			item_column, 
+			item_column,
 			order_by_column: header.order_by_column,
 		}),
 	});

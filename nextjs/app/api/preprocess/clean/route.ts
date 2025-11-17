@@ -37,7 +37,7 @@ export async function POST(req: Request) {
 			bucket_name: "eda",
 			file_path: header.s3Key,
 			data_type:
-				header.data_type == "sequenciel" ? "sequential" : "transactional",
+				header.data_type == "sequentiel" ? "sequential" : "transactional",
 			format_type: "auto",
 			min_length: header.min_length,
 			remove_duplicates: header.remove_duplicates,
@@ -50,7 +50,7 @@ export async function POST(req: Request) {
 		console.error("Failed to clean:", response.statusText);
 		return NextResponse.json(
 			{ error: `Failed to clean: ${response.statusText}` },
-			{ status: 500 }
+			{ status: response.status }
 		);
 	}
 	const data = await response.json();

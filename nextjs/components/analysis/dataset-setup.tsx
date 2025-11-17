@@ -106,9 +106,9 @@ export const DatasetSetup = ({
 
 	// NEW : choix du type
 	const [datasetType, setDatasetType] = useState<
-		"transactionnel" | "sequenciel"
+		"transactionnel" | "sequentiel"
 	>(
-		(header.data_type as any) === "sequenciel" ? "sequenciel" : "transactionnel"
+		(header.data_type as any) === "sequentiel" ? "sequentiel" : "transactionnel"
 	);
 
 	// normalise le séparateur détecté
@@ -283,9 +283,9 @@ export const DatasetSetup = ({
 									</button>
 
 									<button
-										onClick={() => setDatasetType("sequenciel")}
+										onClick={() => setDatasetType("sequentiel")}
 										className={`px-3 py-2 rounded text-sm border ${
-											datasetType === "sequenciel"
+											datasetType === "sequentiel"
 												? "bg-slate-100 text-black border-slate-100"
 												: "bg-slate-100/5 text-slate-100/70 border-slate-100/10"
 										}`}

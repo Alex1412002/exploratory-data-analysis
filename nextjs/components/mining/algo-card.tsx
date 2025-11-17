@@ -3,8 +3,8 @@ import { Dot } from "lucide-react";
 interface AlgoCardProps {
 	name: string;
 	children?: React.ReactNode;
-	data_type: "transactionnel" | "sequenciel" | "none";
-	expected_data_type: "transactionnel" | "sequenciel" | "none";
+	data_type: "transactionnel" | "sequentiel" | "none";
+	expected_data_type: "transactionnel" | "sequentiel" | "none";
 }
 
 interface AlgoDescriptionProps {

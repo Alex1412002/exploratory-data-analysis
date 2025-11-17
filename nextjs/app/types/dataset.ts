@@ -8,7 +8,7 @@ export type DatasetHeader = {
 	extension: string;
 	size: number;
 	headerLine: boolean | null;
-	data_type: "transactionnel" | "sequenciel" | null;
+	data_type: "transactionnel" | "sequentiel" | null;
 	columns: string[] | null;
 	separator: string | null;
 	usefulColumns: number[];

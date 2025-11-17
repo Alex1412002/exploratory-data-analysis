@@ -404,7 +404,7 @@ const DatasetSettings = ({
 									</Select>
 								</label>
 
-								{header.data_type === "sequenciel" && (
+								{header.data_type === "sequentiel" && (
 									<label className="flex items-center justify-between gap-2">
 										<span className="text-sm">Order By</span>
 										<Select

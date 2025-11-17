@@ -89,6 +89,78 @@ const MiningPanel = ({ header }: MiningPanelProps) => {
 				</AlgoAdvantages>
 				<AlgoButton></AlgoButton>
 			</AlgoCard>
+			<AlgoCard
+				name="Prefix Span"
+				data_type={header.data_type ?? "none"}
+				expected_data_type={"sequentiel"}
+			>
+				<AlgoDescription>
+					L'algorithme Prefix Span (Prefix-projected Sequential pattern mining)
+					est une méthode efficace pour l'extraction de motifs séquentiels
+					fréquents dans les bases de données séquentielles. Il utilise une
+					approche basée sur la projection des séquences pour identifier
+					rapidement les motifs fréquents sans générer de candidats explicites.
+				</AlgoDescription>
+				<AlgoAdvantages>
+					<AlgoAdvantage>
+						Très efficace pour les grands ensembles de données séquentielles.
+					</AlgoAdvantage>
+					<AlgoAdvantage>
+						Évite la génération explicite des candidats, réduisant ainsi le
+						temps de calcul.
+					</AlgoAdvantage>
+				</AlgoAdvantages>
+				<AlgoButton></AlgoButton>
+			</AlgoCard>
+			<AlgoCard
+				name="Spade"
+				data_type={header.data_type ?? "none"}
+				expected_data_type={"sequentiel"}
+			>
+				<AlgoDescription>
+					L'algorithme Spade (Sequential PAttern Discovery using Equivalence
+					class) est une méthode efficace pour l'extraction de motifs
+					séquentiels fréquents dans les bases de données séquentielles. Il
+					utilise une approche basée sur les classes d'équivalence et la
+					traversée en profondeur pour identifier rapidement les motifs
+					fréquents.
+				</AlgoDescription>
+				<AlgoAdvantages>
+					<AlgoAdvantage>
+						Convient bien aux ensembles de données séquentielles de taille
+						moyenne à grande.
+					</AlgoAdvantage>
+					<AlgoAdvantage>
+						Utilise une approche structurée pour réduire le nombre de candidats
+						à évaluer.
+					</AlgoAdvantage>
+				</AlgoAdvantages>
+				<AlgoButton></AlgoButton>
+			</AlgoCard>
+			<AlgoCard
+				name="Spam"
+				data_type={header.data_type ?? "none"}
+				expected_data_type={"sequentiel"}
+			>
+				<AlgoDescription>
+					L'algorithme Spam (Sequential Pattern Mining) est une méthode
+					efficace pour l'extraction de motifs séquentiels fréquents dans les
+					bases de données séquentielles. Il utilise une approche basée sur la
+					projection des séquences et l'utilisation de structures de données
+					efficaces pour identifier rapidement les motifs fréquents.	
+				</AlgoDescription>
+				<AlgoAdvantages>
+					<AlgoAdvantage>
+						Convient bien aux ensembles de données séquentielles de taille
+						moyenne à grande.
+					</AlgoAdvantage>
+					<AlgoAdvantage>
+						Utilise des structures de données efficaces pour réduire le temps
+						de calcul.
+					</AlgoAdvantage>
+				</AlgoAdvantages>
+				<AlgoButton></AlgoButton>
+			</AlgoCard>
 		</div>
 	);
 };

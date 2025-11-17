@@ -6,8 +6,18 @@ from .models import (
     TransactionalMiningRequest,
     TransactionalMiningResponse,
 )
-from .utils import get_file, put_file
+from .utils import get_file, put_file_json
 
+from .error_codes.mining_error_codes import (
+    MiningSequentialError,
+    SequentialInvalidDataTypeError,
+    SequentialInvalidAlgorithmError,
+    SequentialAlgorithmNotImplementedError,
+    MiningTransactionalError,
+    TransactionalInvalidDataTypeError,
+    TransactionalInvalidAlgorithmError,
+    TransactionalAlgorithmNotImplementedError,
+)
 from ..mining.sequential.prefixspan import PrefixSpanMiner
 from ..mining.sequential.spade import SPADEMiner
 from ..mining.transactional.apriori import AprioriMiner
@@ -16,6 +26,7 @@ from ..storage.minio_client import MinioClient
 
 router = APIRouter(prefix="/mining", tags=["mining"])
 
+
 @router.post("/sequential", response_model=SequentialMiningResponse)
 async def sequential_mining_endpoint(request: SequentialMiningRequest):
     """
@@ -23,14 +34,19 @@ async def sequential_mining_endpoint(request: SequentialMiningRequest):
     """
     try:
         if request.data_type != "sequential":
-            raise HTTPException(
-                status_code=400,
-                detail="Sequential mining requires sequential data type"
+            raise SequentialInvalidDataTypeError(
+                "Sequential mining requires sequential data type"
             )
 
         minio_client = MinioClient()
 
-        dataframe = get_file(minio_client, request)
+        dataframe = get_file(
+            minio_client,
+            request.bucket_name,
+            request.file_path,
+            request.data_type,
+            request.format_type,
+        )
 
         if request.algorithm_to_use == "prefixspan":
             miner = PrefixSpanMiner(min_support=request.min_support)
@@ -41,17 +57,23 @@ async def sequential_mining_endpoint(request: SequentialMiningRequest):
             patterns_dataframe = miner.fit(dataframe)
             statistics = miner.get_statistics()
         elif request.algorithm_to_use == "spam":
-            raise HTTPException(
-                status_code=501,
-                detail="SPAM algorithm not yet implemented",
+            raise SequentialAlgorithmNotImplementedError(
+                "SPAM algorithm not yet implemented"
             )
         else:
-            raise HTTPException(
-                status_code=400,
-                detail=f"Unsupported algorithm {request.algorithm_to_use} for sequential mining",
+            raise SequentialInvalidAlgorithmError(
+                f"Unsupported algorithm {request.algorithm_to_use} for sequential mining"
             )
 
-        output_path = put_file(patterns_dataframe, minio_client, request.bucket_name, request.file_path, "mined", "_mined.txt")
+        output_path = put_file_json(
+            patterns_dataframe,
+            minio_client,
+            request.bucket_name,
+            request.file_path,
+            "mined",
+            "_mined.json",
+            request.data_type,
+        )
 
         return SequentialMiningResponse(
             success=True,
@@ -63,9 +85,16 @@ async def sequential_mining_endpoint(request: SequentialMiningRequest):
 
     except HTTPException:
         raise
+    except MiningSequentialError as e:
+        print(f"[ERROR] [SEQUENTIAL MINING] (code {e.error_code}): {e.message}")
+        raise HTTPException(status_code=e.error_code, detail=e.message)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Error while mining sequential dataset: {str(e)}")
-    
+        print(f"Unexpected error: {str(e)}")
+        raise HTTPException(
+            status_code=500, detail=f"Error while mining sequential dataset: {str(e)}"
+        )
+
+
 @router.post("/transactional", response_model=TransactionalMiningResponse)
 async def transactional_mining_endpoint(request: TransactionalMiningRequest):
     """
@@ -73,14 +102,19 @@ async def transactional_mining_endpoint(request: TransactionalMiningRequest):
     """
     try:
         if request.data_type != "transactional":
-            raise HTTPException(
-                status_code=400,
-                detail="Transactional mining requires transactional data type"
+            raise TransactionalInvalidDataTypeError(
+                "Transactional mining requires transactional data type"
             )
 
         minio_client = MinioClient()
 
-        dataframe = get_file(minio_client, request)
+        dataframe = get_file(
+            minio_client,
+            request.bucket_name,
+            request.file_path,
+            request.data_type,
+            request.format_type,
+        )
 
         if request.algorithm_to_use == "apriori":
             miner = AprioriMiner(min_support=request.min_support)
@@ -91,22 +125,27 @@ async def transactional_mining_endpoint(request: TransactionalMiningRequest):
             patterns_dataframe = miner.fit(dataframe)
             statistics = miner.get_statistics()
         elif request.algorithm_to_use == "apriori-tid":
-            raise HTTPException(
-                status_code=501,
-                detail="Apriori-TID algorithm not yet implemented",
+            raise TransactionalAlgorithmNotImplementedError(
+                "Apriori-TID algorithm not yet implemented"
             )
         elif request.algorithm_to_use == "eclat":
-            raise HTTPException(
-                status_code=501,
-                detail="Eclat algorithm not yet implemented",
+            raise TransactionalAlgorithmNotImplementedError(
+                "Eclat algorithm not yet implemented"
             )
         else:
-            raise HTTPException(
-                status_code=400,
-                detail=f"Unsupported algorithm {request.algorithm_to_use} for transactional mining",
+            raise TransactionalInvalidAlgorithmError(
+                f"Unsupported algorithm {request.algorithm_to_use} for transactional mining"
             )
 
-        output_path = put_file(patterns_dataframe, minio_client, request.bucket_name, request.file_path, "cleaned", "_cleaned.txt")
+        output_path = put_file_json(
+            patterns_dataframe,
+            minio_client,
+            request.bucket_name,
+            request.file_path,
+            "mined",
+            "_mined.json",
+            request.data_type,
+        )
 
         return TransactionalMiningResponse(
             success=True,
@@ -118,5 +157,12 @@ async def transactional_mining_endpoint(request: TransactionalMiningRequest):
 
     except HTTPException:
         raise
+    except MiningTransactionalError as e:
+        print(f"[ERROR] [TRANSACTIONAL MINING] (code {e.error_code}): {e.message}")
+        raise HTTPException(status_code=e.error_code, detail=e.message)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Error while mining transactional dataset: {str(e)}")
+        print(f"Unexpected error: {str(e)}")
+        raise HTTPException(
+            status_code=500,
+            detail=f"Error while mining transactional dataset: {str(e)}",
+        )

@@ -1,5 +1,6 @@
 from ..base import Pattern
 
+
 class SequentialPattern(Pattern):
     """
     Represent a frequent sequential pattern.
@@ -14,4 +15,7 @@ class SequentialPattern(Pattern):
 
     def __repr__(self):
         items_str = " -> ".join(str(item) for item in self.sequence)
-        return f"SequentialPattern({items_str}, support={self.support})"
+        metrics = f"support={self.support}"
+        if self.support_ratio is not None:
+            metrics += f", ratio={self.support_ratio:.3f}"
+        return f"SequentialPattern({items_str}, {metrics})"

@@ -9,12 +9,18 @@ from dataclasses import dataclass
 @dataclass
 class Pattern:
     """
-    Represent a frequent pattern.
+    Represent a frequent pattern with metrics.
     """
 
     items: frozenset  # Item set (frozenset for hashability)
     support: float  # Support (transactions number)
     transactions: set[int] = None  # Transactions IDs containing the pattern
+
+    support_ratio: float = None  # support ratio (0-1)
+    confidence: float = None  # confidence for rules
+    lift: float = None  # lift for rules
+    leverage: float = None  # leverage for rules
+    conviction: float = None  # conviction for rules
 
     def __hash__(self):
         return hash(self.items)
@@ -57,6 +63,8 @@ class FrequentPatternMiner(ABC):
             self.min_support_count = int(self.min_support)
 
         self.patterns = self._mine_patterns()
+
+        self.compute_pattern_metrics()
 
         return self.patterns
 
@@ -107,3 +115,108 @@ class FrequentPatternMiner(ABC):
 
         support = len(supporting_transactions)
         return support, supporting_transactions
+
+    def compute_pattern_metrics(self):
+        """
+        Compute all metrics for all mined patterns.
+        For patterns with length >= 2, compute rule metrics using first item as consequent.
+        """
+        for pattern in self.patterns:
+            # basic support ratio
+            pattern.support_ratio = (
+                pattern.support / self.number_transactions
+                if self.number_transactions > 0
+                else 0
+            )
+
+            # for patterns with 2+ items, compute rule metrics
+            if len(pattern.items) >= 2:
+                # use first item as consequent, rest as antecedent
+                items_list = list(pattern.items)
+                consequent = frozenset([items_list[0]])
+                antecedent = frozenset(items_list[1:])
+
+                pattern.confidence = self.compute_confidence(antecedent, consequent)
+                pattern.lift = self.compute_lift(antecedent, consequent)
+                pattern.leverage = self.compute_leverage(antecedent, consequent)
+                pattern.conviction = self.compute_conviction(antecedent, consequent)
+
+    def compute_support(self, itemset: frozenset):
+        """
+        Compute the support (relative frequency) of an itemset.
+
+        Returns:
+            float: support value between 0 and 1
+        """
+        count, _ = self._calculate_support(itemset)
+        return count / self.number_transactions if self.number_transactions > 0 else 0
+
+    def compute_confidence(self, antecedent: frozenset, consequent: frozenset):
+        """
+        Compute the confidence of the rule antecedent -> consequent.
+        confidence(A -> B) = support(A ∪ B) / support(A)
+
+        Returns:
+            float: confidence value between 0 and 1, or None if antecedent has zero support
+        """
+        support_antecedent = self.compute_support(antecedent)
+        if support_antecedent == 0:
+            return None
+
+        union = antecedent | consequent
+        support_union = self.compute_support(union)
+
+        return support_union / support_antecedent
+
+    def compute_lift(self, antecedent: frozenset, consequent: frozenset):
+        """
+        Compute the lift of the rule antecedent -> consequent.
+        lift(A -> B) = confidence(A -> B) / support(B)
+
+        Returns:
+            float: lift value (> 0), or None if consequent has zero support
+        """
+        confidence = self.compute_confidence(antecedent, consequent)
+        if confidence is None:
+            return None
+
+        support_consequent = self.compute_support(consequent)
+        if support_consequent == 0:
+            return None
+
+        return confidence / support_consequent
+
+    def compute_leverage(self, antecedent: frozenset, consequent: frozenset):
+        """
+        Compute the leverage of the rule antecedent -> consequent.
+        leverage(A -> B) = support(A ∪ B) - support(A) * support(B)
+
+        Returns:
+            float: leverage value between -1 and 1
+        """
+        union = antecedent | consequent
+        support_union = self.compute_support(union)
+        support_antecedent = self.compute_support(antecedent)
+        support_consequent = self.compute_support(consequent)
+
+        return support_union - (support_antecedent * support_consequent)
+
+    def compute_conviction(self, antecedent: frozenset, consequent: frozenset):
+        """
+        Compute the conviction of the rule antecedent -> consequent.
+        conviction(A -> B) = (1 - support(B)) / (1 - confidence(A -> B))
+
+        Returns:
+            float: conviction value (> 0), or None if confidence is 1 or invalid
+        """
+        confidence = self.compute_confidence(antecedent, consequent)
+        if confidence is None or confidence == 1:
+            return None
+
+        support_consequent = self.compute_support(consequent)
+
+        denominator = 1 - confidence
+        if denominator == 0:
+            return None
+
+        return (1 - support_consequent) / denominator

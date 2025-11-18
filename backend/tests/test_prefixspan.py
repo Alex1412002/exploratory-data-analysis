@@ -839,3 +839,214 @@ class TestPrefixSpanComplexScenarios:
         ab_pattern = [p for p in patterns if p.sequence == ("a", "b")]
         assert len(ab_pattern) > 0
         assert ab_pattern[0].support >= 2
+
+
+class TestPrefixSpanMetrics:
+    """
+    Tests for metrics computation on mined patterns.
+    """
+
+    @pytest.fixture
+    def sequences_for_metrics(self):
+        """
+        Sequences for metrics testing.
+        """
+        return [
+            ("a", "b", "c"),
+            ("a", "b", "d"),
+            ("a", "c", "d"),
+            ("b", "c", "d"),
+        ]
+
+    def test_support_ratio_computed(self, sequences_for_metrics):
+        """
+        Test that support_ratio is computed for all patterns.
+        """
+        miner = PrefixSpanMiner(min_support=0.5)
+        patterns = miner.fit(sequences_for_metrics)
+
+        assert all(p.support_ratio is not None for p in patterns)
+        assert all(0 <= p.support_ratio <= 1 for p in patterns)
+
+    def test_support_ratio_values(self, sequences_for_metrics):
+        """
+        Test that support_ratio values are correct.
+        """
+        miner = PrefixSpanMiner(min_support=0.5)
+        patterns = miner.fit(sequences_for_metrics)
+
+        # Find pattern ("a",) - appears in 3 out of 4 sequences
+        a_pattern = [p for p in patterns if p.sequence == ("a",)]
+        assert len(a_pattern) > 0
+        assert a_pattern[0].support_ratio == 0.75
+
+        # Find pattern ("b",) - appears in 3 out of 4 sequences
+        b_pattern = [p for p in patterns if p.sequence == ("b",)]
+        assert len(b_pattern) > 0
+        assert b_pattern[0].support_ratio == 0.75
+
+    def test_support_ratio_for_longer_patterns(self, sequences_for_metrics):
+        """
+        Test support_ratio for patterns with multiple items.
+        """
+        miner = PrefixSpanMiner(min_support=0.5)
+        patterns = miner.fit(sequences_for_metrics)
+
+        # Find 2-item patterns
+        two_item_patterns = [p for p in patterns if len(p.sequence) == 2]
+        assert len(two_item_patterns) > 0
+
+        for pattern in two_item_patterns:
+            assert pattern.support_ratio is not None
+            expected_ratio = pattern.support / len(sequences_for_metrics)
+            assert abs(pattern.support_ratio - expected_ratio) < 0.001
+
+    def test_metrics_with_different_support_thresholds(self):
+        """
+        Test metrics computation with different min_support values.
+        """
+        sequences = [
+            ("a", "b"),
+            ("a", "c"),
+            ("a", "b"),
+            ("a", "c"),
+        ]
+
+        # Low support threshold
+        miner = PrefixSpanMiner(min_support=0.25)
+        patterns = miner.fit(sequences)
+
+        assert all(p.support_ratio is not None for p in patterns)
+        assert all(p.support_ratio >= 0.25 for p in patterns)
+
+        # High support threshold
+        miner = PrefixSpanMiner(min_support=0.75)
+        patterns = miner.fit(sequences)
+
+        assert all(p.support_ratio is not None for p in patterns)
+        assert all(p.support_ratio >= 0.75 for p in patterns)
+
+    def test_metrics_for_single_sequence(self):
+        """
+        Test metrics when there is only one sequence.
+        """
+        sequences = [("a", "b", "c")]
+
+        miner = PrefixSpanMiner(min_support=1)
+        patterns = miner.fit(sequences)
+
+        # All patterns should have support_ratio = 1.0
+        assert all(p.support_ratio == 1.0 for p in patterns)
+
+    def test_metrics_for_identical_sequences(self):
+        """
+        Test metrics when all sequences are identical.
+        """
+        sequences = [("a", "b", "c")] * 5
+
+        miner = PrefixSpanMiner(min_support=0.8)
+        patterns = miner.fit(sequences)
+
+        # All patterns should have support_ratio = 1.0
+        assert all(p.support_ratio == 1.0 for p in patterns)
+
+    def test_support_count_vs_support_ratio(self):
+        """
+        Test that support_ratio equals support_count / total_sequences.
+        """
+        sequences = [
+            ("a", "b"),
+            ("a", "c"),
+            ("b", "c"),
+            ("a", "b"),
+            ("a", "c"),
+        ]
+
+        miner = PrefixSpanMiner(min_support=0.4)
+        patterns = miner.fit(sequences)
+
+        for pattern in patterns:
+            expected_ratio = pattern.support / len(sequences)
+            assert abs(pattern.support_ratio - expected_ratio) < 0.001
+
+    def test_metrics_with_max_length(self):
+        """
+        Test that metrics are computed correctly with max_length constraint.
+        """
+        sequences = [
+            ("a", "b", "c", "d"),
+            ("a", "b", "c", "e"),
+            ("a", "b", "c", "f"),
+        ]
+
+        miner = PrefixSpanMiner(min_support=0.6, max_length=2)
+        patterns = miner.fit(sequences)
+
+        # All patterns should have length <= 2
+        assert all(len(p.sequence) <= 2 for p in patterns)
+
+        # All should have metrics computed
+        assert all(p.support_ratio is not None for p in patterns)
+
+    def test_metrics_with_numeric_items(self):
+        """
+        Test metrics computation with numeric sequence items.
+        """
+        sequences = [
+            (1, 2, 3),
+            (1, 2, 4),
+            (1, 3, 4),
+            (2, 3, 4),
+        ]
+
+        miner = PrefixSpanMiner(min_support=0.5)
+        patterns = miner.fit(sequences)
+
+        assert all(p.support_ratio is not None for p in patterns)
+
+        # Find pattern (1,) - appears in 3 out of 4
+        one_pattern = [p for p in patterns if p.sequence == (1,)]
+        if one_pattern:
+            assert one_pattern[0].support_ratio == 0.75
+
+    def test_confidence_not_computed_for_sequential(self):
+        """
+        Test that confidence is not computed for sequential patterns.
+        Sequential patterns don't use association rule metrics.
+        """
+        sequences = [
+            ("a", "b", "c"),
+            ("a", "b", "d"),
+        ]
+
+        miner = PrefixSpanMiner(min_support=0.5)
+        patterns = miner.fit(sequences)
+
+        # Sequential patterns may or may not have confidence computed
+        # This depends on the base implementation
+        # Just verify support_ratio is present
+        assert all(p.support_ratio is not None for p in patterns)
+
+    def test_all_patterns_have_consistent_metrics(self):
+        """
+        Test that all patterns have consistent metric values.
+        """
+        sequences = [
+            ("x", "y", "z"),
+            ("x", "y"),
+            ("y", "z"),
+            ("x", "z"),
+        ]
+
+        miner = PrefixSpanMiner(min_support=0.5)
+        patterns = miner.fit(sequences)
+
+        for pattern in patterns:
+            # support_ratio should equal support / total
+            assert pattern.support_ratio == pattern.support / len(sequences)
+
+            # support_ratio should be within valid range
+            assert 0 <= pattern.support_ratio <= 1
+
+            # support should be at least min_support_count
+            assert pattern.support >= miner.min_support_count

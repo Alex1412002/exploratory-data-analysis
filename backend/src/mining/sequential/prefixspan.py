@@ -1,24 +1,13 @@
 import math
-
 from collections import defaultdict
-from ..base import FrequentPatternMiner
-from sequential_pattern import SequentialPattern
 
-# class SequentialPattern(Pattern):
-#     """
-#     Represent a frequent sequential pattern.
-#     For sequences, we use tuples to keep the order.
-#     """
-# 
-#     def __init__(self, items: tuple, support: float, transactions: set[int] = None):
-#         # Convert the tuple into frozenset for Pattern's compatibility
-#         # but keep the original tuple for the order
-#         super().__init__(frozenset(items), support, transactions)
-#         self.sequence = items  # Keep order
-# 
-#     def __repr__(self):
-#         items_str = " -> ".join(str(item) for item in self.sequence)
-#         return f"SequentialPattern({items_str}, support={self.support})"
+from ..base import FrequentPatternMiner
+from .sequential_pattern import SequentialPattern
+from ...api.error_codes.mining_error_codes import (
+    SequentialInvalidDataFrameError,
+    SequentialInvalidMinSupportError,
+    SequentialMiningExecutionError,
+)
 
 
 class PrefixSpanMiner(FrequentPatternMiner):
@@ -38,32 +27,61 @@ class PrefixSpanMiner(FrequentPatternMiner):
         """
         Execute PrefixSpan algorithm on sequences.
         """
-        self.sequences = [
-            tuple(seq) if not isinstance(seq, tuple) else seq for seq in sequences
-        ]
-        self.transactions = self.sequences
-        self.number_transactions = len(self.sequences)
-
-        # Convert min_support into absolute count
-        if 0 < self.min_support < 1:
-            self.min_support_count = math.ceil(
-                self.min_support * self.number_transactions
+        # Validate input sequences
+        if sequences is None or len(sequences) == 0:
+            raise SequentialInvalidDataFrameError(
+                "Input sequences cannot be None or empty"
             )
-        else:
-            self.min_support_count = int(self.min_support)
 
-        self.patterns = self._mine_patterns()
+        # Validate min_support
+        if self.min_support <= 0:
+            raise SequentialInvalidMinSupportError("min_support must be greater than 0")
 
-        return self.patterns
+        if self.min_support >= 1 and not isinstance(self.min_support, int):
+            raise SequentialInvalidMinSupportError(
+                "min_support >= 1 must be an integer"
+            )
+
+        try:
+            self.sequences = [
+                tuple(seq) if not isinstance(seq, tuple) else seq for seq in sequences
+            ]
+            self.transactions = self.sequences
+            self.number_transactions = len(self.sequences)
+
+            # Convert min_support into absolute count
+            if 0 < self.min_support < 1:
+                self.min_support_count = math.ceil(
+                    self.min_support * self.number_transactions
+                )
+            else:
+                self.min_support_count = int(self.min_support)
+
+            self.patterns = self._mine_patterns()
+
+            self.compute_pattern_metrics()
+
+            return self.patterns
+        except (SequentialInvalidDataFrameError, SequentialInvalidMinSupportError):
+            raise
+        except Exception as e:
+            raise SequentialMiningExecutionError(
+                f"Failed to execute PrefixSpan: {str(e)}"
+            )
 
     def _mine_patterns(self):
         """
-        Execut PrefixSpan algorithm.
+        Main PrefixSpan mining procedure.
         """
-        all_patterns = []
+        try:
+            all_patterns = []
 
-        # Find frequent items (1-séquences)
-        frequent_items = self._find_frequent_items()
+            # Find frequent items (1-séquences)
+            frequent_items = self._find_frequent_items()
+        except Exception as e:
+            raise SequentialMiningExecutionError(
+                f"Error during pattern mining: {str(e)}"
+            )
 
         for item, support, seq_ids in frequent_items:
             pattern = SequentialPattern(
@@ -86,22 +104,29 @@ class PrefixSpanMiner(FrequentPatternMiner):
         """
         Find all individual frequent items in sequences.
         """
-        item_sequences = defaultdict(set)
+        try:
+            item_sequences = defaultdict(set)
 
-        # Count in how many sequences each item appears.
-        for seq_id, sequence in enumerate(self.sequences):
-            for item in set(
-                sequence
-            ):  # set to count each item only one time by sequences
-                item_sequences[item].add(seq_id)
+            # Count in how many sequences each item appears.
+            for seq_id, sequence in enumerate(self.sequences):
+                if not sequence:
+                    continue
+                for item in set(
+                    sequence
+                ):  # set to count each item only one time by sequences
+                    item_sequences[item].add(seq_id)
 
-        frequent = []
-        for item, seq_ids in item_sequences.items():
-            support = len(seq_ids)
-            if support >= self.min_support_count:
-                frequent.append((item, support, seq_ids))
+            frequent = []
+            for item, seq_ids in item_sequences.items():
+                support = len(seq_ids)
+                if support >= self.min_support_count:
+                    frequent.append((item, support, seq_ids))
 
-        return sorted(frequent, key=lambda x: x[1], reverse=True)
+            return sorted(frequent, key=lambda x: x[1], reverse=True)
+        except Exception as e:
+            raise SequentialMiningExecutionError(
+                f"Error finding frequent items: {str(e)}"
+            )
 
     def _build_projected_database(self, item: str, seq_ids: set[int]):
         """
@@ -234,7 +259,7 @@ class PrefixSpanMiner(FrequentPatternMiner):
 
     def get_statistics(self):
         """
-        Return extraction statistics.
+        Return mining statistics.
         """
         stats = {
             "total_patterns": len(self.patterns),

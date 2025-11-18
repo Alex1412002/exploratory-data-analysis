@@ -2,7 +2,7 @@ import math
 
 from collections import defaultdict
 from ..base import FrequentPatternMiner
-from sequential_pattern import SequentialPattern
+from .sequential_pattern import SequentialPattern
 
 # class SequentialPattern(Pattern):
 #     """

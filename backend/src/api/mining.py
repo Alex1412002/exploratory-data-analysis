@@ -1,4 +1,5 @@
 from fastapi import APIRouter, HTTPException
+import pandas as pd
 
 from .models import (
     SequentialMiningRequest,
@@ -22,9 +23,55 @@ from ..mining.sequential.prefixspan import PrefixSpanMiner
 from ..mining.sequential.spade import SPADEMiner
 from ..mining.transactional.apriori import AprioriMiner
 from ..mining.transactional.fpgrowth import FPGrowthMiner
+from ..mining.base import Pattern
+from ..preprocessing.transformer import DataTransformer
 from ..storage.minio_client import MinioClient
 
 router = APIRouter(prefix="/mining", tags=["mining"])
+
+
+def _patterns_to_dataframe(
+    patterns: list[Pattern],
+    total_sequences: int,
+    *,
+    is_sequential: bool,
+) -> pd.DataFrame:
+    columns = [
+        "pattern",
+        "pattern_str",
+        "length",
+        "support",
+        "support_ratio",
+        "transactions",
+    ]
+
+    if not patterns:
+        return pd.DataFrame(columns=columns)
+
+    separator = " -> " if is_sequential else ", "
+    rows = []
+    for pattern in patterns:
+        ordered_items = (
+            list(getattr(pattern, "sequence", []))
+            if hasattr(pattern, "sequence")
+            else sorted(pattern.items)
+        )
+        rows.append(
+            {
+                "pattern": ordered_items,
+                "pattern_str": separator.join(str(item) for item in ordered_items),
+                "length": len(ordered_items),
+                "support": pattern.support,
+                "support_ratio": pattern.support / total_sequences
+                if total_sequences
+                else None,
+                "transactions": sorted(pattern.transactions)
+                if pattern.transactions is not None
+                else None,
+            }
+        )
+
+    return pd.DataFrame(rows, columns=columns)
 
 
 @router.post("/sequential", response_model=SequentialMiningResponse)
@@ -48,13 +95,20 @@ async def sequential_mining_endpoint(request: SequentialMiningRequest):
             request.format_type,
         )
 
+        transformer = DataTransformer()
+        sequences = transformer.to_sequences(dataframe)
+        total_sequences = len(sequences)
+
+        if total_sequences == 0:
+            raise SequentialInvalidDataTypeError("Dataset contains no sequences")
+
         if request.algorithm_to_use == "prefixspan":
             miner = PrefixSpanMiner(min_support=request.min_support)
-            patterns_dataframe = miner.fit(dataframe)
+            patterns = miner.fit(sequences)
             statistics = miner.get_statistics()
         elif request.algorithm_to_use == "spade":
             miner = SPADEMiner(min_support=request.min_support)
-            patterns_dataframe = miner.fit(dataframe)
+            patterns = miner.fit(sequences)
             statistics = miner.get_statistics()
         elif request.algorithm_to_use == "spam":
             raise SequentialAlgorithmNotImplementedError(
@@ -64,6 +118,10 @@ async def sequential_mining_endpoint(request: SequentialMiningRequest):
             raise SequentialInvalidAlgorithmError(
                 f"Unsupported algorithm {request.algorithm_to_use} for sequential mining"
             )
+
+        patterns_dataframe = _patterns_to_dataframe(
+            patterns, total_sequences, is_sequential=True
+        )
 
         output_path = put_file_json(
             patterns_dataframe,
@@ -116,13 +174,22 @@ async def transactional_mining_endpoint(request: TransactionalMiningRequest):
             request.format_type,
         )
 
+        transformer = DataTransformer()
+        transactions = transformer.to_transactions(dataframe)
+        total_transactions = len(transactions)
+
+        if total_transactions == 0:
+            raise TransactionalInvalidDataTypeError(
+                "Dataset contains no transactions"
+            )
+
         if request.algorithm_to_use == "apriori":
             miner = AprioriMiner(min_support=request.min_support)
-            patterns_dataframe = miner.fit(dataframe)
+            patterns = miner.fit(transactions)
             statistics = miner.get_statistics()
         elif request.algorithm_to_use == "fpgrowth":
             miner = FPGrowthMiner(min_support=request.min_support)
-            patterns_dataframe = miner.fit(dataframe)
+            patterns = miner.fit(transactions)
             statistics = miner.get_statistics()
         elif request.algorithm_to_use == "apriori-tid":
             raise TransactionalAlgorithmNotImplementedError(
@@ -136,6 +203,10 @@ async def transactional_mining_endpoint(request: TransactionalMiningRequest):
             raise TransactionalInvalidAlgorithmError(
                 f"Unsupported algorithm {request.algorithm_to_use} for transactional mining"
             )
+
+        patterns_dataframe = _patterns_to_dataframe(
+            patterns, total_transactions, is_sequential=False
+        )
 
         output_path = put_file_json(
             patterns_dataframe,

@@ -1,7 +1,7 @@
 services:
   postgres:
     image: postgres:latest
-    container_name: postgres
+    container_name: eda-postgres
     restart: always
     env_file:
       - .env
@@ -14,7 +14,7 @@ services:
 
   minio:
     image: minio/minio:latest
-    container_name: minio
+    container_name: eda-minio
     restart: always
     env_file:
       - .env

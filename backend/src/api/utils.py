@@ -15,10 +15,6 @@ import pandas as pd
 def get_file(
     minio_client: MinioClient,
     request: PreprocessingRequest,
-    # bucket_name: str,
-    # file_path: str,
-    # data_type: str,
-    # format_type: str,
 ):
     """
     Get DataFrame from MinIO using DataLoader.
@@ -30,7 +26,9 @@ def get_file(
             detail=f"Non existent file {request.file_path} in the bucket {request.bucket_name}",
         )
 
-    dataframe = DataLoader.from_minio(minio_client, request)
+    dataframe = DataLoader.from_minio(
+        minio_client, request.bucket_name, request.file_path, request.file_type
+    )
 
     return dataframe
 
@@ -39,8 +37,6 @@ def put_file(
     dataframe: pd.DataFrame,
     minio_client: MinioClient,
     request: PreprocessingRequest,
-    # bucket_name: str,
-    # file_path: str,
     subfolder: str,
     suffix: str,
 ):
@@ -69,11 +65,8 @@ def put_file_json(
     dataframe,
     minio_client: MinioClient,
     request: PreprocessingRequest,
-    # bucket_name: str,
-    # file_path: str,
     subfolder: str,
     suffix: str,
-    # data_type: str = None,
 ):
     """
     Save DataFrame or list of dicts as JSON file to MinIO.

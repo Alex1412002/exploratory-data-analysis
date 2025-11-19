@@ -46,11 +46,9 @@ async def clean_endpoint(request: CleanRequest):
         output_path = put_file_json(
             dataframe,
             minio_client,
-            request.bucket_name,
-            request.file_path,
+            request,
             "cleaned",
             "_cleaned.json",
-            request.data_type,
         )
 
         statistics = {

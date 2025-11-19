@@ -7,8 +7,14 @@ from .preprocessing_models import (
     BinarizeResponse,
     AggregateRequest,
     AggregateResponse,
-    PreprocessRequest,
-    PreprocessResponse,
+)
+
+from .mining_models import (
+    MiningRequest,
+    SequentialMiningRequest,
+    SequentialMiningResponse,
+    TransactionalMiningRequest,
+    TransactionalMiningResponse,
 )
 
 __all__ = [
@@ -20,6 +26,9 @@ __all__ = [
     "BinarizeResponse",
     "AggregateRequest",
     "AggregateResponse",
-    "PreprocessRequest",
-    "PreprocessResponse",
+    "MiningRequest",
+    "SequentialMiningRequest",
+    "SequentialMiningResponse",
+    "TransactionalMiningRequest",
+    "TransactionalMiningResponse",
 ]

@@ -110,6 +110,15 @@ class AggregateGroupingError(DataAggregationError):
         super().__init__(message, 608)
 
 
+class AggregateInvalidRequestError(DataAggregationError):
+    """
+    Raised when request structure is invalid
+    """
+
+    def __init__(self, message: str = "Invalid request structure"):
+        super().__init__(message, 609)
+
+
 class DataBinarizationError(Exception):
     """
     Base exception for data binarization errors
@@ -127,7 +136,7 @@ class BinarizeInvalidDataFrameError(DataBinarizationError):
     """
 
     def __init__(self, message: str = "DataFrame is None or empty"):
-        super().__init__(message, 609)
+        super().__init__(message, 610)
 
 
 class BinarizeMissingColumnError(DataBinarizationError):
@@ -136,7 +145,7 @@ class BinarizeMissingColumnError(DataBinarizationError):
     """
 
     def __init__(self, message: str = "Required column not found in DataFrame"):
-        super().__init__(message, 610)
+        super().__init__(message, 611)
 
 
 class BinarizePivotError(DataBinarizationError):
@@ -145,4 +154,4 @@ class BinarizePivotError(DataBinarizationError):
     """
 
     def __init__(self, message: str = "Failed to create binary matrix"):
-        super().__init__(message, 611)
+        super().__init__(message, 612)

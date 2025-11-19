@@ -10,16 +10,17 @@ from src.api.error_codes import (
     CleanLengthFilterError,
     CleanInvalidDataFrameError,
     CleanInvalidRequestError,
-    # AggregateInvalidDataFrameError,
-    # AggregateMissingColumnError,
-    # AggregateInvalidDataTypeError,
-    # AggregateGroupingError,
+    AggregateInvalidDataFrameError,
+    AggregateInvalidRequestError,
+    AggregateMissingColumnError,
+    AggregateInvalidDataTypeError,
+    AggregateGroupingError,
     # BinarizeInvalidDataFrameError,
     # BinarizeMissingColumnError,
     # BinarizePivotError,
 )
 
-from ..api.models import CleanRequest
+from src.api.models import CleanRequest, AggregateRequest
 
 
 class DataTransformer:
@@ -135,17 +136,23 @@ class DataTransformer:
         except Exception as e:
             raise CleanNormalizationError(f"Failed to normalize item names: {str(e)}")
 
-    def _get_items_columns(self, dataframe: pd.DataFrame, request: CleanRequest):
+    def _get_items_columns(
+        self, dataframe: pd.DataFrame, request: CleanRequest | AggregateRequest
+    ):
         items_columns = request.items_columns if request.items_columns else []
 
         if not items_columns:
             if "item" in dataframe.columns:
                 items_columns = ["item"]
             else:
-                raise CleanDuplicateRemovalError(
-                    "No items_columns specified and no 'item' column found in dataframe"
-                )
-
+                if isinstance(request, CleanRequest):
+                    raise CleanDuplicateRemovalError(
+                        "No items_columns specified and no 'item' column found in dataframe"
+                    )
+                elif isinstance(request, AggregateRequest):
+                    raise AggregateInvalidRequestError(
+                        "No items_columns specified and no 'item' column found in dataframe"
+                    )
         return items_columns
 
     def _check_missing_columns(self, dataframe: pd.DataFrame, items_columns: list[str]):
@@ -318,13 +325,98 @@ class DataTransformer:
                 f"Failed to filter by minimum length: {str(e)}"
             )
 
-    def aggregate(
+    def _get_group_by_column(self, request: AggregateRequest):
+        if request.data_type == "transactional":
+            group_by_column = request.transaction_column
+            if group_by_column is None:
+                raise AggregateInvalidRequestError(
+                    "transaction_column is required for transactional data"
+                )
+        else:
+            group_by_column = request.sequence_column
+            if group_by_column is None:
+                raise AggregateInvalidRequestError(
+                    "sequence_column is required for sequential data"
+                )
+
+        return group_by_column
+
+    def _validate_columns(
+        self, dataframe: pd.DataFrame, group_by_column: str, items_columns: list[str]
+    ):
+        try:
+            if group_by_column not in dataframe.columns:
+                raise AggregateMissingColumnError(
+                    f"Column '{group_by_column}' not found in DataFrame"
+                )
+            for item_column in items_columns:
+                if item_column not in dataframe.columns:
+                    raise AggregateMissingColumnError(
+                        f"Column '{item_column}' not found in DataFrame"
+                    )
+        except AggregateMissingColumnError:
+            raise
+        except Exception as e:
+            raise AggregateMissingColumnError(f"Error validating columns: {str(e)}")
+
+    def _aggregate_for_transactional(
+        self, dataframe: pd.DataFrame, group_by_column: str, items_columns: list[str]
+    ):
+        if len(items_columns) == 1:
+            aggregated = (
+                dataframe.groupby(group_by_column)[items_columns[0]]
+                .apply(lambda x: list(set(x)))
+                .reset_index()
+            )
+        else:
+            aggregated = (
+                dataframe.groupby(group_by_column)[items_columns]
+                .apply(lambda x: x.drop_duplicates().to_dict("records"))
+                .reset_index(name="items")
+            )
+
+        return aggregated
+
+    def _aggregate_for_sequential(
         self,
         dataframe: pd.DataFrame,
         group_by_column: str,
-        item_column: str,
-        data_type: str,
-        order_by_column: str = None,
+        order_by_column: str,
+        items_columns: list[str],
+    ):
+        if order_by_column is None:
+            raise AggregateInvalidRequestError(
+                "sequence_position_column is required for sequential data type"
+            )
+
+        if order_by_column not in dataframe.columns:
+            raise AggregateMissingColumnError(
+                f"Column '{order_by_column}' not found in DataFrame"
+            )
+
+        dataframe = dataframe.sort_values(by=[group_by_column, order_by_column])
+
+        if len(items_columns) == 1:
+            # single item column - aggregate as list
+            aggregated = (
+                dataframe.groupby(group_by_column)[items_columns[0]]
+                .apply(list)
+                .reset_index()
+            )
+        else:
+            # multiple item columns - aggregate as list of dicts
+            aggregated = (
+                dataframe.groupby(group_by_column)[items_columns]
+                .apply(lambda x: x.to_dict("records"))
+                .reset_index(name="items")
+            )
+
+        return aggregated
+
+    def aggregate(
+        self,
+        dataframe: pd.DataFrame,
+        request: AggregateRequest,
     ):
         """
         Aggregate items by transaction/user for UI display.
@@ -340,61 +432,46 @@ class DataTransformer:
         if dataframe is None or dataframe.empty:
             raise AggregateInvalidDataFrameError("DataFrame is None or empty")
 
-        if data_type not in ["transactional", "sequential"]:
-            raise AggregateInvalidDataTypeError(
-                f"data_type must be 'transactional' or 'sequential', got '{data_type}'"
-            )
+        if request is None:
+            raise AggregateInvalidRequestError("Request is None")
 
         try:
-            if group_by_column not in dataframe.columns:
-                raise AggregateMissingColumnError(
-                    f"Column '{group_by_column}' not found in DataFrame"
-                )
-            if item_column not in dataframe.columns:
-                raise AggregateMissingColumnError(
-                    f"Column '{item_column}' not found in DataFrame"
-                )
-        except AggregateMissingColumnError:
-            raise
-        except Exception as e:
-            raise AggregateMissingColumnError(f"Error validating columns: {str(e)}")
-
-        try:
-            df_copy = dataframe.copy()
+            dataframe = dataframe.copy()
         except Exception as e:
             raise AggregateInvalidDataFrameError(f"Failed to copy dataframe: {str(e)}")
 
+        if request.data_type not in ["transactional", "sequential"]:
+            raise AggregateInvalidDataTypeError(
+                f"data_type must be 'transactional' or 'sequential', got '{request.data_type}'"
+            )
+
         try:
-            if data_type == "transactional":
-                aggregated = (
-                    df_copy.groupby(group_by_column)[item_column]
-                    .apply(lambda x: list(set(x)))
-                    .reset_index()
+            group_by_column = self._get_group_by_column(request)
+            items_columns = self._get_items_columns(dataframe, request)
+            self._validate_columns(dataframe, group_by_column, items_columns)
+
+            if request.data_type == "transactional":
+                aggregated = self._aggregate_for_transactional(
+                    dataframe, group_by_column, items_columns
                 )
-                aggregated.columns = [group_by_column, item_column]
-
-            elif data_type == "sequential":
-                if order_by_column is None:
-                    raise AggregateMissingColumnError(
-                        "order_by_column is required for sequential data type"
-                    )
-
-                if order_by_column not in df_copy.columns:
-                    raise AggregateMissingColumnError(
-                        f"Column '{order_by_column}' not found in DataFrame"
-                    )
-
-                df_copy = df_copy.sort_values(by=[group_by_column, order_by_column])
-
-                aggregated = (
-                    df_copy.groupby(group_by_column)[item_column]
-                    .apply(list)
-                    .reset_index()
+            elif request.data_type == "sequential":
+                aggregated = self._aggregate_for_sequential(
+                    dataframe,
+                    group_by_column,
+                    request.sequence_position_column,
+                    items_columns,
                 )
-                aggregated.columns = [group_by_column, item_column]
+            else:
+                raise AggregateInvalidDataTypeError(
+                    f"data_type must be 'transactional' or 'sequential', got '{request.data_type}'"
+                )
 
             return aggregated
-        except (AggregateMissingColumnError, AggregateInvalidDataTypeError):
+        except (
+            AggregateMissingColumnError,
+            AggregateInvalidDataTypeError,
+            AggregateInvalidRequestError,
+        ):
             raise
         except Exception as e:
             raise AggregateGroupingError(f"Failed to group data: {str(e)}")

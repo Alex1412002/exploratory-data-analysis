@@ -13,9 +13,20 @@ class PreprocessingRequest(BaseModel):
         description="Data type: 'transactional' or 'sequential'",
     )
     file_type: str = Field(default="auto", description="File type: 'csv' or 'json'")
-    format_type: str = Field(
-        default="auto", description="Dataframe format: 'tabular' or 'raw'"
+    transaction_column: str | None = Field(
+        default=None, description="Column containing transaction id"
     )
+    sequence_column: str | None = Field(
+        default=None, description="Column containing sequence id"
+    )
+    sequence_position_column: str | None = Field(
+        default=None, description="Column containing sequence position"
+    )
+    items_columns: list[str] = Field(default=[], description="Columns containing items")
+
+    # format_type: str = Field(
+    #     default="auto", description="Dataframe format: 'tabular' or 'raw'"
+    # )
 
 
 class PreprocessingResponse(BaseModel):
@@ -36,10 +47,10 @@ class CleanRequest(PreprocessingRequest):
 
     min_length: int = Field(default=1, description="Minimal length")
     remove_duplicates: bool = Field(
-        default=True, description="Delete duplicata in transactions"
+        default=False, description="Delete duplicata in transactions"
     )
-    remove_missing: bool = Field(default=True, description="Delete missing values")
-    normalize_names: bool = Field(default=True, description="Normalize items names")
+    remove_missing: bool = Field(default=False, description="Delete missing values")
+    normalize_names: bool = Field(default=False, description="Normalize items names")
 
 
 class CleanResponse(PreprocessingResponse):
@@ -55,12 +66,19 @@ class BinarizeRequest(PreprocessingRequest):
     Binarize request
     """
 
-    transaction_column: str = Field(
-        ..., description="Column name of the transaction ID"
-    )
-    item_columns: list[str] = Field(
-        ..., description="List of all columns containing items"
-    )
+    # binarize_categorical: bool = Field(
+    #     default=False, description="Binarize categorical columns for transactional data"
+    # )
+    # categorical_columns: list[str] | None = Field(
+    #     default=None,
+    #     description="List of categorical columns to binarize (auto-detect if None)",
+    # )
+    # transaction_column: str = Field(
+    #     ..., description="Column name of the transaction ID"
+    # )
+    # item_columns: list[str] = Field(
+    #     ..., description="List of all columns containing items"
+    # )
 
 
 class BinarizeResponse(PreprocessingResponse):
@@ -76,14 +94,14 @@ class AggregateRequest(PreprocessingRequest):
     Aggregate request
     """
 
-    group_by_column: str = Field(
-        default="transaction_id",
-        description="Column name to group by (transaction_id or user_id)",
-    )
-    item_column: str = Field(default="item", description="Column containing items")
-    order_by_column: str = Field(
-        default=None, description="Column to order by (for sequential data)"
-    )
+    # group_by_column: str = Field(
+    #     default="transaction_id",
+    #     description="Column name to group by (transaction_id or user_id)",
+    # )
+    # item_column: str = Field(default="item", description="Column containing items")
+    # order_by_column: str = Field(
+    #     default=None, description="Column to order by (for sequential data)"
+    # )
 
 
 class AggregateResponse(PreprocessingResponse):

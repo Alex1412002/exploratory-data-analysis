@@ -1,12 +1,15 @@
 import pandas as pd
 from typing import Union
 
+from scipy.sparse import data
+
 from ..api.error_codes.preprocessing_error_codes import (
     CleanMissingValueError,
     CleanNormalizationError,
     CleanDuplicateRemovalError,
     CleanLengthFilterError,
     CleanInvalidDataFrameError,
+    CleanInvalidRequestError,
     AggregateInvalidDataFrameError,
     AggregateMissingColumnError,
     AggregateInvalidDataTypeError,
@@ -15,6 +18,8 @@ from ..api.error_codes.preprocessing_error_codes import (
     BinarizeMissingColumnError,
     BinarizePivotError,
 )
+
+from ..api.models import CleanRequest
 
 
 class DataTransformer:
@@ -38,17 +43,14 @@ class DataTransformer:
     def clean(
         self,
         dataframe: pd.DataFrame,
-        min_length: int = 1,
-        remove_duplicates: bool = True,
-        remove_missing: bool = True,
-        normalize_names: bool = True,
-        data_type: str = "transactional",
+        request: CleanRequest,
     ):
         """
         Clean DataFrame for mining preparation.
 
         Raises:
             CleanInvalidDataFrameError (464): If dataframe is invalid
+            CleanInvalidRequestError (465): If request is invalid
             CleanMissingValueError (460): If removing missing values fails
             CleanNormalizationError (461): If normalizing item names fails
             CleanDuplicateRemovalError (462): If removing duplicates fails
@@ -57,22 +59,37 @@ class DataTransformer:
         if dataframe is None or dataframe.empty:
             raise CleanInvalidDataFrameError("DataFrame is None or empty")
 
+        if request is None:
+            raise CleanInvalidRequestError("Request is None")
+
         try:
             dataframe = dataframe.copy()
         except Exception as e:
             raise CleanInvalidDataFrameError(f"Failed to copy dataframe: {str(e)}")
 
-        if remove_missing:
+        if request.remove_missing:
             self._remove_missing(dataframe)
 
-        if normalize_names:
-            self._normalize_names(dataframe)
+        if request.normalize_names:
+            self._normalize_names(dataframe, request.items_columns)
 
-        if data_type == "sequential" and remove_duplicates:
-            self._remove_duplicates(dataframe, group_column=dataframe.columns[0])
+        if request.remove_duplicates:
+            self._remove_duplicates(dataframe, request)
 
-        if min_length > 0:
-            self._filter_by_min_length(dataframe, min_length, data_type)
+        print("request.min_length: ", request.min_length)
+        if request.min_length > 0:
+            group_column = (
+                request.transaction_column
+                if request.data_type == "transactional"
+                else request.sequence_column
+            )
+
+            if group_column is None:
+                raise CleanInvalidRequestError(
+                    f"Missing {'transaction_column' if request.data_type == 'transactional' else 'sequence_colum'} for {request.data_type} data type"
+                )
+
+            self._filter_by_min_length(dataframe, group_column, request.min_length)
 
         if dataframe.empty:
             raise CleanInvalidDataFrameError("DataFrame is empty after cleaning steps")
@@ -81,40 +98,161 @@ class DataTransformer:
 
     def _remove_missing(self, dataframe: pd.DataFrame):
         """
-        Remove missing values from dataframe (in-place).
+        Remove missing values and empty values from dataframe (in-place).
         """
         try:
             initial_rows = len(dataframe)
+
+            # remove NaN values
             dataframe.dropna(inplace=True)
+
+            # remove empty strings and whitespace-only strings
+            dataframe.replace(r"^\s*$", pd.NA, regex=True, inplace=True)
+            dataframe.dropna(inplace=True)
+
+            dataframe.reset_index(drop=True, inplace=True)
+
             removed_rows = initial_rows - len(dataframe)
             if removed_rows > 0:
-                print(f"Removed {removed_rows} rows with missing values")
+                print(f"Removed {removed_rows} rows with missing or empty values")
         except Exception as e:
             raise CleanMissingValueError(f"Failed to remove missing values: {str(e)}")
 
-    def _normalize_names(self, dataframe: pd.DataFrame):
+    def _normalize_names(self, dataframe: pd.DataFrame, items_columns: list[str]):
         """
         Normalize item names (lowercase, remove whitespace) (in-place).
         """
         try:
-            if "item" not in dataframe.columns:
-                raise CleanNormalizationError("Column 'item' not found in dataframe")
-
-            dataframe["item"] = (
-                dataframe["item"]
-                .astype(str)
-                .str.strip()
-                .str.replace(r"\s+", "", regex=True)
-                .str.lower()
-            )
+            for column in items_columns:
+                dataframe[column] = (
+                    dataframe[column]
+                    .astype(str)
+                    .str.strip()
+                    .str.replace(r"\s+", "", regex=True)
+                    .str.lower()
+                )
         except CleanNormalizationError:
             raise
         except Exception as e:
             raise CleanNormalizationError(f"Failed to normalize item names: {str(e)}")
 
-    def _remove_duplicates(self, dataframe: pd.DataFrame, group_column: str):
+    def _get_items_columns(self, dataframe: pd.DataFrame, request: CleanRequest):
+        items_columns = request.items_columns if request.items_columns else []
+
+        if not items_columns:
+            if "item" in dataframe.columns:
+                items_columns = ["item"]
+            else:
+                raise CleanDuplicateRemovalError(
+                    "No items_columns specified and no 'item' column found in dataframe"
+                )
+
+        return items_columns
+
+    def _check_missing_columns(self, dataframe: pd.DataFrame, items_columns: list[str]):
+        missing_cols = [col for col in items_columns if col not in dataframe.columns]
+
+        if missing_cols:
+            raise CleanDuplicateRemovalError(
+                f"Item columns not found in dataframe: {missing_cols}"
+            )
+
+    def _get_subset_columns(
+        self, dataframe: pd.DataFrame, request: CleanRequest, items_columns: list[str]
+    ):
+        if request.data_type == "transactional":
+            if request.transaction_column is None:
+                raise CleanDuplicateRemovalError(
+                    "transaction_column is required for transactional data"
+                )
+
+            if request.transaction_column not in dataframe.columns:
+                raise CleanDuplicateRemovalError(
+                    f"Transaction column {request.transaction_column} not found in dataframe"
+                )
+
+            subset_columns = [request.transaction_column] + items_columns
+
+            return dataframe.drop_duplicates(subset=subset_columns, keep="first")
+        elif request.data_type == "sequential":
+            sequence_column = request.sequence_column
+
+            if sequence_column is None:
+                raise CleanDuplicateRemovalError(
+                    "sequence_column is required for sequential data"
+                )
+
+            if sequence_column not in dataframe.columns:
+                raise CleanDuplicateRemovalError(
+                    f"Sequence column '{sequence_column}' not found in dataframe"
+                )
+
+            position_column = request.sequence_position_column
+
+            if position_column and position_column in dataframe.columns:
+                df_sorted = dataframe.sort_values(
+                    [sequence_column, position_column]
+                ).copy()
+                # return [
+                #     request.sequence_column,
+                #     request.sequence_position_column,
+                # ] + items_columns
+            else:
+                df_sorted = dataframe.sort_values([sequence_column]).copy()
+                # return [request.sequence_column] + items_columns
+
+            # remove consecutive duplicates within each sequence
+            # creating a mask that keeps rows where the item values
+            # differ from the previous row OR it's the first row of a sequence
+
+            df_sorted["_temp_item_key"] = df_sorted[items_columns].apply(
+                lambda row: tuple(row.values), axis=1
+            )
+
+            # Shift to compare with previous row
+            df_sorted["_temp_prev_item_key"] = df_sorted.groupby(sequence_column)[
+                "_temp_item_key"
+            ].shift(1)
+            df_sorted["_temp_prev_sequence"] = df_sorted[sequence_column].shift(1)
+
+            # keep row if:
+            # 1. it's the first row of a new sequence (sequence changed), OR
+            # 2. the item values differ from the previous row
+            mask = (
+                (
+                    df_sorted[sequence_column] != df_sorted["_temp_prev_sequence"]
+                )  # new sequence
+                | (
+                    df_sorted["_temp_item_key"] != df_sorted["_temp_prev_item_key"]
+                )  # item changed
+            )
+
+            # duplicates_removed = df_sorted[mask].copy()
+
+            return df_sorted[mask].drop(
+                columns=[
+                    "_temp_item_key",
+                    "_temp_prev_item_key",
+                    "_temp_prev_sequence",
+                ]
+            )
+        else:
+            raise CleanDuplicateRemovalError(
+                f"Invalid data_type: {request.data_type}. Must be 'transactional' or 'sequential'"
+            )
+
+    def _remove_duplicates(self, dataframe: pd.DataFrame, request: CleanRequest):
         """
         Remove duplicate items within groups (modifies dataframe reference).
+
+        For transactional data:
+            Removes duplicates within the same transaction.
+            Example: T1: {pain, lait, pain, œufs} => T1: {pain, lait, œufs}
+
+        For sequential data:
+            Removes duplicates within the same itemset (same sequence + same position/timestamp).
+            Example: S1: (A B B)(C C)(D) => S1: (A B)(C)(D)
+            Does NOT remove duplicates across different itemsets in the same sequence.
         """
         try:
             if len(dataframe.columns) == 0:
@@ -122,9 +260,12 @@ class DataTransformer:
 
             initial_rows = len(dataframe)
 
-            # note: this modifies the dataframe in the calling context
-            duplicates_removed = dataframe.drop_duplicates(
-                subset=[group_column, "item"], keep="first"
+            items_columns = self._get_items_columns(dataframe, request)
+
+            self._check_missing_columns(dataframe, items_columns)
+
+            duplicates_removed = self._get_subset_columns(
+                dataframe, request, items_columns
             )
 
             removed_rows = initial_rows - len(duplicates_removed)
@@ -134,6 +275,8 @@ class DataTransformer:
             dataframe[duplicates_removed.columns] = duplicates_removed.values
             dataframe.index = duplicates_removed.index
 
+            dataframe.reset_index(drop=True, inplace=True)
+
             if removed_rows > 0:
                 print(f"Removed {removed_rows} duplicate rows")
         except CleanDuplicateRemovalError:
@@ -142,26 +285,28 @@ class DataTransformer:
             raise CleanDuplicateRemovalError(f"Failed to remove duplicates: {str(e)}")
 
     def _filter_by_min_length(
-        self, dataframe: pd.DataFrame, min_length: int, data_type: str
+        self, dataframe: pd.DataFrame, group_column: str, min_length: int
     ):
         """
-        Filter transactions/sequences by minimum length (modifies dataframe).
+        Filter by minimum length (modifies dataframe).
         """
         try:
             if len(dataframe.columns) == 0:
                 raise CleanLengthFilterError("Dataframe has no columns")
 
-            transaction_col = dataframe.columns[0]
-            initial_count = len(dataframe[transaction_col].unique())
+            # transaction_col = dataframe.columns[0]
+            initial_count = len(dataframe[group_column].unique())
 
-            counts = dataframe.groupby(transaction_col).size()
+            counts = dataframe.groupby(group_column).size()
             valid_transactions = counts[counts >= min_length].index
 
             # filter in place
-            mask = dataframe[transaction_col].isin(valid_transactions)
+            mask = dataframe[group_column].isin(valid_transactions)
             dataframe.drop(dataframe[~mask].index, inplace=True)
 
-            final_count = len(dataframe[transaction_col].unique())
+            dataframe.reset_index(drop=True, inplace=True)
+
+            final_count = len(dataframe[group_column].unique())
             filtered_count = initial_count - final_count
             if filtered_count > 0:
                 print(
@@ -334,92 +479,6 @@ class DataTransformer:
         except Exception as e:
             raise BinarizePivotError(f"Failed to create binary matrix: {str(e)}")
 
-    def to_transactions(self, dataframe: pd.DataFrame):
-        """
-        Convert DataFrame to list of transactions for mining algorithms.
-
-        Example:
-            Input Dataframe:
-                transaction_id | item
-                1              | bread
-                1              | milk
-                1              | butter
-                2              | bread
-                2              | coffee
-            Output Dataframe:
-                [['bread', 'milk', 'butter'], ['bread', 'coffee']]
-        """
-        if dataframe is None or dataframe.empty:
-            raise ValueError("DataFrame is None or empty")
-
-        if "transaction_id" not in dataframe.columns or "item" not in dataframe.columns:
-            raise ValueError("'transaction_id' and 'item' columns are required")
-
-        # group by transaction_id and convert to list of sets (no duplicates, no order)
-        transactions = (
-            dataframe.groupby("transaction_id")["item"]
-            .apply(lambda x: list(set(x)))
-            .tolist()
-        )
-
-        return transactions
-
-    def to_sequences(
-        self,
-        dataframe: pd.DataFrame,
-        sequence_column: str = None,
-        order_column: str = None,
-    ):
-        """
-        Convert DataFrame to list of sequences for mining algorithms.
-
-        Example:
-            Input Dataframe:
-                user_id | timestamp | item
-                1       | 1         | A
-                1       | 2         | B
-                1       | 3         | C
-                2       | 1         | X
-                2       | 2         | Y
-            Output:
-                [('A', 'B', 'C'), ('X', 'Y')]
-        """
-        if dataframe is None or dataframe.empty:
-            raise ValueError("DataFrame is None or empty")
-
-        # auto-detect sequence column
-        if sequence_column is None:
-            if "sequence_id" in dataframe.columns:
-                sequence_column = "sequence_id"
-            elif "user_id" in dataframe.columns:
-                sequence_column = "user_id"
-            elif "transaction_id" in dataframe.columns:
-                sequence_column = "transaction_id"
-            else:
-                raise ValueError(
-                    "No sequence column found (sequence_id, user_id, transaction_id). Provide sequence_column parameter."
-                )
-
-        # auto-detect order column
-        if order_column is None:
-            if "timestamp" in dataframe.columns:
-                order_column = "timestamp"
-            elif "position" in dataframe.columns:
-                order_column = "position"
-
-        # sort and group
-        if order_column:
-            sequences = (
-                dataframe.sort_values([sequence_column, order_column])
-                .groupby(sequence_column)["item"]
-                .apply(tuple)
-                .tolist()
-            )
-        else:
-            sequences = dataframe.groupby(sequence_column)["item"].apply(tuple).tolist()
-
-        return sequences
-
     def get_statistics(
         self,
         data: Union[list[list[str]], list[tuple[str, ...]]],
@@ -472,3 +531,182 @@ class DataTransformer:
 
         self.item_mapping = id_to_item
         return encoded, id_to_item
+
+    def to_transactions(self, dataframe, as_sets=False):
+        if dataframe is None or dataframe.empty:
+            raise ValueError("DataFrame is None or empty")
+        if "transaction_id" not in dataframe.columns or "item" not in dataframe.columns:
+            raise ValueError("'transaction_id' and 'item' columns are required")
+
+        if as_sets:
+            return (
+                dataframe.groupby("transaction_id")["item"]
+                .apply(lambda x: set(x))
+                .tolist()
+            )
+        else:
+            return (
+                dataframe.groupby("transaction_id")["item"]
+                .apply(lambda x: list(set(x)))
+                .tolist()
+            )
+
+    def to_sequences(
+        self,
+        dataframe,
+        sequence_column=None,
+        order_column=None,
+        timestamp_column=None,
+        itemset_format=False,
+    ):
+        if dataframe is None or dataframe.empty:
+            raise ValueError("DataFrame is None or empty")
+
+        if sequence_column is None:
+            if "sequence_id" in dataframe.columns:
+                sequence_column = "sequence_id"
+            elif "user_id" in dataframe.columns:
+                sequence_column = "user_id"
+            elif "transaction_id" in dataframe.columns:
+                sequence_column = "transaction_id"
+            else:
+                raise ValueError("No sequence column found")
+
+        if timestamp_column is None and order_column is None:
+            if "timestamp" in dataframe.columns:
+                timestamp_column = "timestamp"
+            elif "position" in dataframe.columns:
+                order_column = "position"
+
+        if itemset_format and timestamp_column:
+            df_sorted = dataframe.sort_values([sequence_column, timestamp_column])
+            sequences = []
+            for seq_id, seq_group in df_sorted.groupby(sequence_column):
+                itemsets = []
+                for ts, ts_group in seq_group.groupby(timestamp_column):
+                    itemset = ts_group["item"].tolist()
+                    itemsets.append(itemset)
+                sequences.append(itemsets)
+            return sequences
+        elif order_column:
+            sequences = (
+                dataframe.sort_values([sequence_column, order_column])
+                .groupby(sequence_column)["item"]
+                .apply(tuple)
+                .tolist()
+            )
+        else:
+            sequences = dataframe.groupby(sequence_column)["item"].apply(tuple).tolist()
+
+        if itemset_format and not timestamp_column:
+            sequences = [[[item] for item in seq] for seq in sequences]
+
+        return sequences
+
+    def parse_raw_transactions(self, raw_text):
+        transactions = []
+        for line in raw_text.strip().split("\n"):
+            line = line.strip()
+            if not line:
+                continue
+            if ":" in line:
+                line = line.split(":", 1)[1].strip()
+            items = (
+                [item.strip() for item in line.split(",") if item.strip()]
+                if "," in line
+                else line.split()
+            )
+            items = [item.strip().lower() for item in items if item.strip()]
+            if items:
+                transactions.append(set(items))
+        return transactions
+
+    def parse_raw_sequences(self, raw_text):
+        import re
+
+        sequences = []
+        for line in raw_text.strip().split("\n"):
+            line = line.strip()
+            if not line:
+                continue
+            if ":" in line:
+                line = line.split(":", 1)[1].strip()
+            itemsets = []
+            if "<{" in line and "}>" in line:
+                for match in re.findall(r"<\{([^}]+)\}>", line):
+                    items = [item.strip().lower() for item in match.split(",")]
+                    itemsets.append(items)
+            elif ";" in line:
+                for part in line.split(";"):
+                    items = [
+                        item.strip().lower() for item in part.split() if item.strip()
+                    ]
+                    if items:
+                        itemsets.append(items)
+            else:
+                for item in line.split():
+                    item = item.strip().lower()
+                    if item:
+                        itemsets.append([item])
+            if itemsets:
+                sequences.append(itemsets)
+        return sequences
+
+    def binarize_categorical_columns(self, dataframe, categorical_columns=None):
+        if categorical_columns is None:
+            categorical_columns = dataframe.select_dtypes(
+                include=["object", "category"]
+            ).columns.tolist()
+        if not categorical_columns:
+            raise ValueError("No categorical columns found")
+
+        id_column = (
+            "transaction_id"
+            if "transaction_id" in dataframe.columns
+            else (dataframe.index.name or None)
+        )
+        if not id_column:
+            dataframe = dataframe.copy()
+            dataframe["transaction_id"] = dataframe.index
+            id_column = "transaction_id"
+
+        records = []
+        for idx, row in dataframe.iterrows():
+            trans_id = row[id_column] if id_column in dataframe.columns else idx
+            for col in categorical_columns:
+                value = row[col]
+                if not pd.isna(value):
+                    records.append(
+                        {"transaction_id": trans_id, "item": f"{col}_{value}"}
+                    )
+        return pd.DataFrame(records)
+
+        # def preprocess_transactional(self, data, clean=True, min_length=1, remove_duplicates=True, remove_missing=True, normalize_names=True, binarize_categorical=False, categorical_columns=None):
+        #     if isinstance(data, pd.DataFrame) and "__raw_type__" in data.columns:
+        #         return self.parse_raw_transactions(data.iloc[0]["__raw_text__"])
+        #     if isinstance(data, str):
+        #         return self.parse_raw_transactions(data)
+        #     if isinstance(data, pd.DataFrame):
+        #         if binarize_categorical:
+        #             data = self.binarize_categorical_columns(data, categorical_columns)
+        #         if clean:
+        #             data = self.clean(data, min_length, remove_duplicates, remove_missing, normalize_names, "transactional")
+        #         return self.to_transactions(data, as_sets=True)
+        #     if isinstance(data, list):
+        #         return [set(t) if not isinstance(t, set) else t for t in data] if data else []
+        #     raise ValueError(f"Unsupported type: {type(data)}")
+        #
+        # def preprocess_sequential(self, data, clean=True, min_length=1, remove_duplicates=True, remove_missing=True, normalize_names=True, sequence_column=None, timestamp_column=None, order_column=None):
+        #     if isinstance(data, pd.DataFrame) and "__raw_type__" in data.columns:
+        #         return self.parse_raw_sequences(data.iloc[0]["__raw_text__"])
+        #     if isinstance(data, str):
+        #         return self.parse_raw_sequences(data)
+        #     if isinstance(data, pd.DataFrame):
+        #         if clean:
+        #             data = self.clean(data, min_length, remove_duplicates, remove_missing, normalize_names, "sequential")
+        #         return self.to_sequences(data, sequence_column, order_column, timestamp_column, itemset_format=True)
+        #     if isinstance(data, list):
+        #         if data and isinstance(data[0], list) and data[0] and isinstance(data[0][0], list):
+        #             return data
+        #         return [[[item] for item in (list(seq) if isinstance(seq, set) else seq)] for seq in data] if data else []
+        raise ValueError(f"Unsupported type: {type(data)}")

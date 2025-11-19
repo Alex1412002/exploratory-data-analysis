@@ -10,7 +10,7 @@ from .models import (
 )
 from .utils import get_file, put_file_json
 
-from ..api.error_codes.preprocessing_error_codes import (
+from .error_codes import (
     DataCleaningError,
     DataAggregationError,
     DataBinarizationError,
@@ -33,21 +33,14 @@ async def clean_endpoint(request: CleanRequest):
 
         dataframe = get_file(
             minio_client,
-            request.bucket_name,
-            request.file_path,
-            request.data_type,
-            request.format_type,
+            request,
         )
 
         transformer = DataTransformer()
 
         dataframe = transformer.clean(
             dataframe,
-            request.min_length,
-            request.remove_duplicates,
-            request.remove_missing,
-            request.normalize_names,
-            request.data_type,
+            request,
         )
 
         output_path = put_file_json(
@@ -159,11 +152,6 @@ async def aggregate_endpoint(request: AggregateRequest):
         )
 
         transformer = DataTransformer()
-
-        print("group_by_column: ", request.group_by_column)
-        print("item_column: ", request.item_column)
-        print("data_type: ", request.data_type)
-        print("order_by_column: ", request.order_by_column)
 
         dataframe = transformer.aggregate(
             dataframe,

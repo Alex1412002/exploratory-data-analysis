@@ -6,24 +6,43 @@ import json
 from ..preprocessing.loader import DataLoader
 from ..storage.minio_client import MinioClient
 
+from .models import PreprocessingRequest
+
 import pandas as pd
 
-def get_file(minio_client: MinioClient, bucket_name: str, file_path: str, data_type: str, format_type: str):
+
+def get_file(
+    minio_client: MinioClient,
+    request: PreprocessingRequest,
+    # bucket_name: str,
+    # file_path: str,
+    # data_type: str,
+    # format_type: str,
+):
     """
     Get DataFrame from MinIO using DataLoader.
     """
-    if not minio_client.file_exists(bucket_name, file_path):
-        print("[ERROR] File does not exist:", file_path)
+    if not minio_client.file_exists(request.bucket_name, request.file_path):
+        print("[ERROR] File does not exist:", request.file_path)
         raise HTTPException(
             status_code=404,
-            detail=f"Non existent file {file_path} in the bucket {bucket_name}",
+            detail=f"Non existent file {request.file_path} in the bucket {request.bucket_name}",
         )
 
-    dataframe = DataLoader.from_minio(minio_client, bucket_name, file_path, format_type)
+    dataframe = DataLoader.from_minio(minio_client, request)
 
     return dataframe
 
-def put_file(dataframe: pd.DataFrame, minio_client: MinioClient, bucket_name: str, file_path: str, subfolder: str, suffix: str):
+
+def put_file(
+    dataframe: pd.DataFrame,
+    minio_client: MinioClient,
+    request: PreprocessingRequest,
+    # bucket_name: str,
+    # file_path: str,
+    subfolder: str,
+    suffix: str,
+):
     """
     Save DataFrame as CSV/TXT file to MinIO.
     """
@@ -31,14 +50,12 @@ def put_file(dataframe: pd.DataFrame, minio_client: MinioClient, bucket_name: st
     dataframe.to_csv(txt_buffer, index=False)
     txt_data = txt_buffer.getvalue()
 
-    original_path = Path(file_path)
-    output_path = (
-        f"{subfolder}/{original_path.stem.replace('_loaded', '')}{suffix}"
-    )
+    original_path = Path(request.file_path)
+    output_path = f"{subfolder}/{original_path.stem.replace('_loaded', '')}{suffix}"
 
     txt_buffer.seek(0)
     minio_client.put_file(
-        bucket_name,
+        request.bucket_name,
         output_path,
         txt_buffer,
         len(txt_data),
@@ -46,33 +63,52 @@ def put_file(dataframe: pd.DataFrame, minio_client: MinioClient, bucket_name: st
 
     return output_path
 
-def put_file_json(dataframe: pd.DataFrame, minio_client: MinioClient, bucket_name: str, file_path: str, subfolder: str, suffix: str, data_type: str = None):
+
+def put_file_json(
+    dataframe,
+    minio_client: MinioClient,
+    request: PreprocessingRequest,
+    # bucket_name: str,
+    # file_path: str,
+    subfolder: str,
+    suffix: str,
+    # data_type: str = None,
+):
     """
-    Save DataFrame as JSON file to MinIO.
+    Save DataFrame or list of dicts as JSON file to MinIO.
     """
+    # Handle both DataFrame and list of dicts
+    if isinstance(dataframe, pd.DataFrame):
+        records = dataframe.to_dict(orient="records")
+        columns = dataframe.columns.tolist()
+    elif isinstance(dataframe, list):
+        records = dataframe
+        columns = list(dataframe[0].keys()) if dataframe else []
+    else:
+        records = []
+        columns = []
+
     json_data_dict = {
-        "dataframe": dataframe.to_dict(orient="records"),
+        "dataframe": records,
     }
-    
-    if data_type:
-        json_data_dict["data_type"] = data_type
-    
-    json_data_dict["columns"] = dataframe.columns.tolist()
-    json_data_dict["row_count"] = len(dataframe)
-    
+
+    if request.data_type:
+        json_data_dict["data_type"] = request.data_type
+
+    json_data_dict["columns"] = columns
+    json_data_dict["row_count"] = len(records)
+
     json_string = json.dumps(json_data_dict, ensure_ascii=False, indent=2)
-    json_buffer = BytesIO(json_string.encode('utf-8'))
-    
-    original_path = Path(file_path)
-    output_path = (
-        f"{subfolder}/{original_path.stem.replace('_loaded', '')}{suffix}"
-    )
-    
+    json_buffer = BytesIO(json_string.encode("utf-8"))
+
+    original_path = Path(request.file_path)
+    output_path = f"{subfolder}/{original_path.stem.replace('_loaded', '')}{suffix}"
+
     minio_client.put_file(
-        bucket_name,
+        request.bucket_name,
         output_path,
         json_buffer,
-        len(json_string.encode('utf-8')),
+        len(json_string.encode("utf-8")),
     )
-    
+
     return output_path

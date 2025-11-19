@@ -3,20 +3,20 @@ from typing import Union
 
 from scipy.sparse import data
 
-from ..api.error_codes.preprocessing_error_codes import (
+from src.api.error_codes import (
     CleanMissingValueError,
     CleanNormalizationError,
     CleanDuplicateRemovalError,
     CleanLengthFilterError,
     CleanInvalidDataFrameError,
     CleanInvalidRequestError,
-    AggregateInvalidDataFrameError,
-    AggregateMissingColumnError,
-    AggregateInvalidDataTypeError,
-    AggregateGroupingError,
-    BinarizeInvalidDataFrameError,
-    BinarizeMissingColumnError,
-    BinarizePivotError,
+    # AggregateInvalidDataFrameError,
+    # AggregateMissingColumnError,
+    # AggregateInvalidDataTypeError,
+    # AggregateGroupingError,
+    # BinarizeInvalidDataFrameError,
+    # BinarizeMissingColumnError,
+    # BinarizePivotError,
 )
 
 from ..api.models import CleanRequest
@@ -76,7 +76,6 @@ class DataTransformer:
         if request.remove_duplicates:
             self._remove_duplicates(dataframe, request)
 
-        print("request.min_length: ", request.min_length)
         if request.min_length > 0:
             group_column = (
                 request.transaction_column

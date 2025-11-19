@@ -2,12 +2,18 @@ import pytest
 import pandas as pd
 
 from src.preprocessing.transformer import DataTransformer
-from src.api.models import CleanRequest
+from src.api.models import CleanRequest, AggregateRequest
+from src.api.error_codes import (
+    AggregateInvalidRequestError,
+    AggregateMissingColumnError,
+    AggregateInvalidDataTypeError,
+    AggregateInvalidDataFrameError,
+)
 
 
 class TestDataTransformerClean:
     """
-    Test DataTransformer clean functionality with tabular and raw data.
+    Test DataTransformer clean functionality with transactional and sequential data.
     """
 
     @pytest.fixture
@@ -1089,3 +1095,527 @@ class TestDataTransformerClean:
         assert list(result["position"]) == [2, 3]
         assert list(result["item"]) == ["b", "C"]
         assert list(result["category"]) == ["1", "2"]
+
+
+class TestDataTransformerAggregate:
+    """
+    Test DataTransformer aggregate functionality with transactional and sequential data.
+    """
+
+    @pytest.fixture
+    def transformer(self):
+        """
+        Create DataTransformer instance.
+        """
+        return DataTransformer()
+
+    @pytest.fixture
+    def transactional_data_cleaned(self):
+        """
+        Fixture for cleaned transactional data (ready for aggregation).
+        """
+        return pd.DataFrame(
+            {
+                "transaction_id": ["T1", "T1", "T1", "T2", "T2", "T3", "T3", "T3"],
+                "item": [
+                    "milk",
+                    "butter",
+                    "bread",
+                    "eggs",
+                    "milk",
+                    "bread",
+                    "butter",
+                    "milk",
+                ],
+            }
+        )
+
+    @pytest.fixture
+    def transactional_data_with_duplicates(self):
+        """
+        Fixture for transactional data with duplicates (to test deduplication).
+        """
+        return pd.DataFrame(
+            {
+                "transaction_id": ["T1", "T1", "T1", "T1", "T2", "T2", "T2"],
+                "item": ["milk", "milk", "butter", "bread", "eggs", "milk", "eggs"],
+            }
+        )
+
+    @pytest.fixture
+    def transactional_data_multiple_columns(self):
+        """
+        Fixture for transactional data with multiple item columns.
+        """
+        return pd.DataFrame(
+            {
+                "transaction_id": ["T1", "T1", "T1", "T2", "T2", "T3", "T3"],
+                "item": ["milk", "butter", "bread", "eggs", "milk", "bread", "butter"],
+                "category": [
+                    "dairy",
+                    "dairy",
+                    "bakery",
+                    "protein",
+                    "dairy",
+                    "bakery",
+                    "dairy",
+                ],
+            }
+        )
+
+    @pytest.fixture
+    def sequential_data_cleaned(self):
+        """
+        Fixture for cleaned sequential data (ready for aggregation).
+        """
+        return pd.DataFrame(
+            {
+                "sequence_id": ["S1", "S1", "S1", "S2", "S2", "S3", "S3", "S3"],
+                "position": [1, 2, 3, 1, 2, 1, 2, 3],
+                "item": [
+                    "login",
+                    "view",
+                    "purchase",
+                    "login",
+                    "logout",
+                    "view",
+                    "view",
+                    "purchase",
+                ],
+            }
+        )
+
+    @pytest.fixture
+    def sequential_data_multiple_columns(self):
+        """
+        Fixture for sequential data with multiple item columns.
+        """
+        return pd.DataFrame(
+            {
+                "sequence_id": ["S1", "S1", "S1", "S2", "S2", "S3"],
+                "position": [1, 2, 3, 1, 2, 1],
+                "item": ["login", "view", "purchase", "login", "logout", "view"],
+                "page": ["home", "product", "checkout", "home", "home", "product"],
+            }
+        )
+
+    def test_transactional_aggregate_single_column(
+        self, transformer, transactional_data_cleaned
+    ):
+        """
+        Test aggregating transactional data with single item column.
+        """
+        request = AggregateRequest(
+            bucket_name="test",
+            file_path="test",
+            data_type="transactional",
+            transaction_column="transaction_id",
+            items_columns=["item"],
+        )
+
+        result = transformer.aggregate(transactional_data_cleaned, request)
+
+        # should have 3 transactions
+        assert len(result) == 3
+        assert "transaction_id" in result.columns
+        assert "item" in result.columns
+
+        # check T1 has 3 unique items
+        t1_items = result[result["transaction_id"] == "T1"]["item"].iloc[0]
+        assert isinstance(t1_items, list)
+        assert set(t1_items) == {"milk", "butter", "bread"}
+
+        # check T2 has 2 unique items
+        t2_items = result[result["transaction_id"] == "T2"]["item"].iloc[0]
+        assert set(t2_items) == {"eggs", "milk"}
+
+        # check T3 has 3 unique items
+        t3_items = result[result["transaction_id"] == "T3"]["item"].iloc[0]
+        assert set(t3_items) == {"bread", "butter", "milk"}
+
+    def test_transactional_aggregate_deduplicates(
+        self, transformer, transactional_data_with_duplicates
+    ):
+        """
+        Test that aggregation removes duplicates within transactions.
+        """
+        request = AggregateRequest(
+            bucket_name="test",
+            file_path="test",
+            data_type="transactional",
+            transaction_column="transaction_id",
+            items_columns=["item"],
+        )
+
+        result = transformer.aggregate(transactional_data_with_duplicates, request)
+
+        # T1 should have unique items only
+        t1_items = result[result["transaction_id"] == "T1"]["item"].iloc[0]
+        assert set(t1_items) == {"milk", "butter", "bread"}
+        assert len(t1_items) == 3  # No duplicates
+
+        # T2 should have unique items only
+        t2_items = result[result["transaction_id"] == "T2"]["item"].iloc[0]
+        assert set(t2_items) == {"eggs", "milk"}
+        assert len(t2_items) == 2  # No duplicates
+
+    def test_transactional_aggregate_multiple_columns(
+        self, transformer, transactional_data_multiple_columns
+    ):
+        """
+        Test aggregating transactional data with multiple item columns.
+        """
+        request = AggregateRequest(
+            bucket_name="test",
+            file_path="test",
+            data_type="transactional",
+            transaction_column="transaction_id",
+            items_columns=["item", "category"],
+        )
+
+        result = transformer.aggregate(transactional_data_multiple_columns, request)
+
+        assert len(result) == 3
+        assert "transaction_id" in result.columns
+        assert "items" in result.columns
+
+        t1_items = result[result["transaction_id"] == "T1"]["items"].iloc[0]
+        assert isinstance(t1_items, list)
+        assert len(t1_items) == 3
+
+    def test_sequential_aggregate_single_column(
+        self, transformer, sequential_data_cleaned
+    ):
+        """
+        Test aggregating sequential data with single item column.
+        Sequences should preserve order.
+        """
+        request = AggregateRequest(
+            bucket_name="test",
+            file_path="test",
+            data_type="sequential",
+            sequence_column="sequence_id",
+            sequence_position_column="position",
+            items_columns=["item"],
+        )
+
+        result = transformer.aggregate(sequential_data_cleaned, request)
+
+        # should have 3 sequences
+        assert len(result) == 3
+        assert "sequence_id" in result.columns
+        assert "item" in result.columns
+
+        # check S1 preserves order
+        s1_items = result[result["sequence_id"] == "S1"]["item"].iloc[0]
+        assert isinstance(s1_items, list)
+        assert s1_items == ["login", "view", "purchase"]
+
+        # check S2 preserves order
+        s2_items = result[result["sequence_id"] == "S2"]["item"].iloc[0]
+        assert s2_items == ["login", "logout"]
+
+        # check S3 preserves order (may have consecutive duplicates)
+        s3_items = result[result["sequence_id"] == "S3"]["item"].iloc[0]
+        assert s3_items == ["view", "view", "purchase"]
+
+    def test_sequential_aggregate_multiple_columns(
+        self, transformer, sequential_data_multiple_columns
+    ):
+        """
+        Test aggregating sequential data with multiple item columns.
+        """
+        request = AggregateRequest(
+            bucket_name="test",
+            file_path="test",
+            data_type="sequential",
+            sequence_column="sequence_id",
+            sequence_position_column="position",
+            items_columns=["item", "page"],
+        )
+
+        result = transformer.aggregate(sequential_data_multiple_columns, request)
+
+        assert len(result) == 3
+        assert "sequence_id" in result.columns
+        assert "items" in result.columns
+
+        # check S1 items
+        s1_items = result[result["sequence_id"] == "S1"]["items"].iloc[0]
+        assert isinstance(s1_items, list)
+        assert len(s1_items) == 3
+        assert s1_items[0]["item"] == "login"
+        assert s1_items[0]["page"] == "home"
+
+    def test_transactional_aggregate_empty_dataframe(self, transformer):
+        """
+        Test that aggregate raises error for empty dataframe.
+        """
+        request = AggregateRequest(
+            bucket_name="test",
+            file_path="test",
+            data_type="transactional",
+            transaction_column="transaction_id",
+            items_columns=["item"],
+        )
+
+        empty_df = pd.DataFrame()
+
+        with pytest.raises(AggregateInvalidDataFrameError):
+            transformer.aggregate(empty_df, request)
+
+    def test_transactional_aggregate_none_dataframe(self, transformer):
+        """
+        Test that aggregate raises error for None dataframe.
+        """
+        request = AggregateRequest(
+            bucket_name="test",
+            file_path="test",
+            data_type="transactional",
+            transaction_column="transaction_id",
+            items_columns=["item"],
+        )
+
+        with pytest.raises(AggregateInvalidDataFrameError):
+            transformer.aggregate(None, request)
+
+    def test_transactional_aggregate_none_request(
+        self, transformer, transactional_data_cleaned
+    ):
+        """
+        Test that aggregate raises error for None request.
+        """
+        with pytest.raises(AggregateInvalidRequestError):
+            transformer.aggregate(transactional_data_cleaned, None)
+
+    def test_transactional_aggregate_invalid_data_type(
+        self, transformer, transactional_data_cleaned
+    ):
+        """
+        Test that aggregate raises error for invalid data_type.
+        """
+        request = AggregateRequest(
+            bucket_name="test",
+            file_path="test",
+            data_type="invalid_type",
+            transaction_column="transaction_id",
+            items_columns=["item"],
+        )
+
+        with pytest.raises(AggregateInvalidDataTypeError):
+            transformer.aggregate(transactional_data_cleaned, request)
+
+    def test_transactional_aggregate_missing_transaction_column(
+        self, transformer, transactional_data_cleaned
+    ):
+        """
+        Test that aggregate raises error when transaction_column is missing.
+        """
+        request = AggregateRequest(
+            bucket_name="test",
+            file_path="test",
+            data_type="transactional",
+            transaction_column=None,
+            items_columns=["item"],
+        )
+
+        with pytest.raises(AggregateInvalidRequestError):
+            transformer.aggregate(transactional_data_cleaned, request)
+
+    def test_sequential_aggregate_missing_sequence_column(
+        self, transformer, sequential_data_cleaned
+    ):
+        """
+        Test that aggregate raises error when sequence_column is missing for sequential data.
+        """
+        request = AggregateRequest(
+            bucket_name="test",
+            file_path="test",
+            data_type="sequential",
+            sequence_column=None,
+            sequence_position_column="position",
+            items_columns=["item"],
+        )
+
+        with pytest.raises(AggregateInvalidRequestError):
+            transformer.aggregate(sequential_data_cleaned, request)
+
+    def test_sequential_aggregate_missing_position_column(
+        self, transformer, sequential_data_cleaned
+    ):
+        """
+        Test that aggregate raises error when position column is missing for sequential data.
+        """
+        request = AggregateRequest(
+            bucket_name="test",
+            file_path="test",
+            data_type="sequential",
+            sequence_column="sequence_id",
+            sequence_position_column=None,
+            items_columns=["item"],
+        )
+
+        with pytest.raises(AggregateInvalidRequestError):
+            transformer.aggregate(sequential_data_cleaned, request)
+
+    def test_transactional_aggregate_column_not_in_dataframe(
+        self, transformer, transactional_data_cleaned
+    ):
+        """
+        Test that aggregate raises error when specified column doesn't exist.
+        """
+        request = AggregateRequest(
+            bucket_name="test",
+            file_path="test",
+            data_type="transactional",
+            transaction_column="nonexistent_column",
+            items_columns=["item"],
+        )
+
+        with pytest.raises(AggregateMissingColumnError):
+            transformer.aggregate(transactional_data_cleaned, request)
+
+    def test_transactional_aggregate_item_column_not_in_dataframe(
+        self, transformer, transactional_data_cleaned
+    ):
+        """
+        Test that aggregate raises error when item column doesn't exist.
+        """
+        request = AggregateRequest(
+            bucket_name="test",
+            file_path="test",
+            data_type="transactional",
+            transaction_column="transaction_id",
+            items_columns=["nonexistent_item"],
+        )
+
+        with pytest.raises(AggregateMissingColumnError):
+            transformer.aggregate(transactional_data_cleaned, request)
+
+    def test_transactional_aggregate_no_items_columns_with_item_column(
+        self, transformer
+    ):
+        """
+        Test that aggregate uses 'item' column when items_columns is empty.
+        """
+        df = pd.DataFrame(
+            {
+                "transaction_id": ["T1", "T1", "T2"],
+                "item": ["milk", "butter", "eggs"],
+            }
+        )
+
+        request = AggregateRequest(
+            bucket_name="test",
+            file_path="test",
+            data_type="transactional",
+            transaction_column="transaction_id",
+            items_columns=[],
+        )
+
+        result = transformer.aggregate(df, request)
+
+        assert len(result) == 2
+        assert "item" in result.columns
+
+    def test_transactional_aggregate_no_items_columns_without_item_column(
+        self, transformer
+    ):
+        """
+        Test that aggregate raises error when items_columns is empty and no 'item' column exists.
+        """
+        df = pd.DataFrame(
+            {
+                "transaction_id": ["T1", "T1", "T2"],
+                "product": ["milk", "butter", "eggs"],
+            }
+        )
+
+        request = AggregateRequest(
+            bucket_name="test",
+            file_path="test",
+            data_type="transactional",
+            transaction_column="transaction_id",
+            items_columns=[],  # empty items_columns, no 'item' column
+        )
+
+        with pytest.raises(AggregateInvalidRequestError):
+            transformer.aggregate(df, request)
+
+    def test_sequential_aggregate_preserves_order_with_gaps(self, transformer):
+        """
+        Test that sequential aggregation preserves order even with gaps in position.
+        """
+        df = pd.DataFrame(
+            {
+                "sequence_id": ["S1", "S1", "S1", "S1"],
+                "position": [1, 5, 10, 100],
+                "item": ["a", "b", "c", "d"],
+            }
+        )
+
+        request = AggregateRequest(
+            bucket_name="test",
+            file_path="test",
+            data_type="sequential",
+            sequence_column="sequence_id",
+            sequence_position_column="position",
+            items_columns=["item"],
+        )
+
+        result = transformer.aggregate(df, request)
+
+        s1_items = result[result["sequence_id"] == "S1"]["item"].iloc[0]
+        assert s1_items == ["a", "b", "c", "d"]
+
+    def test_sequential_aggregate_unordered_input(self, transformer):
+        """
+        Test that sequential aggregation sorts data before aggregating.
+        """
+        df = pd.DataFrame(
+            {
+                "sequence_id": ["S1", "S1", "S1", "S1"],
+                "position": [3, 1, 4, 2],
+                "item": ["c", "a", "d", "b"],
+            }
+        )
+
+        request = AggregateRequest(
+            bucket_name="test",
+            file_path="test",
+            data_type="sequential",
+            sequence_column="sequence_id",
+            sequence_position_column="position",
+            items_columns=["item"],
+        )
+
+        result = transformer.aggregate(df, request)
+
+        s1_items = result[result["sequence_id"] == "S1"]["item"].iloc[0]
+        # should be sorted by position
+        assert s1_items == ["a", "b", "c", "d"]
+
+    def test_transactional_aggregate_single_transaction(self, transformer):
+        """
+        Test aggregating data with a single transaction.
+        """
+        df = pd.DataFrame(
+            {
+                "transaction_id": ["T1", "T1", "T1"],
+                "item": ["milk", "butter", "bread"],
+            }
+        )
+
+        request = AggregateRequest(
+            bucket_name="test",
+            file_path="test",
+            data_type="transactional",
+            transaction_column="transaction_id",
+            items_columns=["item"],
+        )
+
+        result = transformer.aggregate(df, request)
+
+        assert len(result) == 1
+        t1_items = result[result["transaction_id"] == "T1"]["item"].iloc[0]
+        assert set(t1_items) == {"milk", "butter", "bread"}

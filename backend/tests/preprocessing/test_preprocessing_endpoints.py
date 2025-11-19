@@ -16,7 +16,7 @@ from src.api.error_codes import (
 )
 
 
-class TestPreprocessingEndpointsIntegration:
+class TestCleanEndpointIntegration:
     """
     Integration tests for preprocessing endpoints.
     Simulates real frontend calls to /clean, /aggregate, /binarize.
@@ -1048,3 +1048,577 @@ class TestPreprocessingEndpointsIntegration:
     #         assert data["success"] is True
     #         assert "cleaned_file_path" in data
     #
+
+
+class TestAggregateEndpointIntegration:
+    @pytest.fixture
+    def client(self):
+        """
+        Create FastAPI test client.
+        """
+        return TestClient(app)
+
+    @pytest.fixture
+    def transactional_data(self):
+        """
+        Sample cleaned transactional data ready for aggregation.
+        """
+        return pd.DataFrame(
+            {
+                "transaction_id": ["T1", "T1", "T1", "T2", "T2", "T3", "T3", "T3"],
+                "item": [
+                    "bread",
+                    "milk",
+                    "butter",
+                    "bread",
+                    "eggs",
+                    "milk",
+                    "cheese",
+                    "bread",
+                ],
+            }
+        )
+
+    @pytest.fixture
+    def sequential_data(self):
+        """
+        Sample cleaned sequential data ready for aggregation.
+        """
+        return pd.DataFrame(
+            {
+                "sequence_id": ["S1", "S1", "S1", "S2", "S2", "S3", "S3"],
+                "position": [1, 2, 3, 1, 2, 1, 2],
+                "item": [
+                    "login",
+                    "view",
+                    "purchase",
+                    "login",
+                    "logout",
+                    "view",
+                    "purchase",
+                ],
+            }
+        )
+
+    @pytest.fixture
+    def mock_minio_with_transactional_data(self, transactional_data):
+        """
+        Mock MinIO with transactional data ready for aggregation.
+        """
+
+        def _mock():
+            mock_instance = Mock()
+            mock_instance.file_exists.return_value = True
+
+            csv_buffer = BytesIO()
+            transactional_data.to_csv(csv_buffer, index=False)
+            csv_buffer.seek(0)
+
+            mock_instance.get_file.return_value = csv_buffer
+            mock_instance.put_file.return_value = None
+
+            mock_minio_class = MagicMock()
+            mock_minio_class.return_value = mock_instance
+
+            return mock_minio_class, mock_instance
+
+        return _mock
+
+    @pytest.fixture
+    def mock_minio_with_sequential_data(self, sequential_data):
+        """
+        Mock MinIO with sequential data ready for aggregation.
+        """
+
+        def _mock():
+            mock_instance = Mock()
+            mock_instance.file_exists.return_value = True
+
+            csv_buffer = BytesIO()
+            sequential_data.to_csv(csv_buffer, index=False)
+            csv_buffer.seek(0)
+
+            mock_instance.get_file.return_value = csv_buffer
+            mock_instance.put_file.return_value = None
+
+            mock_minio_class = MagicMock()
+            mock_minio_class.return_value = mock_instance
+
+            return mock_minio_class, mock_instance
+
+        return _mock
+
+    def test_aggregate_endpoint_transactional_success(
+        self, client, mock_minio_with_transactional_data
+    ):
+        """
+        Test successful aggregation of transactional data.
+        """
+        mock_minio_class, mock_instance = mock_minio_with_transactional_data()
+
+        with (
+            patch("src.api.preprocessing.MinioClient", mock_minio_class),
+            patch("src.api.utils.MinioClient", mock_minio_class),
+        ):
+            request_data = {
+                "bucket_name": "eda",
+                "file_path": "cleaned/transactions_cleaned.csv",
+                "data_type": "transactional",
+                "file_type": "csv",
+                "transaction_column": "transaction_id",
+                "items_columns": ["item"],
+            }
+
+            response = client.post("/preprocessing/aggregate", json=request_data)
+
+            assert response.status_code == 200
+            data = response.json()
+
+            # verify response structure
+            assert data["success"] is True
+            assert "aggregated_file_path" in data
+            assert "statistics" in data
+            assert "sample_data" in data
+
+            # should have 3 transactions
+            assert data["statistics"]["row_count"] == 3
+            assert "columns" in data["statistics"]
+
+    def test_aggregate_endpoint_sequential_success(
+        self, client, mock_minio_with_sequential_data
+    ):
+        """
+        Test successful aggregation of sequential data.
+        """
+        mock_minio_class, mock_instance = mock_minio_with_sequential_data()
+
+        with (
+            patch("src.api.preprocessing.MinioClient", mock_minio_class),
+            patch("src.api.utils.MinioClient", mock_minio_class),
+        ):
+            request_data = {
+                "bucket_name": "eda",
+                "file_path": "cleaned/sequences_cleaned.csv",
+                "data_type": "sequential",
+                "file_type": "csv",
+                "sequence_column": "sequence_id",
+                "sequence_position_column": "position",
+                "items_columns": ["item"],
+            }
+
+            response = client.post("/preprocessing/aggregate", json=request_data)
+
+            assert response.status_code == 200
+            data = response.json()
+
+            # verify response structure
+            assert data["success"] is True
+            assert "aggregated_file_path" in data
+            assert "statistics" in data
+            assert "sample_data" in data
+
+            # should have 3 sequences
+            assert data["statistics"]["row_count"] == 3
+
+    def test_aggregate_endpoint_file_not_found(self, client):
+        """
+        Test aggregate endpoint with non-existent file (404 error).
+        """
+        with (
+            patch("src.api.preprocessing.MinioClient") as mock_minio_class,
+            patch("src.api.utils.MinioClient") as mock_utils_minio,
+        ):
+            mock_instance = Mock()
+            mock_instance.file_exists.return_value = False
+            mock_minio_class.return_value = mock_instance
+            mock_utils_minio.return_value = mock_instance
+
+            request_data = {
+                "bucket_name": "eda",
+                "file_path": "nonexistent/file.csv",
+                "data_type": "transactional",
+                "file_type": "csv",
+                "transaction_column": "transaction_id",
+                "items_columns": ["item"],
+            }
+
+            response = client.post("/preprocessing/aggregate", json=request_data)
+
+            assert response.status_code == 404
+            assert "Non existent file" in response.json()["detail"]
+
+    def test_aggregate_endpoint_error_605_empty_dataframe(self, client):
+        """
+        Test error 605: AggregateInvalidDataFrameError (empty dataframe).
+        """
+        empty_df = pd.DataFrame(columns=["transaction_id", "item"])
+
+        with (
+            patch("src.api.preprocessing.MinioClient") as mock_minio_class,
+            patch("src.api.utils.MinioClient") as mock_utils_minio,
+        ):
+            mock_instance = Mock()
+            mock_instance.file_exists.return_value = True
+
+            csv_buffer = BytesIO()
+            empty_df.to_csv(csv_buffer, index=False)
+            csv_buffer.seek(0)
+
+            mock_instance.get_file.return_value = csv_buffer
+            mock_instance.put_file.return_value = None
+            mock_minio_class.return_value = mock_instance
+            mock_utils_minio.return_value = mock_instance
+
+            request_data = {
+                "bucket_name": "eda",
+                "file_path": "cleaned/empty.csv",
+                "data_type": "transactional",
+                "file_type": "csv",
+                "transaction_column": "transaction_id",
+                "items_columns": ["item"],
+            }
+
+            response = client.post("/preprocessing/aggregate", json=request_data)
+
+            assert response.status_code == 605
+            assert "empty" in response.json()["detail"].lower()
+
+    def test_aggregate_endpoint_error_606_missing_column(self, client):
+        """
+        Test error 606: AggregateMissingColumnError (column not found).
+        """
+        df = pd.DataFrame(
+            {
+                "transaction_id": ["T1", "T1", "T2"],
+                "item": ["bread", "milk", "eggs"],
+            }
+        )
+
+        with (
+            patch("src.api.preprocessing.MinioClient") as mock_minio_class,
+            patch("src.api.utils.MinioClient") as mock_utils_minio,
+        ):
+            mock_instance = Mock()
+            mock_instance.file_exists.return_value = True
+
+            csv_buffer = BytesIO()
+            df.to_csv(csv_buffer, index=False)
+            csv_buffer.seek(0)
+
+            mock_instance.get_file.return_value = csv_buffer
+            mock_instance.put_file.return_value = None
+            mock_minio_class.return_value = mock_instance
+            mock_utils_minio.return_value = mock_instance
+
+            request_data = {
+                "bucket_name": "eda",
+                "file_path": "cleaned/data.csv",
+                "data_type": "transactional",
+                "file_type": "csv",
+                "transaction_column": "nonexistent_column",  # wrong column
+                "items_columns": ["item"],
+            }
+
+            response = client.post("/preprocessing/aggregate", json=request_data)
+
+            assert response.status_code == 606
+            assert "column" in response.json()["detail"].lower()
+            assert "not found" in response.json()["detail"].lower()
+
+    def test_aggregate_endpoint_error_606_missing_item_column(self, client):
+        """
+        Test error 606: AggregateMissingColumnError (item column not found).
+        """
+        df = pd.DataFrame(
+            {
+                "transaction_id": ["T1", "T1", "T2"],
+                "item": ["bread", "milk", "eggs"],
+            }
+        )
+
+        with (
+            patch("src.api.preprocessing.MinioClient") as mock_minio_class,
+            patch("src.api.utils.MinioClient") as mock_utils_minio,
+        ):
+            mock_instance = Mock()
+            mock_instance.file_exists.return_value = True
+
+            csv_buffer = BytesIO()
+            df.to_csv(csv_buffer, index=False)
+            csv_buffer.seek(0)
+
+            mock_instance.get_file.return_value = csv_buffer
+            mock_instance.put_file.return_value = None
+            mock_minio_class.return_value = mock_instance
+            mock_utils_minio.return_value = mock_instance
+
+            request_data = {
+                "bucket_name": "eda",
+                "file_path": "cleaned/data.csv",
+                "data_type": "transactional",
+                "file_type": "csv",
+                "transaction_column": "transaction_id",
+                "items_columns": ["nonexistent_item"],  # wrong item column
+            }
+
+            response = client.post("/preprocessing/aggregate", json=request_data)
+
+            assert response.status_code == 606
+            assert "column" in response.json()["detail"].lower()
+
+    def test_aggregate_endpoint_error_607_invalid_data_type(self, client):
+        """
+        Test error 607: AggregateInvalidDataTypeError (invalid data_type).
+        """
+        df = pd.DataFrame(
+            {
+                "transaction_id": ["T1", "T1", "T2"],
+                "item": ["bread", "milk", "eggs"],
+            }
+        )
+
+        with (
+            patch("src.api.preprocessing.MinioClient") as mock_minio_class,
+            patch("src.api.utils.MinioClient") as mock_utils_minio,
+        ):
+            mock_instance = Mock()
+            mock_instance.file_exists.return_value = True
+
+            csv_buffer = BytesIO()
+            df.to_csv(csv_buffer, index=False)
+            csv_buffer.seek(0)
+
+            mock_instance.get_file.return_value = csv_buffer
+            mock_instance.put_file.return_value = None
+            mock_minio_class.return_value = mock_instance
+            mock_utils_minio.return_value = mock_instance
+
+            request_data = {
+                "bucket_name": "eda",
+                "file_path": "cleaned/data.csv",
+                "data_type": "invalid_type",  # invalid data type
+                "file_type": "csv",
+                "transaction_column": "transaction_id",
+                "items_columns": ["item"],
+            }
+
+            response = client.post("/preprocessing/aggregate", json=request_data)
+
+            assert response.status_code == 607
+
+    def test_aggregate_endpoint_error_609_missing_transaction_column(self, client):
+        """
+        Test error 609: AggregateInvalidRequestError (missing transaction_column).
+        """
+        df = pd.DataFrame(
+            {
+                "transaction_id": ["T1", "T1", "T2"],
+                "item": ["bread", "milk", "eggs"],
+            }
+        )
+
+        with (
+            patch("src.api.preprocessing.MinioClient") as mock_minio_class,
+            patch("src.api.utils.MinioClient") as mock_utils_minio,
+        ):
+            mock_instance = Mock()
+            mock_instance.file_exists.return_value = True
+
+            csv_buffer = BytesIO()
+            df.to_csv(csv_buffer, index=False)
+            csv_buffer.seek(0)
+
+            mock_instance.get_file.return_value = csv_buffer
+            mock_instance.put_file.return_value = None
+            mock_minio_class.return_value = mock_instance
+            mock_utils_minio.return_value = mock_instance
+
+            request_data = {
+                "bucket_name": "eda",
+                "file_path": "cleaned/data.csv",
+                "data_type": "transactional",
+                "file_type": "csv",
+                # missing transaction_column
+                "items_columns": ["item"],
+            }
+
+            response = client.post("/preprocessing/aggregate", json=request_data)
+
+            assert response.status_code == 609
+
+    def test_aggregate_endpoint_error_609_missing_sequence_column(self, client):
+        """
+        Test error 609: AggregateInvalidRequestError (missing sequence_column for sequential).
+        """
+        df = pd.DataFrame(
+            {
+                "sequence_id": ["S1", "S1", "S2"],
+                "position": [1, 2, 1],
+                "item": ["login", "view", "logout"],
+            }
+        )
+
+        with (
+            patch("src.api.preprocessing.MinioClient") as mock_minio_class,
+            patch("src.api.utils.MinioClient") as mock_utils_minio,
+        ):
+            mock_instance = Mock()
+            mock_instance.file_exists.return_value = True
+
+            csv_buffer = BytesIO()
+            df.to_csv(csv_buffer, index=False)
+            csv_buffer.seek(0)
+
+            mock_instance.get_file.return_value = csv_buffer
+            mock_instance.put_file.return_value = None
+            mock_minio_class.return_value = mock_instance
+            mock_utils_minio.return_value = mock_instance
+
+            request_data = {
+                "bucket_name": "eda",
+                "file_path": "cleaned/data.csv",
+                "data_type": "sequential",
+                "file_type": "csv",
+                # missing sequence_column
+                "sequence_position_column": "position",
+                "items_columns": ["item"],
+            }
+
+            response = client.post("/preprocessing/aggregate", json=request_data)
+
+            assert response.status_code == 609
+
+    def test_aggregate_endpoint_error_609_missing_position_column_sequential(
+        self, client
+    ):
+        """
+        Test error 609: AggregateInvalidRequestError (missing position column for sequential).
+        """
+        df = pd.DataFrame(
+            {
+                "sequence_id": ["S1", "S1", "S2"],
+                "position": [1, 2, 1],
+                "item": ["login", "view", "logout"],
+            }
+        )
+
+        with (
+            patch("src.api.preprocessing.MinioClient") as mock_minio_class,
+            patch("src.api.utils.MinioClient") as mock_utils_minio,
+        ):
+            mock_instance = Mock()
+            mock_instance.file_exists.return_value = True
+
+            csv_buffer = BytesIO()
+            df.to_csv(csv_buffer, index=False)
+            csv_buffer.seek(0)
+
+            mock_instance.get_file.return_value = csv_buffer
+            mock_instance.put_file.return_value = None
+            mock_minio_class.return_value = mock_instance
+            mock_utils_minio.return_value = mock_instance
+
+            request_data = {
+                "bucket_name": "eda",
+                "file_path": "cleaned/data.csv",
+                "data_type": "sequential",
+                "file_type": "csv",
+                "sequence_column": "sequence_id",
+                # missing sequence_position_column
+                "items_columns": ["item"],
+            }
+
+            response = client.post("/preprocessing/aggregate", json=request_data)
+
+            assert response.status_code == 609
+
+    def test_aggregate_endpoint_transactional_deduplicates(self, client):
+        """
+        Test that transactional aggregation removes duplicates within transactions.
+        """
+        df = pd.DataFrame(
+            {
+                "transaction_id": ["T1", "T1", "T1", "T1"],
+                "item": ["milk", "milk", "bread", "butter"],
+            }
+        )
+
+        with (
+            patch("src.api.preprocessing.MinioClient") as mock_minio_class,
+            patch("src.api.utils.MinioClient") as mock_utils_minio,
+        ):
+            mock_instance = Mock()
+            mock_instance.file_exists.return_value = True
+
+            csv_buffer = BytesIO()
+            df.to_csv(csv_buffer, index=False)
+            csv_buffer.seek(0)
+
+            mock_instance.get_file.return_value = csv_buffer
+            mock_instance.put_file.return_value = None
+            mock_minio_class.return_value = mock_instance
+            mock_utils_minio.return_value = mock_instance
+
+            request_data = {
+                "bucket_name": "eda",
+                "file_path": "cleaned/data.csv",
+                "data_type": "transactional",
+                "file_type": "csv",
+                "transaction_column": "transaction_id",
+                "items_columns": ["item"],
+            }
+
+            response = client.post("/preprocessing/aggregate", json=request_data)
+
+            assert response.status_code == 200
+            data = response.json()
+            assert data["success"] is True
+            assert data["statistics"]["row_count"] == 1
+
+    def test_aggregate_endpoint_sequential_preserves_order(self, client):
+        """
+        Test that sequential aggregation preserves order of items.
+        """
+        df = pd.DataFrame(
+            {
+                "sequence_id": ["S1", "S1", "S1", "S1"],
+                "position": [1, 2, 3, 4],
+                "item": ["login", "view", "purchase", "logout"],
+            }
+        )
+
+        with (
+            patch("src.api.preprocessing.MinioClient") as mock_minio_class,
+            patch("src.api.utils.MinioClient") as mock_utils_minio,
+        ):
+            mock_instance = Mock()
+            mock_instance.file_exists.return_value = True
+
+            csv_buffer = BytesIO()
+            df.to_csv(csv_buffer, index=False)
+            csv_buffer.seek(0)
+
+            mock_instance.get_file.return_value = csv_buffer
+            mock_instance.put_file.return_value = None
+            mock_minio_class.return_value = mock_instance
+            mock_utils_minio.return_value = mock_instance
+
+            request_data = {
+                "bucket_name": "eda",
+                "file_path": "cleaned/data.csv",
+                "data_type": "sequential",
+                "file_type": "csv",
+                "sequence_column": "sequence_id",
+                "sequence_position_column": "position",
+                "items_columns": ["item"],
+            }
+
+            response = client.post("/preprocessing/aggregate", json=request_data)
+
+            assert response.status_code == 200
+            data = response.json()
+            assert data["success"] is True
+
+            # check that sequence is in correct order
+            sample = data["sample_data"][0]
+            assert sample["item"] == ["login", "view", "purchase", "logout"]

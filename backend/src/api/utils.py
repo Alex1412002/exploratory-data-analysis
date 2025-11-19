@@ -1,6 +1,7 @@
 from fastapi import HTTPException
 from io import BytesIO
 from pathlib import Path
+from typing import Any, Dict, Optional
 import json
 
 from ..preprocessing.loader import DataLoader
@@ -46,7 +47,16 @@ def put_file(dataframe: pd.DataFrame, minio_client: MinioClient, bucket_name: st
 
     return output_path
 
-def put_file_json(dataframe: pd.DataFrame, minio_client: MinioClient, bucket_name: str, file_path: str, subfolder: str, suffix: str, data_type: str = None):
+def put_file_json(
+    dataframe: pd.DataFrame,
+    minio_client: MinioClient,
+    bucket_name: str,
+    file_path: str,
+    subfolder: str,
+    suffix: str,
+    data_type: str = None,
+    metadata: Optional[Dict[str, Any]] = None,
+):
     """
     Save DataFrame as JSON file to MinIO.
     """
@@ -59,6 +69,9 @@ def put_file_json(dataframe: pd.DataFrame, minio_client: MinioClient, bucket_nam
     
     json_data_dict["columns"] = dataframe.columns.tolist()
     json_data_dict["row_count"] = len(dataframe)
+
+    if metadata:
+        json_data_dict["metadata"] = metadata
     
     json_string = json.dumps(json_data_dict, ensure_ascii=False, indent=2)
     json_buffer = BytesIO(json_string.encode('utf-8'))

@@ -76,7 +76,9 @@ const AlgoCard = ({
   return (
     <div className="border border-slate-100/20 rounded-lg p-4 h-full flex flex-col">
       <h2 className="text-lg font-semibold mb-8">{name}</h2>
-      <div className="text-sm text-muted-foreground">{children}</div>
+      <div className="text-sm text-muted-foreground flex flex-col gap-4 flex-1">
+        {children}
+      </div>
     </div>
   );
 };

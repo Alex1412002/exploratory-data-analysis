@@ -23,11 +23,11 @@ class SequentialMiningResponse(BaseModel):
     success: bool
     message: str
     mined_file_path: str
-    statistics: dict
-    sample_data: list
 
 class TransactionalMiningRequest(MiningRequest):
     pass
 
 class TransactionalMiningResponse(BaseModel):
-    pass
+    success: bool
+    message: str
+    mined_file_path: str

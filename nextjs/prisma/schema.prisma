@@ -32,6 +32,13 @@ enum PreprocessingStatus {
   IN_PROGRESS
   DONE
 }
+
+enum MiningRunStatus {
+  RUNNING
+  SUCCESS
+  FAILED
+}
+
 model DatasetHeader {
   id          String   @id @default(cuid())
   name        String
@@ -59,4 +66,19 @@ model DatasetHeader {
   order_by_column String @default("none")
   max_sequence_length Int @default(1)
 
+  miningRuns MiningRun[]
+
+}
+
+model MiningRun {
+  id             String          @id @default(cuid())
+  datasetId      String
+  dataset        DatasetHeader   @relation(fields: [datasetId], references: [id])
+  algorithm      String
+  minedFilePath  String?
+  status         MiningRunStatus @default(RUNNING)
+  params         Json?
+  errorMessage   String?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
 }

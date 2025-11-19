@@ -17,8 +17,15 @@ export interface RunMiningInput {
   params?: Record<string, unknown>;
 }
 
+export interface RunMiningResponse {
+  success: boolean;
+  message: string;
+  mined_file_path: string;
+  runId: string;
+}
+
 export function useRunMining() {
-  return useMutation({
+  return useMutation<RunMiningResponse, Error, RunMiningInput>({
     mutationFn: ({ datasetId, algo, params }: RunMiningInput) =>
       prettyFetch(`/api/mining/run`, {
         method: "POST",

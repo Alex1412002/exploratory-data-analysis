@@ -1,4 +1,5 @@
 from fastapi import APIRouter, HTTPException
+import json
 import pandas as pd
 
 from .models import (
@@ -105,11 +106,9 @@ async def sequential_mining_endpoint(request: SequentialMiningRequest):
         if request.algorithm_to_use == "prefixspan":
             miner = PrefixSpanMiner(min_support=request.min_support)
             patterns = miner.fit(sequences)
-            statistics = miner.get_statistics()
         elif request.algorithm_to_use == "spade":
             miner = SPADEMiner(min_support=request.min_support)
             patterns = miner.fit(sequences)
-            statistics = miner.get_statistics()
         elif request.algorithm_to_use == "spam":
             raise SequentialAlgorithmNotImplementedError(
                 "SPAM algorithm not yet implemented"
@@ -123,6 +122,8 @@ async def sequential_mining_endpoint(request: SequentialMiningRequest):
             patterns, total_sequences, is_sequential=True
         )
 
+        statistics = miner.get_statistics()
+
         output_path = put_file_json(
             patterns_dataframe,
             minio_client,
@@ -131,14 +132,17 @@ async def sequential_mining_endpoint(request: SequentialMiningRequest):
             "mined",
             "_mined.json",
             request.data_type,
+            metadata={
+                "statistics": statistics,
+                "algorithm": request.algorithm_to_use,
+                "total_sequences": total_sequences,
+            },
         )
 
         return SequentialMiningResponse(
             success=True,
             message=f"Data succesfully mined using sequential mining ({request.algorithm_to_use})",
             mined_file_path=output_path,
-            statistics=statistics,
-            sample_data=patterns_dataframe.head(10).to_dict(orient="records"),
         )
 
     except HTTPException:
@@ -186,11 +190,9 @@ async def transactional_mining_endpoint(request: TransactionalMiningRequest):
         if request.algorithm_to_use == "apriori":
             miner = AprioriMiner(min_support=request.min_support)
             patterns = miner.fit(transactions)
-            statistics = miner.get_statistics()
         elif request.algorithm_to_use == "fpgrowth":
             miner = FPGrowthMiner(min_support=request.min_support)
             patterns = miner.fit(transactions)
-            statistics = miner.get_statistics()
         elif request.algorithm_to_use == "apriori-tid":
             raise TransactionalAlgorithmNotImplementedError(
                 "Apriori-TID algorithm not yet implemented"
@@ -208,6 +210,8 @@ async def transactional_mining_endpoint(request: TransactionalMiningRequest):
             patterns, total_transactions, is_sequential=False
         )
 
+        statistics = miner.get_statistics()
+
         output_path = put_file_json(
             patterns_dataframe,
             minio_client,
@@ -216,14 +220,17 @@ async def transactional_mining_endpoint(request: TransactionalMiningRequest):
             "mined",
             "_mined.json",
             request.data_type,
+            metadata={
+                "statistics": statistics,
+                "algorithm": request.algorithm_to_use,
+                "total_transactions": total_transactions,
+            },
         )
 
         return TransactionalMiningResponse(
             success=True,
             message=f"Data succesfully mined using transactional mining ({request.algorithm_to_use})",
             mined_file_path=output_path,
-            statistics=statistics,
-            sample_data=patterns_dataframe.head(10).to_dict(orient="records"),
         )
 
     except HTTPException:
@@ -236,4 +243,23 @@ async def transactional_mining_endpoint(request: TransactionalMiningRequest):
         raise HTTPException(
             status_code=500,
             detail=f"Error while mining transactional dataset: {str(e)}",
+        )
+
+
+@router.get("/result")
+async def get_mining_result(bucket_name: str, file_path: str):
+    """Return the stored mined file content from MinIO."""
+    try:
+        minio_client = MinioClient()
+        file_buffer = minio_client.get_file(bucket_name, file_path)
+        payload = file_buffer.read().decode("utf-8")
+        data = json.loads(payload) if payload else {}
+        return data
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f"Unexpected error while loading mined result: {str(e)}")
+        raise HTTPException(
+            status_code=500,
+            detail=f"Unable to load mined result file: {str(e)}",
         )

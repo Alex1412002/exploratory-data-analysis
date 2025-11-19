@@ -16,6 +16,9 @@ const SUPPORTED_ALGOS = new Set([
 ]);
 
 export async function POST(req: Request) {
+  const miningRunRepo = (prisma as unknown as { miningRun?: any }).miningRun;
+  let runRecordId: string | null = null;
+
   try {
     const session = await getServerSession(authOptions);
     if (!session?.user?.id) {
@@ -75,6 +78,20 @@ export async function POST(req: Request) {
       ...params,
     };
 
+    if (!miningRunRepo) {
+      throw new Error("MiningRun repository is not available. Run migrations?");
+    }
+
+    const runRecord = await miningRunRepo.create({
+      data: {
+        datasetId,
+        algorithm: algo,
+        status: "RUNNING",
+        params,
+      },
+    });
+    runRecordId = runRecord.id;
+
     const response = await fetch(`${FAST_API_URL}/mining/${endpoint}`, {
       method: "POST",
       headers: {
@@ -97,15 +114,48 @@ export async function POST(req: Request) {
         : {};
 
     if (!response.ok) {
+      await miningRunRepo.update({
+        where: { id: runRecord.id },
+        data: {
+          status: "FAILED",
+          errorMessage:
+            (parsedResult.error as string) ?? "Mining service error",
+        },
+      });
       return NextResponse.json(
         { error: (parsedResult.error as string) ?? "Mining service error" },
         { status: response.status }
       );
     }
 
-    return NextResponse.json(parsedResult, { status: 200 });
+    const minedFilePath = parsedResult.mined_file_path as string | undefined;
+    await miningRunRepo.update({
+      where: { id: runRecord.id },
+      data: {
+        status: "SUCCESS",
+        minedFilePath,
+        errorMessage: null,
+      },
+    });
+
+    return NextResponse.json(
+      { ...parsedResult, runId: runRecord.id },
+      { status: 200 }
+    );
   } catch (error) {
     console.error("[MINING_RUN]", error);
+    if (runRecordId && miningRunRepo) {
+      await miningRunRepo
+        .update({
+          where: { id: runRecordId },
+          data: {
+            status: "FAILED",
+            errorMessage:
+              error instanceof Error ? error.message : "Unexpected error",
+          },
+        })
+        .catch(() => undefined);
+    }
     return NextResponse.json(
       { error: "Internal server error" },
       { status: 500 }

@@ -304,6 +304,158 @@ class TestDataTransformerClean:
         assert result["category"][6] == "b"
         assert result["category"][7] == "b"
 
+    def test_transactional_remove_duplicates_all_same(self, transformer):
+        """
+        Test removing duplicates when all items in a transaction are the same.
+        Should keep only one item per transaction.
+        """
+        request = CleanRequest(
+            bucket_name="test",
+            file_path="test",
+            remove_duplicates=True,
+            min_length=0,
+            transaction_column="transaction_id",
+            items_columns=["item"],
+            data_type="transactional",
+        )
+
+        dataframe = pd.DataFrame(
+            {
+                "transaction_id": [1, 1, 1, 1, 2, 2, 2],
+                "item": ["milk", "milk", "milk", "milk", "bread", "bread", "bread"],
+            }
+        )
+
+        result = transformer.clean(dataframe, request)
+
+        assert len(result) == 2
+        assert result["item"][0] == "milk"
+        assert result["item"][1] == "bread"
+
+    def test_transactional_remove_duplicates_no_duplicates(self, transformer):
+        """
+        Test removing duplicates when there are no duplicates.
+        Should keep all items.
+        """
+        request = CleanRequest(
+            bucket_name="test",
+            file_path="test",
+            remove_duplicates=True,
+            min_length=0,
+            transaction_column="transaction_id",
+            items_columns=["item"],
+            data_type="transactional",
+        )
+
+        dataframe = pd.DataFrame(
+            {
+                "transaction_id": [1, 1, 1, 2, 2, 3],
+                "item": ["milk", "butter", "eggs", "bread", "meat", "cheese"],
+            }
+        )
+
+        result = transformer.clean(dataframe, request)
+
+        assert len(result) == 6
+        assert list(result["item"]) == [
+            "milk",
+            "butter",
+            "eggs",
+            "bread",
+            "meat",
+            "cheese",
+        ]
+
+    def test_transactional_remove_duplicates_multiple_columns_partial_match(
+        self, transformer
+    ):
+        """
+        Test that partial matches are NOT removed - all item columns must match.
+        (milk, A) and (milk, B) should both be kept.
+        """
+        request = CleanRequest(
+            bucket_name="test",
+            file_path="test",
+            remove_duplicates=True,
+            min_length=0,
+            transaction_column="transaction_id",
+            items_columns=["item", "category"],
+            data_type="transactional",
+        )
+
+        dataframe = pd.DataFrame(
+            {
+                "transaction_id": [1, 1, 1, 1],
+                "item": ["milk", "milk", "milk", "butter"],
+                "category": ["A", "B", "A", "A"],
+            }
+        )
+
+        result = transformer.clean(dataframe, request)
+
+        # (milk, A) appears twice - only one should be kept
+        # (milk, B) is different from (milk, A) - should be kept
+        # (butter, A) is different - should be kept
+        assert len(result) == 3
+        assert result["item"][0] == "milk"
+        assert result["category"][0] == "A"
+        assert result["item"][1] == "milk"
+        assert result["category"][1] == "B"
+        assert result["item"][2] == "butter"
+        assert result["category"][2] == "A"
+
+    def test_transactional_remove_duplicates_empty_after_removal(self, transformer):
+        """
+        Test that empty dataframe after cleaning raises error.
+        """
+        request = CleanRequest(
+            bucket_name="test",
+            file_path="test",
+            remove_missing=True,
+            remove_duplicates=True,
+            min_length=0,
+            transaction_column="transaction_id",
+            items_columns=["item"],
+            data_type="transactional",
+        )
+
+        dataframe = pd.DataFrame(
+            {
+                "transaction_id": [1, 1, 1],
+                "item": [None, None, None],
+            }
+        )
+
+        with pytest.raises(Exception):  # Should raise CleanInvalidDataFrameError
+            result = transformer.clean(dataframe, request)
+
+    def test_transactional_remove_duplicates_preserves_order(self, transformer):
+        """
+        Test that removing duplicates preserves the order of first occurrence.
+        """
+        request = CleanRequest(
+            bucket_name="test",
+            file_path="test",
+            remove_duplicates=True,
+            min_length=0,
+            transaction_column="transaction_id",
+            items_columns=["item"],
+            data_type="transactional",
+        )
+
+        dataframe = pd.DataFrame(
+            {
+                "transaction_id": [1, 1, 1, 1, 1],
+                "item": ["c", "b", "a", "b", "c"],
+            }
+        )
+
+        result = transformer.clean(dataframe, request)
+
+        # Should keep first occurrence: c, b, a (in that order)
+        assert len(result) == 3
+        assert list(result["item"]) == ["c", "b", "a"]
+
     def test_transactional_filter_by_min_length(self, transformer, transactional_data):
         """
         Test that tabular transactional data is filtered by min_length.
@@ -574,6 +726,325 @@ class TestDataTransformerClean:
         assert result["category"][6] == "b"
         assert result["category"][7] == "c"
 
+    def test_sequential_remove_duplicates_all_consecutive(self, transformer):
+        """
+        Test removing consecutive duplicates when all items in sequence are the same.
+        Should keep only one item per sequence.
+        """
+        request = CleanRequest(
+            bucket_name="test",
+            file_path="test",
+            remove_duplicates=True,
+            min_length=0,
+            sequence_column="sequence_id",
+            sequence_position_column="position",
+            items_columns=["item"],
+            data_type="sequential",
+        )
+
+        dataframe = pd.DataFrame(
+            {
+                "sequence_id": [1, 1, 1, 1, 2, 2, 2],
+                "position": [1, 2, 3, 4, 1, 2, 3],
+                "item": ["a", "a", "a", "a", "b", "b", "b"],
+            }
+        )
+
+        result = transformer.clean(dataframe, request)
+
+        assert len(result) == 2
+        assert result["item"][0] == "a"
+        assert result["item"][1] == "b"
+        assert result["position"][0] == 1
+        assert result["position"][1] == 1
+
+    def test_sequential_remove_duplicates_alternating(self, transformer):
+        """
+        Test removing consecutive duplicates with alternating items.
+        Non-consecutive duplicates should be kept.
+        """
+        request = CleanRequest(
+            bucket_name="test",
+            file_path="test",
+            remove_duplicates=True,
+            min_length=0,
+            sequence_column="sequence_id",
+            sequence_position_column="position",
+            items_columns=["item"],
+            data_type="sequential",
+        )
+
+        dataframe = pd.DataFrame(
+            {
+                "sequence_id": [1, 1, 1, 1, 1, 1],
+                "position": [1, 2, 3, 4, 5, 6],
+                "item": ["a", "b", "a", "b", "a", "b"],
+            }
+        )
+
+        result = transformer.clean(dataframe, request)
+
+        # All items should be kept because no consecutive duplicates
+        assert len(result) == 6
+        assert list(result["item"]) == ["a", "b", "a", "b", "a", "b"]
+
+    def test_sequential_remove_duplicates_no_position_column(self, transformer):
+        """
+        Test removing consecutive duplicates without position column.
+        Should still work by assuming dataframe order.
+        """
+        request = CleanRequest(
+            bucket_name="test",
+            file_path="test",
+            remove_duplicates=True,
+            min_length=0,
+            sequence_column="sequence_id",
+            items_columns=["item"],
+            data_type="sequential",
+        )
+
+        dataframe = pd.DataFrame(
+            {
+                "sequence_id": [1, 1, 1, 1, 2, 2, 2],
+                "item": ["a", "a", "b", "b", "c", "c", "d"],
+            }
+        )
+
+        result = transformer.clean(dataframe, request)
+
+        assert len(result) == 4
+        assert list(result["item"]) == ["a", "b", "c", "d"]
+
+    def test_sequential_remove_duplicates_multiple_sequences(self, transformer):
+        """
+        Test removing consecutive duplicates across multiple sequences.
+        Duplicates should not be removed across sequence boundaries.
+        """
+        request = CleanRequest(
+            bucket_name="test",
+            file_path="test",
+            remove_duplicates=True,
+            min_length=0,
+            sequence_column="sequence_id",
+            sequence_position_column="position",
+            items_columns=["item"],
+            data_type="sequential",
+        )
+
+        dataframe = pd.DataFrame(
+            {
+                "sequence_id": [1, 1, 1, 2, 2, 2, 3, 3, 3],
+                "position": [1, 2, 3, 1, 2, 3, 1, 2, 3],
+                "item": ["a", "a", "b", "b", "c", "c", "c", "d", "d"],
+            }
+        )
+
+        result = transformer.clean(dataframe, request)
+        print(result)
+
+        assert len(result) == 6
+        assert list(result["item"]) == ["a", "b", "b", "c", "c", "d"]
+        assert list(result["sequence_id"]) == [1, 1, 2, 2, 3, 3]
+
+    def test_sequential_remove_duplicates_mixed_consecutive_patterns(self, transformer):
+        """
+        Test removing consecutive duplicates with mixed patterns.
+        Pattern: A A B B B C C A A
+        Result:  A B C A
+        """
+        request = CleanRequest(
+            bucket_name="test",
+            file_path="test",
+            remove_duplicates=True,
+            min_length=0,
+            sequence_column="sequence_id",
+            sequence_position_column="position",
+            items_columns=["item"],
+            data_type="sequential",
+        )
+
+        dataframe = pd.DataFrame(
+            {
+                "sequence_id": [1, 1, 1, 1, 1, 1, 1, 1, 1],
+                "position": [1, 2, 3, 4, 5, 6, 7, 8, 9],
+                "item": ["a", "a", "b", "b", "b", "c", "c", "a", "a"],
+            }
+        )
+
+        result = transformer.clean(dataframe, request)
+
+        assert len(result) == 4
+        assert list(result["item"]) == ["a", "b", "c", "a"]
+        assert list(result["position"]) == [1, 3, 6, 8]
+
+    def test_sequential_remove_duplicates_multiple_columns_partial_match(
+        self, transformer
+    ):
+        """
+        Test that partial matches are NOT removed for consecutive duplicates.
+        (eggs, A) followed by (eggs, B) are different and should both be kept.
+        """
+        request = CleanRequest(
+            bucket_name="test",
+            file_path="test",
+            remove_duplicates=True,
+            min_length=0,
+            sequence_column="sequence_id",
+            sequence_position_column="position",
+            items_columns=["item", "category"],
+            data_type="sequential",
+        )
+
+        dataframe = pd.DataFrame(
+            {
+                "sequence_id": [1, 1, 1, 1, 1],
+                "position": [1, 2, 3, 4, 5],
+                "item": ["eggs", "eggs", "eggs", "milk", "milk"],
+                "category": ["A", "A", "B", "C", "C"],
+            }
+        )
+
+        result = transformer.clean(dataframe, request)
+
+        # (eggs, A) consecutive twice - keep one
+        # (eggs, B) different from (eggs, A) - keep
+        # (milk, C) consecutive twice - keep one
+        assert len(result) == 3
+        assert list(result["item"]) == ["eggs", "eggs", "milk"]
+        assert list(result["category"]) == ["A", "B", "C"]
+        assert list(result["position"]) == [1, 3, 4]
+
+    def test_sequential_remove_duplicates_single_item(self, transformer):
+        """
+        Test removing duplicates with single item sequence.
+        """
+        request = CleanRequest(
+            bucket_name="test",
+            file_path="test",
+            remove_duplicates=True,
+            min_length=0,
+            sequence_column="sequence_id",
+            sequence_position_column="position",
+            items_columns=["item"],
+            data_type="sequential",
+        )
+
+        dataframe = pd.DataFrame(
+            {
+                "sequence_id": [1],
+                "position": [1],
+                "item": ["a"],
+            }
+        )
+
+        result = transformer.clean(dataframe, request)
+
+        assert len(result) == 1
+        assert result["item"][0] == "a"
+
+    def test_sequential_remove_duplicates_unordered_positions(self, transformer):
+        """
+        Test removing consecutive duplicates with unordered position values.
+        The function should sort by position first.
+        """
+        request = CleanRequest(
+            bucket_name="test",
+            file_path="test",
+            remove_duplicates=True,
+            min_length=0,
+            sequence_column="sequence_id",
+            sequence_position_column="position",
+            items_columns=["item"],
+            data_type="sequential",
+        )
+
+        # Intentionally unordered positions
+        dataframe = pd.DataFrame(
+            {
+                "sequence_id": [1, 1, 1, 1, 1],
+                "position": [5, 1, 3, 2, 4],
+                "item": ["c", "a", "b", "a", "b"],
+            }
+        )
+
+        result = transformer.clean(dataframe, request)
+
+        # After sorting by position: pos=1,item=a; pos=2,item=a; pos=3,item=b; pos=4,item=b; pos=5,item=c
+        # Consecutive duplicates: a,a -> keep one; b,b -> keep one
+        # Result should be: a, b, c
+        assert len(result) == 3
+        assert list(result["item"]) == ["a", "b", "c"]
+        assert list(result["position"]) == [1, 3, 5]
+
+    def test_sequential_remove_duplicates_three_item_columns(self, transformer):
+        """
+        Test removing consecutive duplicates with three item columns.
+        All three columns must match for it to be a consecutive duplicate.
+        """
+        request = CleanRequest(
+            bucket_name="test",
+            file_path="test",
+            remove_duplicates=True,
+            min_length=0,
+            sequence_column="sequence_id",
+            sequence_position_column="position",
+            items_columns=["item", "category", "brand"],
+            data_type="sequential",
+        )
+
+        dataframe = pd.DataFrame(
+            {
+                "sequence_id": [1, 1, 1, 1, 1],
+                "position": [1, 2, 3, 4, 5],
+                "item": ["milk", "milk", "milk", "milk", "bread"],
+                "category": ["A", "A", "A", "B", "C"],
+                "brand": ["X", "X", "Y", "X", "Z"],
+            }
+        )
+
+        result = transformer.clean(dataframe, request)
+
+        # (milk, A, X) consecutive twice at pos 1,2 - keep one
+        # (milk, A, Y) at pos 3 - different from previous, keep
+        # (milk, B, X) at pos 4 - different from previous, keep
+        # (bread, C, Z) at pos 5 - different, keep
+        assert len(result) == 4
+        assert list(result["item"]) == ["milk", "milk", "milk", "bread"]
+        assert list(result["category"]) == ["A", "A", "B", "C"]
+        assert list(result["brand"]) == ["X", "Y", "X", "Z"]
+        assert list(result["position"]) == [1, 3, 4, 5]
+
+    def test_sequential_remove_duplicates_large_gap_in_positions(self, transformer):
+        """
+        Test removing consecutive duplicates with large gaps in position values.
+        The gap size shouldn't matter, only the order.
+        """
+        request = CleanRequest(
+            bucket_name="test",
+            file_path="test",
+            remove_duplicates=True,
+            min_length=0,
+            sequence_column="sequence_id",
+            sequence_position_column="position",
+            items_columns=["item"],
+            data_type="sequential",
+        )
+
+        dataframe = pd.DataFrame(
+            {
+                "sequence_id": [1, 1, 1, 1, 1],
+                "position": [1, 100, 200, 500, 1000],
+                "item": ["a", "a", "b", "b", "c"],
+            }
+        )
+
+        result = transformer.clean(dataframe, request)
+
+        # Consecutive: a,a -> keep one; b,b -> keep one; c is different
+        assert len(result) == 3
+        assert list(result["item"]) == ["a", "b", "c"]
+        assert list(result["position"]) == [1, 200, 1000]
+
     def test_sequential_filter_by_min_length(self, transformer, sequential_data):
         """
         Test that tabular sequential data is filtered by min_length.
@@ -592,12 +1063,8 @@ class TestDataTransformerClean:
         result = transformer.clean(sequential_data, request)
 
         assert len(result) == 3
-        assert result["position"][0] == 1
-        assert result["position"][1] == 2
-        assert result["position"][2] == 3
-        assert result["item"][0] == "  A  "
-        assert result["item"][1] == "b"
-        assert result["item"][2] == "C"
+        assert list(result["position"]) == [1, 2, 3]
+        assert list(result["item"]) == ["  A  ", "b", "C"]
 
     def test_sequential_filter_by_min_length_multiple_columns(
         self, transformer, sequential_data_multiple_columns
@@ -619,326 +1086,6 @@ class TestDataTransformerClean:
         result = transformer.clean(sequential_data_multiple_columns, request)
 
         assert len(result) == 2
-        assert result["position"][0] == 2
-        assert result["position"][1] == 3
-        assert result["item"][0] == "b"
-        assert result["item"][1] == "C"
-        assert result["category"][0] == "1"
-        assert result["category"][1] == "2"
-
-
-# class TestDataTransformer:
-#    """
-#    DataTransformer tests.
-#    """
-#
-#    @pytest.fixture
-#    def transformer(self):
-#        """
-#        Create DataTransformer instance.
-#        """
-#        return DataTransformer()
-#
-#    def test_clean_basic(self, transformer):
-#        """
-#        Test basic cleaning with transactional data.
-#        """
-#        df = pd.DataFrame(
-#            {
-#                "transaction_id": ["T1", "T1", "T2", "T2"],
-#                "item": ["BREAD", "Milk", "bread", "BUTTER"],
-#            }
-#        )
-#        cleaned = transformer.clean(
-#            df, normalize_names=True, remove_duplicates=True, data_type="transactional"
-#        )
-#
-#        assert "bread" in cleaned["item"].values
-#        assert "milk" in cleaned["item"].values
-#        assert "butter" in cleaned["item"].values
-#
-#    def test_clean_removes_missing(self, transformer):
-#        """
-#        Test that missing values are removed.
-#        """
-#        df = pd.DataFrame(
-#            {"transaction_id": ["T1", "T1", "T2"], "item": ["bread", None, "milk"]}
-#        )
-#        cleaned = transformer.clean(df, remove_missing=True)
-#
-#        assert len(cleaned) == 2
-#        assert cleaned["item"].notna().all()
-#
-#    def test_clean_normalizes_names(self, transformer):
-#        """
-#        Test that item names are normalized to lowercase.
-#        """
-#        df = pd.DataFrame(
-#            {"transaction_id": ["T1", "T1"], "item": ["  BREAD  ", "MiLk"]}
-#        )
-#        cleaned = transformer.clean(df, normalize_names=True)
-#
-#        assert "bread" in cleaned["item"].values
-#        assert "milk" in cleaned["item"].values
-#
-#    def test_clean_min_length(self, transformer):
-#        """
-#        Test filtering by minimum transaction length.
-#        """
-#        df = pd.DataFrame(
-#            {
-#                "transaction_id": ["T1", "T2", "T2", "T3", "T3", "T3"],
-#                "item": ["A", "B", "C", "D", "E", "F"],
-#            }
-#        )
-#        cleaned = transformer.clean(df, min_length=2)
-#
-#        assert "T1" not in cleaned["transaction_id"].values
-#        assert "T2" in cleaned["transaction_id"].values
-#        assert "T3" in cleaned["transaction_id"].values
-#
-#    def test_clean_sequential_removes_duplicates(self, transformer):
-#        """
-#        Test duplicate removal in sequential data.
-#        """
-#        df = pd.DataFrame(
-#            {"user_id": ["U1", "U1", "U1", "U1"], "item": ["A", "B", "A", "C"]}
-#        )
-#        cleaned = transformer.clean(df, remove_duplicates=True, data_type="sequential")
-#
-#        assert len(cleaned) == 3
-#
-#    def test_binarize_basic(self, transformer):
-#        """
-#        Test basic binarization of transactions.
-#        """
-#        df = pd.DataFrame(
-#            {
-#                "transaction_id": ["T1", "T1", "T1", "T2", "T2"],
-#                "item": ["Bread", "Milk", "Butter", "Bread", "Milk"],
-#            }
-#        )
-#        binary_matrix = transformer.binarize(df, "transaction_id", "item")
-#
-#        assert binary_matrix.shape == (2, 3)
-#        assert "Bread" in binary_matrix.columns
-#        assert "Milk" in binary_matrix.columns
-#        assert "Butter" in binary_matrix.columns
-#
-#    def test_binarize_values_correct(self, transformer):
-#        """
-#        Test that binary matrix values are correct.
-#        """
-#        df = pd.DataFrame(
-#            {"transaction_id": ["T1", "T1", "T2"], "item": ["A", "B", "A"]}
-#        )
-#        binary_matrix = transformer.binarize(df, "transaction_id", "item")
-#
-#        assert binary_matrix.loc["T1", "A"] == 1
-#        assert binary_matrix.loc["T1", "B"] == 1
-#        assert binary_matrix.loc["T2", "A"] == 1
-#        assert binary_matrix.loc["T2", "B"] == 0
-#
-#    def test_binarize_sorted_columns(self, transformer):
-#        """
-#        Test that binary matrix columns are sorted alphabetically.
-#        """
-#        df = pd.DataFrame(
-#            {"transaction_id": ["T1", "T1", "T1"], "item": ["Zebra", "Apple", "Mango"]}
-#        )
-#        binary_matrix = transformer.binarize(df, "transaction_id", "item")
-#
-#        columns = list(binary_matrix.columns)
-#        assert columns == sorted(columns)
-#
-#    def test_binarize_missing_column(self, transformer):
-#        """
-#        Test error handling for missing columns.
-#        """
-#        df = pd.DataFrame({"transaction_id": ["T1"], "item": ["A"]})
-#
-#        with pytest.raises(ValueError):
-#            transformer.binarize(df, "nonexistent", "item")
-#
-#    def test_binarize_with_duplicates(self, transformer):
-#        """
-#        Test binarization handles duplicate items correctly.
-#        """
-#        df = pd.DataFrame(
-#            {"transaction_id": ["T1", "T1", "T1"], "item": ["A", "A", "B"]}
-#        )
-#        binary_matrix = transformer.binarize(df, "transaction_id", "item")
-#
-#        assert binary_matrix.loc["T1", "A"] == 1
-#        assert binary_matrix.loc["T1", "B"] == 1
-#
-#    def test_aggregate_transactional(self, transformer):
-#        """
-#        Test aggregation of transactional data.
-#        """
-#        df = pd.DataFrame(
-#            {
-#                "transaction_id": ["T1", "T1", "T1", "T2", "T2"],
-#                "product": ["Bread", "Milk", "Butter", "Bread", "Milk"],
-#            }
-#        )
-#        aggregated = transformer.aggregate(
-#            df, "transaction_id", "product", "transactional"
-#        )
-#
-#        assert len(aggregated) == 2
-#        assert "items" in aggregated.columns
-#        assert set(aggregated.loc[0, "items"]) == {"Bread", "Milk", "Butter"}
-#
-#    def test_aggregate_sequential(self, transformer):
-#        """
-#        Test aggregation of sequential data.
-#        """
-#        df = pd.DataFrame(
-#            {
-#                "user_id": ["U1", "U1", "U1", "U2", "U2"],
-#                "time": [1, 2, 3, 1, 2],
-#                "event": ["A", "B", "C", "X", "Y"],
-#            }
-#        )
-#        aggregated = transformer.aggregate(
-#            df, "user_id", "event", "sequential", order_by_column="time"
-#        )
-#
-#        assert len(aggregated) == 2
-#        assert "sequence" in aggregated.columns
-#        assert aggregated.loc[0, "sequence"] == ["A", "B", "C"]
-#        assert aggregated.loc[1, "sequence"] == ["X", "Y"]
-#
-#    def test_aggregate_preserves_order(self, transformer):
-#        """
-#        Test that sequential aggregation preserves order.
-#        """
-#        df = pd.DataFrame(
-#            {
-#                "user_id": ["U1", "U1", "U1"],
-#                "timestamp": [3, 1, 2],
-#                "action": ["C", "A", "B"],
-#            }
-#        )
-#        aggregated = transformer.aggregate(
-#            df, "user_id", "action", "sequential", order_by_column="timestamp"
-#        )
-#
-#        assert aggregated.loc[0, "sequence"] == ["A", "B", "C"]
-#
-#    def test_aggregate_removes_duplicates_transactional(self, transformer):
-#        """
-#        Test that transactional aggregation removes duplicates.
-#        """
-#        df = pd.DataFrame(
-#            {"transaction_id": ["T1", "T1", "T1"], "item": ["A", "B", "A"]}
-#        )
-#        aggregated = transformer.aggregate(
-#            df, "transaction_id", "item", "transactional"
-#        )
-#
-#        assert len(aggregated.loc[0, "items"]) == 2
-#        assert set(aggregated.loc[0, "items"]) == {"A", "B"}
-#
-#    def test_aggregate_invalid_data_type(self, transformer):
-#        """
-#        Test error handling for invalid data type.
-#        """
-#        df = pd.DataFrame({"id": ["1"], "item": ["A"]})
-#
-#        with pytest.raises(ValueError):
-#            transformer.aggregate(df, "id", "item", "invalid_type")
-#
-#    def test_aggregate_missing_order_column_sequential(self, transformer):
-#        """
-#        Test error when order column is missing for sequential data.
-#        """
-#        df = pd.DataFrame({"user_id": ["U1"], "event": ["A"]})
-#
-#        with pytest.raises(ValueError):
-#            transformer.aggregate(df, "user_id", "event", "sequential")
-#
-#    def test_aggregate_empty_dataframe(self, transformer):
-#        """
-#        Test aggregation with empty DataFrame.
-#        """
-#        df = pd.DataFrame({"transaction_id": [], "item": []})
-#        aggregated = transformer.aggregate(
-#            df, "transaction_id", "item", "transactional"
-#        )
-#
-#        assert len(aggregated) == 0
-#
-#    def test_encode_items_basic(self, transformer):
-#        """
-#        Test basic item encoding.
-#        """
-#        transactions = [["a", "b", "c"], ["a", "c"], ["b", "c"]]
-#        encoded, mapping = transformer.encode_items(transactions)
-#
-#        assert len(encoded) == 3
-#        assert len(mapping) == 3
-#        assert all(isinstance(item, int) for trans in encoded for item in trans)
-#
-#    def test_encode_items_consistent_mapping(self, transformer):
-#        """
-#        Test that encoding mapping is consistent.
-#        """
-#        transactions = [["a", "b"], ["b", "c"]]
-#        encoded, mapping = transformer.encode_items(transactions)
-#
-#        b_code_1 = encoded[0][1]
-#        b_code_2 = encoded[1][0]
-#        assert b_code_1 == b_code_2
-#
-#    def test_encode_items_preserves_structure(self, transformer):
-#        """
-#        Test that encoding preserves transaction structure.
-#        """
-#        transactions = [["a", "b", "c"], ["a"]]
-#        encoded, mapping = transformer.encode_items(transactions)
-#
-#        assert len(encoded[0]) == 3
-#        assert len(encoded[1]) == 1
-#
-#    def test_encode_items_sorted_mapping(self, transformer):
-#        """
-#        Test that items are encoded in sorted order.
-#        """
-#        transactions = [["z", "a", "m"]]
-#        encoded, mapping = transformer.encode_items(transactions)
-#
-#        items = [mapping[i] for i in sorted(mapping.keys())]
-#        assert items == sorted(items)
-#
-#    def test_encode_items_empty(self, transformer):
-#        """
-#        Test encoding with empty transactions.
-#        """
-#        transactions = []
-#        encoded, mapping = transformer.encode_items(transactions)
-#
-#        assert len(encoded) == 0
-#        assert len(mapping) == 0
-#
-#    def test_encode_items_stores_mapping(self, transformer):
-#        """
-#        Test that encoder stores item mapping internally.
-#        """
-#        transactions = [["a", "b", "c"]]
-#        encoded, mapping = transformer.encode_items(transactions)
-#
-#        assert transformer.item_mapping == mapping
-#        assert len(transformer.item_mapping) == 3
-#
-#    def test_encode_items_large_dataset(self, transformer):
-#        """
-#        Test encoding with large number of items.
-#        """
-#        transactions = [[f"item_{i}" for i in range(100)] for _ in range(10)]
-#        encoded, mapping = transformer.encode_items(transactions)
-#
-#        assert len(mapping) == 100
-#        assert all(len(trans) == 100 for trans in encoded)
-#
+        assert list(result["position"]) == [2, 3]
+        assert list(result["item"]) == ["b", "C"]
+        assert list(result["category"]) == ["1", "2"]

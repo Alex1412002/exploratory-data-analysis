@@ -54,6 +54,15 @@ class CleanInvalidDataFrameError(DataCleaningError):
         super().__init__(message, 604)
 
 
+class CleanInvalidRequestError(DataCleaningError):
+    """
+    Raised when request structure is invalid
+    """
+
+    def __init__(self, message: str = "Invalid request structure"):
+        super().__init__(message, 605)
+
+
 class DataAggregationError(Exception):
     """
     Base exception for data aggregation errors

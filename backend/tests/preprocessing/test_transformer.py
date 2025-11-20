@@ -2,12 +2,16 @@ import pytest
 import pandas as pd
 
 from src.preprocessing.transformer import DataTransformer
-from src.api.models import CleanRequest, AggregateRequest
+from src.api.models import CleanRequest, AggregateRequest, BinarizeRequest
 from src.api.error_codes import (
     AggregateInvalidRequestError,
     AggregateMissingColumnError,
     AggregateInvalidDataTypeError,
     AggregateInvalidDataFrameError,
+    BinarizeInvalidDataFrameError,
+    BinarizeInvalidRequestError,
+    BinarizeInvalidDataTypeError,
+    BinarizeMissingColumnError,
 )
 
 
@@ -1619,3 +1623,525 @@ class TestDataTransformerAggregate:
         assert len(result) == 1
         t1_items = result[result["transaction_id"] == "T1"]["item"].iloc[0]
         assert set(t1_items) == {"milk", "butter", "bread"}
+
+
+class TestDataTransformerBinarize:
+    """
+    Test DataTransformer binarize functionality with transactional and sequential data.
+    """
+
+    @pytest.fixture
+    def transformer(self):
+        """
+        Create DataTransformer instance.
+        """
+        return DataTransformer()
+
+    @pytest.fixture
+    def transactional_data_aggregated(self):
+        """
+        Fixture for aggregated transactional data (ready for binarization).
+        """
+        return pd.DataFrame(
+            {
+                "transaction_id": ["T1", "T2", "T3", "T4"],
+                "item": [
+                    ["milk", "bread", "butter"],
+                    ["milk", "eggs"],
+                    ["bread", "butter", "cheese"],
+                    ["milk", "bread"],
+                ],
+            }
+        )
+
+    @pytest.fixture
+    def transactional_data_simple(self):
+        """
+        Fixture for simple transactional data (non-aggregated).
+        """
+        return pd.DataFrame(
+            {
+                "transaction_id": ["T1", "T1", "T1", "T2", "T2", "T3", "T3", "T3"],
+                "item": [
+                    "milk",
+                    "bread",
+                    "butter",
+                    "milk",
+                    "eggs",
+                    "bread",
+                    "butter",
+                    "cheese",
+                ],
+            }
+        )
+
+    @pytest.fixture
+    def sequential_data_aggregated(self):
+        """
+        Fixture for aggregated sequential data.
+        """
+        return pd.DataFrame(
+            {
+                "sequence_id": ["S1", "S2", "S3"],
+                "item": [
+                    ["login", "view", "purchase"],
+                    ["login", "logout"],
+                    ["view", "purchase"],
+                ],
+            }
+        )
+
+    @pytest.fixture
+    def sequential_data_simple(self):
+        """
+        Fixture for simple sequential data (non-aggregated).
+        """
+        return pd.DataFrame(
+            {
+                "sequence_id": ["S1", "S1", "S1", "S2", "S2", "S3", "S3"],
+                "item": [
+                    "login",
+                    "view",
+                    "purchase",
+                    "login",
+                    "logout",
+                    "view",
+                    "purchase",
+                ],
+            }
+        )
+
+    def test_transactional_binarize_simple(
+        self, transformer, transactional_data_simple
+    ):
+        """
+        Test binarizing simple transactional data.
+        """
+        request = BinarizeRequest(
+            bucket_name="test",
+            file_path="test",
+            data_type="transactional",
+            transaction_column="transaction_id",
+            items_columns=["item"],
+        )
+
+        result = transformer.binarize(transactional_data_simple, request)
+
+        # should have 3 transactions as rows
+        assert len(result) == 3
+        assert "transaction_id" in result.columns
+
+        # check that all unique items are columns
+        unique_items = transactional_data_simple["item"].unique()
+        for item in unique_items:
+            assert item in result.columns
+
+        # check binary values
+        assert result.select_dtypes(include=["int64", "int32"]).shape[1] > 0
+
+    def test_transactional_binarize_aggregated(
+        self, transformer, transactional_data_aggregated
+    ):
+        """
+        Test binarizing aggregated transactional data (with list items).
+        """
+        request = BinarizeRequest(
+            bucket_name="test",
+            file_path="test",
+            data_type="transactional",
+            transaction_column="transaction_id",
+            items_columns=["item"],
+        )
+
+        result = transformer.binarize(transactional_data_aggregated, request)
+
+        # should have 4 transactions
+        assert len(result) == 4
+        assert "transaction_id" in result.columns
+
+        # check T1 has milk, bread, butter
+        t1_row = result[result["transaction_id"] == "T1"].iloc[0]
+        assert t1_row["milk"] == 1
+        assert t1_row["bread"] == 1
+        assert t1_row["butter"] == 1
+
+        # check T2 has milk and eggs but not bread
+        t2_row = result[result["transaction_id"] == "T2"].iloc[0]
+        assert t2_row["milk"] == 1
+        assert t2_row["eggs"] == 1
+        if "bread" in result.columns:
+            assert t2_row["bread"] == 0
+
+    def test_sequential_binarize_simple(self, transformer, sequential_data_simple):
+        """
+        Test binarizing simple sequential data.
+        """
+
+        request = BinarizeRequest(
+            bucket_name="test",
+            file_path="test",
+            data_type="sequential",
+            sequence_column="sequence_id",
+            items_columns=["item"],
+        )
+
+        result = transformer.binarize(sequential_data_simple, request)
+
+        # should have 3 sequences
+        assert len(result) == 3
+        assert "sequence_id" in result.columns
+
+        # check that all unique items are columns
+        unique_items = sequential_data_simple["item"].unique()
+        for item in unique_items:
+            assert item in result.columns
+
+    def test_transactional_binarize_empty_dataframe(self, transformer):
+        """
+        Test that binarize raises error for empty dataframe.
+        """
+        request = BinarizeRequest(
+            bucket_name="test",
+            file_path="test",
+            data_type="transactional",
+            transaction_column="transaction_id",
+            items_columns=["item"],
+        )
+
+        empty_df = pd.DataFrame()
+
+        with pytest.raises(BinarizeInvalidDataFrameError):
+            transformer.binarize(empty_df, request)
+
+    def test_transactional_binarize_none_dataframe(self, transformer):
+        """
+        Test that binarize raises error for None dataframe.
+        """
+        request = BinarizeRequest(
+            bucket_name="test",
+            file_path="test",
+            data_type="transactional",
+            transaction_column="transaction_id",
+            items_columns=["item"],
+        )
+
+        with pytest.raises(BinarizeInvalidDataFrameError):
+            transformer.binarize(None, request)
+
+    def test_transactional_binarize_none_request(
+        self, transformer, transactional_data_simple
+    ):
+        """
+        Test that binarize raises error for None request.
+        """
+        with pytest.raises(BinarizeInvalidRequestError):
+            transformer.binarize(transactional_data_simple, None)
+
+    def test_transactional_binarize_invalid_data_type(
+        self, transformer, transactional_data_simple
+    ):
+        """
+        Test that binarize raises error for invalid data_type.
+        """
+        request = BinarizeRequest(
+            bucket_name="test",
+            file_path="test",
+            data_type="invalid_type",
+            transaction_column="transaction_id",
+            items_columns=["item"],
+        )
+
+        with pytest.raises(BinarizeInvalidDataTypeError):
+            transformer.binarize(transactional_data_simple, request)
+
+    def test_transactional_binarize_missing_transaction_column(
+        self, transformer, transactional_data_simple
+    ):
+        """
+        Test that binarize raises error when transaction_column is missing.
+        """
+        request = BinarizeRequest(
+            bucket_name="test",
+            file_path="test",
+            data_type="transactional",
+            transaction_column=None,
+            items_columns=["item"],
+        )
+
+        with pytest.raises(BinarizeInvalidRequestError):
+            transformer.binarize(transactional_data_simple, request)
+
+    def test_sequential_binarize_missing_sequence_column(
+        self, transformer, sequential_data_simple
+    ):
+        """
+        Test that binarize raises error when sequence_column is missing for sequential data.
+        """
+        request = BinarizeRequest(
+            bucket_name="test",
+            file_path="test",
+            data_type="sequential",
+            sequence_column=None,
+            items_columns=["item"],
+        )
+
+        with pytest.raises(BinarizeInvalidRequestError):
+            transformer.binarize(sequential_data_simple, request)
+
+    def test_transactional_binarize_column_not_in_dataframe(
+        self, transformer, transactional_data_simple
+    ):
+        """
+        Test that binarize raises error when specified column doesn't exist.
+        """
+        request = BinarizeRequest(
+            bucket_name="test",
+            file_path="test",
+            data_type="transactional",
+            transaction_column="nonexistent_column",
+            items_columns=["item"],
+        )
+
+        with pytest.raises(BinarizeMissingColumnError):
+            transformer.binarize(transactional_data_simple, request)
+
+    def test_transactional_binarize_item_column_not_in_dataframe(
+        self, transformer, transactional_data_simple
+    ):
+        """
+        Test that binarize raises error when item column doesn't exist.
+        """
+        request = BinarizeRequest(
+            bucket_name="test",
+            file_path="test",
+            data_type="transactional",
+            transaction_column="transaction_id",
+            items_columns=["nonexistent_item"],
+        )
+
+        with pytest.raises(BinarizeMissingColumnError):
+            transformer.binarize(transactional_data_simple, request)
+
+    def test_transactional_binarize_no_items_columns_with_item_column(
+        self, transformer
+    ):
+        """
+        Test that binarize uses 'item' column when items_columns is empty.
+        """
+        df = pd.DataFrame(
+            {
+                "transaction_id": ["T1", "T1", "T2"],
+                "item": ["milk", "butter", "eggs"],
+            }
+        )
+
+        request = BinarizeRequest(
+            bucket_name="test",
+            file_path="test",
+            data_type="transactional",
+            transaction_column="transaction_id",
+            items_columns=[],  # empty items_columns
+        )
+
+        result = transformer.binarize(df, request)
+
+        assert len(result) == 2
+        assert "transaction_id" in result.columns
+
+    def test_transactional_binarize_no_items_columns_without_item_column(
+        self, transformer
+    ):
+        """
+        Test that binarize raises error when items_columns is empty and no 'item' column exists.
+        """
+        df = pd.DataFrame(
+            {
+                "transaction_id": ["T1", "T1", "T2"],
+                "product": ["milk", "butter", "eggs"],
+            }
+        )
+
+        request = BinarizeRequest(
+            bucket_name="test",
+            file_path="test",
+            data_type="transactional",
+            transaction_column="transaction_id",
+            items_columns=[],  # empty items_columns, no 'item' column
+        )
+
+        with pytest.raises(BinarizeInvalidRequestError):
+            transformer.binarize(df, request)
+
+    def test_transactional_binarize_all_zeros_and_ones(
+        self, transformer, transactional_data_simple
+    ):
+        """
+        Test that binary matrix contains only 0s and 1s.
+        """
+        request = BinarizeRequest(
+            bucket_name="test",
+            file_path="test",
+            data_type="transactional",
+            transaction_column="transaction_id",
+            items_columns=["item"],
+        )
+
+        result = transformer.binarize(transactional_data_simple, request)
+
+        # get only numeric columns (excluding transaction_id)
+        numeric_cols = result.select_dtypes(include=["int64", "int32"]).columns
+
+        for col in numeric_cols:
+            if col != "transaction_id":
+                assert result[col].isin([0, 1]).all(), (
+                    f"Column {col} contains values other than 0 or 1"
+                )
+
+    def test_transactional_binarize_correct_values(self, transformer):
+        """
+        Test that binary matrix has correct values for known data.
+        """
+        df = pd.DataFrame(
+            {
+                "transaction_id": ["T1", "T1", "T2", "T2", "T3"],
+                "item": ["milk", "bread", "milk", "eggs", "bread"],
+            }
+        )
+
+        request = BinarizeRequest(
+            bucket_name="test",
+            file_path="test",
+            data_type="transactional",
+            transaction_column="transaction_id",
+            items_columns=["item"],
+        )
+
+        result = transformer.binarize(df, request)
+
+        assert len(result) == 3
+
+        # T1 should have milk and bread
+        t1 = result[result["transaction_id"] == "T1"].iloc[0]
+        assert t1["milk"] == 1
+        assert t1["bread"] == 1
+        assert t1["eggs"] == 0
+
+        # T2 should have milk and eggs
+        t2 = result[result["transaction_id"] == "T2"].iloc[0]
+        assert t2["milk"] == 1
+        assert t2["eggs"] == 1
+        assert t2["bread"] == 0
+
+        # T3 should have only bread
+        t3 = result[result["transaction_id"] == "T3"].iloc[0]
+        assert t3["bread"] == 1
+        assert t3["milk"] == 0
+        assert t3["eggs"] == 0
+
+    def test_transactional_binarize_multiple_item_columns(self, transformer):
+        """
+        Test binarizing with multiple item columns.
+        """
+        df = pd.DataFrame(
+            {
+                "transaction_id": ["T1", "T1", "T2"],
+                "item": ["milk", "bread", "eggs"],
+                "category": ["dairy", "bakery", "protein"],
+            }
+        )
+
+        request = BinarizeRequest(
+            bucket_name="test",
+            file_path="test",
+            data_type="transactional",
+            transaction_column="transaction_id",
+            items_columns=["item", "category"],
+        )
+
+        result = transformer.binarize(df, request)
+
+        assert len(result) == 2
+        assert "transaction_id" in result.columns
+
+    def test_sequential_binarize_correct_values(self, transformer):
+        """
+        Test that sequential binarization works correctly.
+        """
+        df = pd.DataFrame(
+            {
+                "sequence_id": ["S1", "S1", "S2", "S2"],
+                "item": ["login", "view", "login", "purchase"],
+            }
+        )
+
+        request = BinarizeRequest(
+            bucket_name="test",
+            file_path="test",
+            data_type="sequential",
+            sequence_column="sequence_id",
+            items_columns=["item"],
+        )
+
+        result = transformer.binarize(df, request)
+
+        assert len(result) == 2
+
+        # S1 should have login and view
+        s1 = result[result["sequence_id"] == "S1"].iloc[0]
+        assert s1["login"] == 1
+        assert s1["view"] == 1
+
+        # S2 should have login and purchase
+        s2 = result[result["sequence_id"] == "S2"].iloc[0]
+        assert s2["login"] == 1
+        assert s2["purchase"] == 1
+
+    def test_transactional_binarize_single_transaction(self, transformer):
+        """
+        Test binarizing data with a single transaction.
+        """
+        df = pd.DataFrame(
+            {
+                "transaction_id": ["T1", "T1", "T1"],
+                "item": ["milk", "butter", "bread"],
+            }
+        )
+
+        request = BinarizeRequest(
+            bucket_name="test",
+            file_path="test",
+            data_type="transactional",
+            transaction_column="transaction_id",
+            items_columns=["item"],
+        )
+
+        result = transformer.binarize(df, request)
+
+        assert len(result) == 1
+        assert result.iloc[0]["milk"] == 1
+        assert result.iloc[0]["butter"] == 1
+        assert result.iloc[0]["bread"] == 1
+
+    def test_transactional_binarize_duplicate_items_same_transaction(self, transformer):
+        """
+        Test that duplicate items in the same transaction result in 1 (not 2).
+        """
+        df = pd.DataFrame(
+            {
+                "transaction_id": ["T1", "T1", "T1"],
+                "item": ["milk", "milk", "milk"],
+            }
+        )
+
+        request = BinarizeRequest(
+            bucket_name="test",
+            file_path="test",
+            data_type="transactional",
+            transaction_column="transaction_id",
+            items_columns=["item"],
+        )
+
+        result = transformer.binarize(df, request)
+
+        assert len(result) == 1
+        assert result.iloc[0]["milk"] == 1  # should be 1, not 3

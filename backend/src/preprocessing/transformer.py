@@ -15,12 +15,14 @@ from src.api.error_codes import (
     AggregateMissingColumnError,
     AggregateInvalidDataTypeError,
     AggregateGroupingError,
-    # BinarizeInvalidDataFrameError,
-    # BinarizeMissingColumnError,
-    # BinarizePivotError,
+    BinarizeInvalidDataFrameError,
+    BinarizeMissingColumnError,
+    BinarizePivotError,
+    BinarizeInvalidDataTypeError,
+    BinarizeInvalidRequestError,
 )
 
-from src.api.models import CleanRequest, AggregateRequest
+from src.api.models import CleanRequest, AggregateRequest, BinarizeRequest
 
 
 class DataTransformer:
@@ -476,9 +478,7 @@ class DataTransformer:
         except Exception as e:
             raise AggregateGroupingError(f"Failed to group data: {str(e)}")
 
-    def binarize(
-        self, dataframe: pd.DataFrame, transaction_column: str, item_columns: list[str]
-    ):
+    def binarize(self, dataframe: pd.DataFrame, request: BinarizeRequest):
         """
         Create binary matrix from transactions.
 
@@ -490,20 +490,47 @@ class DataTransformer:
         if dataframe is None or dataframe.empty:
             raise BinarizeInvalidDataFrameError("DataFrame is None or empty")
 
-        try:
-            if transaction_column not in dataframe.columns:
-                raise BinarizeMissingColumnError(
-                    f"Column '{transaction_column}' not found in DataFrame"
-                )
-        except BinarizeMissingColumnError:
-            raise
-        except Exception as e:
-            raise BinarizeMissingColumnError(
-                f"Error validating transaction column: {str(e)}"
-            )
+        if request is None:
+            raise BinarizeInvalidRequestError("Request is None")
 
         try:
-            for col in item_columns:
+            dataframe = dataframe.copy()
+        except Exception as e:
+            raise BinarizeInvalidDataFrameError(f"Failed to copy dataframe: {str(e)}")
+
+        if request.data_type not in ["transactional", "sequential"]:
+            raise BinarizeInvalidDataTypeError(
+                f"data_type must be 'transactional' or 'sequential', got '{request.data_type}'"
+            )
+
+        if request.data_type == "transactional":
+            group_column = request.transaction_column
+            if group_column is None:
+                raise BinarizeInvalidRequestError(
+                    "transaction_column is required for transactional data"
+                )
+        else:
+            group_column = request.sequence_column
+            if group_column is None:
+                raise BinarizeInvalidRequestError(
+                    "sequence_column is required for sequential data"
+                )
+
+        items_columns = request.items_columns if request.items_columns else []
+        if not items_columns:
+            if "item" in dataframe.columns:
+                items_columns = ["item"]
+            else:
+                raise BinarizeInvalidRequestError(
+                    "No items_columns specified and no 'item' column found in dataframe"
+                )
+
+        try:
+            if group_column not in dataframe.columns:
+                raise BinarizeMissingColumnError(
+                    f"Column '{group_column}' not found in DataFrame"
+                )
+            for col in items_columns:
                 if col not in dataframe.columns:
                     raise BinarizeMissingColumnError(
                         f"Column '{col}' not found in DataFrame"
@@ -511,22 +538,22 @@ class DataTransformer:
         except BinarizeMissingColumnError:
             raise
         except Exception as e:
-            raise BinarizeMissingColumnError(f"Error validating item columns: {str(e)}")
+            raise BinarizeMissingColumnError(f"Error validating columns: {str(e)}")
 
-        return self._create_binary_matrix(dataframe, transaction_column, item_columns)
+        return self._create_binary_matrix(dataframe, group_column, items_columns)
 
     def _create_binary_matrix(
-        self, dataframe: pd.DataFrame, transaction_column: str, item_columns: list[str]
+        self, dataframe: pd.DataFrame, group_column: str, items_columns: list[str]
     ):
         """
         Create binary matrix using pivot table.
         """
         try:
-            columns_to_select = [transaction_column] + list(item_columns)
+            columns_to_select = [group_column] + list(items_columns)
             dataframe_copy = dataframe[columns_to_select].copy()
 
             # check if item columns contain lists and explode them
-            for item_col in item_columns:
+            for item_col in items_columns:
                 if dataframe_copy[item_col].apply(lambda x: isinstance(x, list)).any():
                     # explode the list to have one row per item
                     dataframe_copy = dataframe_copy.explode(item_col)
@@ -538,16 +565,19 @@ class DataTransformer:
             dataframe_copy["presence"] = 1
 
             binary_matrix = dataframe_copy.pivot_table(
-                index=transaction_column,
-                columns=item_columns,
+                index=group_column,
+                columns=items_columns,
                 values="presence",
                 aggfunc="max",
                 fill_value=0,
             )
 
             binary_matrix = binary_matrix.astype(int)
+
             # sort columns alphabetically for consistency
             binary_matrix = binary_matrix.sort_index(axis=1)
+
+            binary_matrix = binary_matrix.reset_index()
 
             return binary_matrix
         except BinarizePivotError:

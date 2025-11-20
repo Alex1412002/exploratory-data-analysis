@@ -1622,3 +1622,582 @@ class TestAggregateEndpointIntegration:
             # check that sequence is in correct order
             sample = data["sample_data"][0]
             assert sample["item"] == ["login", "view", "purchase", "logout"]
+
+
+class TestBinarizeEndpointIntegration:
+    @pytest.fixture
+    def client(self):
+        """
+        Create FastAPI test client.
+        """
+        return TestClient(app)
+
+    @pytest.fixture
+    def transactional_data(self):
+        """
+        Sample transactional data ready for binarization.
+        """
+        return pd.DataFrame(
+            {
+                "transaction_id": ["T1", "T1", "T1", "T2", "T2", "T3", "T3", "T3"],
+                "item": [
+                    "milk",
+                    "bread",
+                    "butter",
+                    "milk",
+                    "eggs",
+                    "bread",
+                    "butter",
+                    "cheese",
+                ],
+            }
+        )
+
+    @pytest.fixture
+    def sequential_data(self):
+        """
+        Sample sequential data ready for binarization.
+        """
+        return pd.DataFrame(
+            {
+                "sequence_id": ["S1", "S1", "S1", "S2", "S2", "S3", "S3"],
+                "item": [
+                    "login",
+                    "view",
+                    "purchase",
+                    "login",
+                    "logout",
+                    "view",
+                    "purchase",
+                ],
+            }
+        )
+
+    @pytest.fixture
+    def mock_minio_with_transactional_data(self, transactional_data):
+        """
+        Mock MinIO with transactional data ready for binarization.
+        """
+
+        def _mock():
+            mock_instance = Mock()
+            mock_instance.file_exists.return_value = True
+
+            csv_buffer = BytesIO()
+            transactional_data.to_csv(csv_buffer, index=False)
+            csv_buffer.seek(0)
+
+            mock_instance.get_file.return_value = csv_buffer
+            mock_instance.put_file.return_value = None
+
+            mock_minio_class = MagicMock()
+            mock_minio_class.return_value = mock_instance
+
+            return mock_minio_class, mock_instance
+
+        return _mock
+
+    @pytest.fixture
+    def mock_minio_with_sequential_data(self, sequential_data):
+        """
+        Mock MinIO with sequential data ready for binarization.
+        """
+
+        def _mock():
+            mock_instance = Mock()
+            mock_instance.file_exists.return_value = True
+
+            csv_buffer = BytesIO()
+            sequential_data.to_csv(csv_buffer, index=False)
+            csv_buffer.seek(0)
+
+            mock_instance.get_file.return_value = csv_buffer
+            mock_instance.put_file.return_value = None
+
+            mock_minio_class = MagicMock()
+            mock_minio_class.return_value = mock_instance
+
+            return mock_minio_class, mock_instance
+
+        return _mock
+
+    def test_binarize_endpoint_transactional_success(
+        self, client, mock_minio_with_transactional_data
+    ):
+        """
+        Test successful binarization of transactional data.
+        """
+        mock_minio_class, mock_instance = mock_minio_with_transactional_data()
+
+        with (
+            patch("src.api.preprocessing.MinioClient", mock_minio_class),
+            patch("src.api.utils.MinioClient", mock_minio_class),
+        ):
+            request_data = {
+                "bucket_name": "eda",
+                "file_path": "aggregated/transactions_aggregated.csv",
+                "data_type": "transactional",
+                "file_type": "csv",
+                "transaction_column": "transaction_id",
+                "items_columns": ["item"],
+            }
+
+            response = client.post("/preprocessing/binarize", json=request_data)
+
+            assert response.status_code == 200
+            data = response.json()
+
+            # verify response structure
+            assert data["success"] is True
+            assert "binarized_file_path" in data
+            assert "statistics" in data
+            assert "sample_data" in data
+
+            # should have 3 transactions
+            assert data["statistics"]["row_count"] == 3
+            assert data["statistics"]["column_count"] > 0
+
+    def test_binarize_endpoint_sequential_success(
+        self, client, mock_minio_with_sequential_data
+    ):
+        """
+        Test successful binarization of sequential data.
+        """
+        mock_minio_class, mock_instance = mock_minio_with_sequential_data()
+
+        with (
+            patch("src.api.preprocessing.MinioClient", mock_minio_class),
+            patch("src.api.utils.MinioClient", mock_minio_class),
+        ):
+            request_data = {
+                "bucket_name": "eda",
+                "file_path": "aggregated/sequences_aggregated.csv",
+                "data_type": "sequential",
+                "file_type": "csv",
+                "sequence_column": "sequence_id",
+                "items_columns": ["item"],
+            }
+
+            response = client.post("/preprocessing/binarize", json=request_data)
+
+            assert response.status_code == 200
+            data = response.json()
+
+            # verify response structure
+            assert data["success"] is True
+            assert "binarized_file_path" in data
+            assert "statistics" in data
+            assert "sample_data" in data
+
+            # should have 3 sequences
+            assert data["statistics"]["row_count"] == 3
+
+    def test_binarize_endpoint_file_not_found(self, client):
+        """
+        Test binarize endpoint with non-existent file (404 error).
+        """
+        with (
+            patch("src.api.preprocessing.MinioClient") as mock_minio_class,
+            patch("src.api.utils.MinioClient") as mock_utils_minio,
+        ):
+            mock_instance = Mock()
+            mock_instance.file_exists.return_value = False
+            mock_minio_class.return_value = mock_instance
+            mock_utils_minio.return_value = mock_instance
+
+            request_data = {
+                "bucket_name": "eda",
+                "file_path": "nonexistent/file.csv",
+                "data_type": "transactional",
+                "file_type": "csv",
+                "transaction_column": "transaction_id",
+                "items_columns": ["item"],
+            }
+
+            response = client.post("/preprocessing/binarize", json=request_data)
+
+            assert response.status_code == 404
+            assert "Non existent file" in response.json()["detail"]
+
+    def test_binarize_endpoint_error_610_empty_dataframe(self, client):
+        """
+        Test error 610: BinarizeInvalidDataFrameError (empty dataframe).
+        """
+        # create empty dataframe with columns but no rows
+        empty_df = pd.DataFrame(columns=["transaction_id", "item"])
+
+        with (
+            patch("src.api.preprocessing.MinioClient") as mock_minio_class,
+            patch("src.api.utils.MinioClient") as mock_utils_minio,
+        ):
+            mock_instance = Mock()
+            mock_instance.file_exists.return_value = True
+
+            csv_buffer = BytesIO()
+            empty_df.to_csv(csv_buffer, index=False)
+            csv_buffer.seek(0)
+
+            mock_instance.get_file.return_value = csv_buffer
+            mock_instance.put_file.return_value = None
+            mock_minio_class.return_value = mock_instance
+            mock_utils_minio.return_value = mock_instance
+
+            request_data = {
+                "bucket_name": "eda",
+                "file_path": "aggregated/empty.csv",
+                "data_type": "transactional",
+                "file_type": "csv",
+                "transaction_column": "transaction_id",
+                "items_columns": ["item"],
+            }
+
+            response = client.post("/preprocessing/binarize", json=request_data)
+
+            assert response.status_code == 610
+            assert "empty" in response.json()["detail"].lower()
+
+    def test_binarize_endpoint_error_611_missing_column(self, client):
+        """
+        Test error 611: BinarizeMissingColumnError (column not found).
+        """
+        df = pd.DataFrame(
+            {
+                "transaction_id": ["T1", "T1", "T2"],
+                "item": ["bread", "milk", "eggs"],
+            }
+        )
+
+        with (
+            patch("src.api.preprocessing.MinioClient") as mock_minio_class,
+            patch("src.api.utils.MinioClient") as mock_utils_minio,
+        ):
+            mock_instance = Mock()
+            mock_instance.file_exists.return_value = True
+
+            csv_buffer = BytesIO()
+            df.to_csv(csv_buffer, index=False)
+            csv_buffer.seek(0)
+
+            mock_instance.get_file.return_value = csv_buffer
+            mock_instance.put_file.return_value = None
+            mock_minio_class.return_value = mock_instance
+            mock_utils_minio.return_value = mock_instance
+
+            request_data = {
+                "bucket_name": "eda",
+                "file_path": "aggregated/data.csv",
+                "data_type": "transactional",
+                "file_type": "csv",
+                "transaction_column": "nonexistent_column",  # wrong column
+                "items_columns": ["item"],
+            }
+
+            response = client.post("/preprocessing/binarize", json=request_data)
+
+            assert response.status_code == 611
+            assert "column" in response.json()["detail"].lower()
+            assert "not found" in response.json()["detail"].lower()
+
+    def test_binarize_endpoint_error_611_missing_item_column(self, client):
+        """
+        Test error 611: BinarizeMissingColumnError (item column not found).
+        """
+        df = pd.DataFrame(
+            {
+                "transaction_id": ["T1", "T1", "T2"],
+                "item": ["bread", "milk", "eggs"],
+            }
+        )
+
+        with (
+            patch("src.api.preprocessing.MinioClient") as mock_minio_class,
+            patch("src.api.utils.MinioClient") as mock_utils_minio,
+        ):
+            mock_instance = Mock()
+            mock_instance.file_exists.return_value = True
+
+            csv_buffer = BytesIO()
+            df.to_csv(csv_buffer, index=False)
+            csv_buffer.seek(0)
+
+            mock_instance.get_file.return_value = csv_buffer
+            mock_instance.put_file.return_value = None
+            mock_minio_class.return_value = mock_instance
+            mock_utils_minio.return_value = mock_instance
+
+            request_data = {
+                "bucket_name": "eda",
+                "file_path": "aggregated/data.csv",
+                "data_type": "transactional",
+                "file_type": "csv",
+                "transaction_column": "transaction_id",
+                "items_columns": ["nonexistent_item"],  # wrong item column
+            }
+
+            response = client.post("/preprocessing/binarize", json=request_data)
+
+            assert response.status_code == 611
+            assert "column" in response.json()["detail"].lower()
+
+    def test_binarize_endpoint_error_613_invalid_data_type(self, client):
+        """
+        Test error 613: BinarizeInvalidDataTypeError (invalid data_type).
+        """
+        df = pd.DataFrame(
+            {
+                "transaction_id": ["T1", "T1", "T2"],
+                "item": ["bread", "milk", "eggs"],
+            }
+        )
+
+        with (
+            patch("src.api.preprocessing.MinioClient") as mock_minio_class,
+            patch("src.api.utils.MinioClient") as mock_utils_minio,
+        ):
+            mock_instance = Mock()
+            mock_instance.file_exists.return_value = True
+
+            csv_buffer = BytesIO()
+            df.to_csv(csv_buffer, index=False)
+            csv_buffer.seek(0)
+
+            mock_instance.get_file.return_value = csv_buffer
+            mock_instance.put_file.return_value = None
+            mock_minio_class.return_value = mock_instance
+            mock_utils_minio.return_value = mock_instance
+
+            request_data = {
+                "bucket_name": "eda",
+                "file_path": "aggregated/data.csv",
+                "data_type": "invalid_type",  # invalid data type
+                "file_type": "csv",
+                "transaction_column": "transaction_id",
+                "items_columns": ["item"],
+            }
+
+            response = client.post("/preprocessing/binarize", json=request_data)
+
+            assert response.status_code == 613
+
+    def test_binarize_endpoint_error_614_missing_transaction_column(self, client):
+        """
+        Test error 614: BinarizeInvalidRequestError (missing transaction_column).
+        """
+        df = pd.DataFrame(
+            {
+                "transaction_id": ["T1", "T1", "T2"],
+                "item": ["bread", "milk", "eggs"],
+            }
+        )
+
+        with (
+            patch("src.api.preprocessing.MinioClient") as mock_minio_class,
+            patch("src.api.utils.MinioClient") as mock_utils_minio,
+        ):
+            mock_instance = Mock()
+            mock_instance.file_exists.return_value = True
+
+            csv_buffer = BytesIO()
+            df.to_csv(csv_buffer, index=False)
+            csv_buffer.seek(0)
+
+            mock_instance.get_file.return_value = csv_buffer
+            mock_instance.put_file.return_value = None
+            mock_minio_class.return_value = mock_instance
+            mock_utils_minio.return_value = mock_instance
+
+            request_data = {
+                "bucket_name": "eda",
+                "file_path": "aggregated/data.csv",
+                "data_type": "transactional",
+                "file_type": "csv",
+                # missing transaction_column
+                "items_columns": ["item"],
+            }
+
+            response = client.post("/preprocessing/binarize", json=request_data)
+
+            assert response.status_code == 614
+
+    def test_binarize_endpoint_error_614_missing_sequence_column(self, client):
+        """
+        Test error 614: BinarizeInvalidRequestError (missing sequence_column for sequential).
+        """
+        df = pd.DataFrame(
+            {
+                "sequence_id": ["S1", "S1", "S2"],
+                "item": ["login", "view", "logout"],
+            }
+        )
+
+        with (
+            patch("src.api.preprocessing.MinioClient") as mock_minio_class,
+            patch("src.api.utils.MinioClient") as mock_utils_minio,
+        ):
+            mock_instance = Mock()
+            mock_instance.file_exists.return_value = True
+
+            csv_buffer = BytesIO()
+            df.to_csv(csv_buffer, index=False)
+            csv_buffer.seek(0)
+
+            mock_instance.get_file.return_value = csv_buffer
+            mock_instance.put_file.return_value = None
+            mock_minio_class.return_value = mock_instance
+            mock_utils_minio.return_value = mock_instance
+
+            request_data = {
+                "bucket_name": "eda",
+                "file_path": "aggregated/data.csv",
+                "data_type": "sequential",
+                "file_type": "csv",
+                # missing sequence_column
+                "items_columns": ["item"],
+            }
+
+            response = client.post("/preprocessing/binarize", json=request_data)
+
+            assert response.status_code == 614
+
+    def test_binarize_endpoint_transactional_correct_binary_values(self, client):
+        """
+        Test that transactional binarization produces correct binary matrix.
+        """
+        df = pd.DataFrame(
+            {
+                "transaction_id": ["T1", "T1", "T2", "T2", "T3"],
+                "item": ["milk", "bread", "milk", "eggs", "bread"],
+            }
+        )
+
+        with (
+            patch("src.api.preprocessing.MinioClient") as mock_minio_class,
+            patch("src.api.utils.MinioClient") as mock_utils_minio,
+        ):
+            mock_instance = Mock()
+            mock_instance.file_exists.return_value = True
+
+            csv_buffer = BytesIO()
+            df.to_csv(csv_buffer, index=False)
+            csv_buffer.seek(0)
+
+            mock_instance.get_file.return_value = csv_buffer
+            mock_instance.put_file.return_value = None
+            mock_minio_class.return_value = mock_instance
+            mock_utils_minio.return_value = mock_instance
+
+            request_data = {
+                "bucket_name": "eda",
+                "file_path": "aggregated/data.csv",
+                "data_type": "transactional",
+                "file_type": "csv",
+                "transaction_column": "transaction_id",
+                "items_columns": ["item"],
+            }
+
+            response = client.post("/preprocessing/binarize", json=request_data)
+
+            assert response.status_code == 200
+            data = response.json()
+            assert data["success"] is True
+            assert data["statistics"]["row_count"] == 3
+
+            # check that binary values are present in sample data
+            sample = data["sample_data"][0]
+            assert "transaction_id" in sample
+
+            # check that all values (except transaction_id) are 0 or 1
+            for key, value in sample.items():
+                if key != "transaction_id":
+                    assert value in [0, 1], f"Value for {key} is not binary: {value}"
+
+    def test_binarize_endpoint_sequential_correct_binary_values(self, client):
+        """
+        Test that sequential binarization produces correct binary matrix.
+        """
+        df = pd.DataFrame(
+            {
+                "sequence_id": ["S1", "S1", "S2", "S2"],
+                "item": ["login", "view", "login", "purchase"],
+            }
+        )
+
+        with (
+            patch("src.api.preprocessing.MinioClient") as mock_minio_class,
+            patch("src.api.utils.MinioClient") as mock_utils_minio,
+        ):
+            mock_instance = Mock()
+            mock_instance.file_exists.return_value = True
+
+            csv_buffer = BytesIO()
+            df.to_csv(csv_buffer, index=False)
+            csv_buffer.seek(0)
+
+            mock_instance.get_file.return_value = csv_buffer
+            mock_instance.put_file.return_value = None
+            mock_minio_class.return_value = mock_instance
+            mock_utils_minio.return_value = mock_instance
+
+            request_data = {
+                "bucket_name": "eda",
+                "file_path": "aggregated/data.csv",
+                "data_type": "sequential",
+                "file_type": "csv",
+                "sequence_column": "sequence_id",
+                "items_columns": ["item"],
+            }
+
+            response = client.post("/preprocessing/binarize", json=request_data)
+
+            assert response.status_code == 200
+            data = response.json()
+            assert data["success"] is True
+            assert data["statistics"]["row_count"] == 2
+
+    def test_binarize_endpoint_handles_duplicates_in_transaction(self, client):
+        """
+        Test that duplicate items in the same transaction are handled correctly (result in 1, not 2).
+        """
+        df = pd.DataFrame(
+            {
+                "transaction_id": ["T1", "T1", "T1"],
+                "item": ["milk", "milk", "milk"],
+            }
+        )
+
+        with (
+            patch("src.api.preprocessing.MinioClient") as mock_minio_class,
+            patch("src.api.utils.MinioClient") as mock_utils_minio,
+        ):
+            mock_instance = Mock()
+            mock_instance.file_exists.return_value = True
+
+            csv_buffer = BytesIO()
+            df.to_csv(csv_buffer, index=False)
+            csv_buffer.seek(0)
+
+            mock_instance.get_file.return_value = csv_buffer
+            mock_instance.put_file.return_value = None
+            mock_minio_class.return_value = mock_instance
+            mock_utils_minio.return_value = mock_instance
+
+            request_data = {
+                "bucket_name": "eda",
+                "file_path": "aggregated/data.csv",
+                "data_type": "transactional",
+                "file_type": "csv",
+                "transaction_column": "transaction_id",
+                "items_columns": ["item"],
+            }
+
+            response = client.post("/preprocessing/binarize", json=request_data)
+
+            assert response.status_code == 200
+            data = response.json()
+
+            # should have exactly 1 row
+            assert data["statistics"]["row_count"] == 1
+
+            # check that milk has value 1, not 3
+            sample = data["sample_data"][0]
+            assert sample["milk"] == 1

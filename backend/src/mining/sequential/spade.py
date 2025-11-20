@@ -1,13 +1,19 @@
 import math
 from collections import defaultdict
+
 from ..base import FrequentPatternMiner
 from .sequential_pattern import SequentialPattern
+from ...api.error_codes.mining_error_codes import (
+    SequentialInvalidDataFrameError,
+    SequentialInvalidMinSupportError,
+    SequentialMiningExecutionError,
+)
 
 
 class SPADEMiner(FrequentPatternMiner):
     """
-    SPADE (Sequential PAttern Discovery using Equivalence classes) algorithm.
-    
+    SPADE (Sequential PAttern Discovery using Equivalence classes) algorithm implementation for sequential patterns.
+
     Uses vertical id-list database format and lattice-theoretic decomposition
     to efficiently mine sequential patterns in typically 3 database scans.
     """
@@ -16,38 +22,69 @@ class SPADEMiner(FrequentPatternMiner):
         super().__init__(min_support)
         self.max_length = max_length
         self.sequences = None
-        self.id_lists = {}  # Maps sequences to their (sid, eid) lists
+        self.id_lists = {}  # maps sequences to their (sid, eid) lists
 
     def fit(self, sequences: list[list[tuple]]):
         """
         Execute SPADE algorithm on sequences.
         """
-        self.sequences = sequences
-        self.transactions = sequences
-        self.number_transactions = len(sequences)
-
-        # Convert min_support to absolute count
-        if 0 < self.min_support < 1:
-            self.min_support_count = math.ceil(
-                self.min_support * self.number_transactions
+        # Validate input sequences
+        if sequences is None or len(sequences) == 0:
+            raise SequentialInvalidDataFrameError(
+                "Input sequences cannot be None or empty"
             )
-        else:
-            self.min_support_count = int(self.min_support)
 
-        self.patterns = self._mine_patterns()
-        return self.patterns
+        # Validate min_support
+        if self.min_support <= 0:
+            raise SequentialInvalidMinSupportError("min_support must be greater than 0")
+
+        if self.min_support >= 1 and not isinstance(self.min_support, int):
+            raise SequentialInvalidMinSupportError(
+                "min_support >= 1 must be an integer"
+            )
+
+        try:
+            # self.sequences = sequences
+            self.sequences = [
+                tuple(seq) if not isinstance(seq, tuple) else seq for seq in sequences
+            ]
+            self.transactions = sequences
+            self.number_transactions = len(sequences)
+
+            # Convert min_support to absolute count
+            if 0 < self.min_support < 1:
+                self.min_support_count = math.ceil(
+                    self.min_support * self.number_transactions
+                )
+            else:
+                self.min_support_count = int(self.min_support)
+
+            self.patterns = self._mine_patterns()
+
+            self.compute_pattern_metrics()
+
+            return self.patterns
+        except (SequentialInvalidDataFrameError, SequentialInvalidMinSupportError):
+            raise
+        except Exception as e:
+            raise SequentialMiningExecutionError(f"Failed to execute SPADE: {str(e)}")
 
     def _mine_patterns(self):
         """
         Main SPADE mining procedure.
         """
-        all_patterns = []
+        try:
+            all_patterns = []
 
-        # Step 1: find frequent 1-sequences and build vertical id-lists
-        frequent_1 = self._find_frequent_1_sequences()
-        all_patterns.extend(frequent_1)
+            # Step 1: find frequent 1-sequences and build vertical id-lists
+            frequent_1 = self._find_frequent_1_sequences()
+            all_patterns.extend(frequent_1)
+        except Exception as e:
+            raise SequentialMiningExecutionError(
+                f"Error during pattern mining: {str(e)}"
+            )
 
-        # If max_length is 1, stop
+        # if max_length is 1, stop
         if self.max_length is not None and self.max_length <= 1:
             return all_patterns
 
@@ -55,19 +92,17 @@ class SPADEMiner(FrequentPatternMiner):
         frequent_2 = self._find_frequent_2_sequences(frequent_1)
         all_patterns.extend(frequent_2)
 
-        # If max_length is 2, stop
+        # if max_length is 2, stop
         if self.max_length is not None and self.max_length <= 2:
             return all_patterns
 
         # Step 3: partition into equivalence classes and mine recursively
         if frequent_2:
             equiv_classes = self._partition_by_prefix(frequent_2)
-            
+
             for prefix, patterns in equiv_classes.items():
                 # Mine each equivalence class independently
-                all_patterns.extend(
-                    self._mine_class(patterns, depth=2)
-                )
+                all_patterns.extend(self._mine_class(patterns, depth=2))
 
         return all_patterns
 
@@ -76,68 +111,77 @@ class SPADEMiner(FrequentPatternMiner):
         Find all frequent 1-sequences (single items) and build id-lists.
         First database scan.
         """
-        item_id_lists = defaultdict(list)
+        try:
+            item_id_lists = defaultdict(list)
 
-        # Build id-lists for each item
-        for sid, sequence in enumerate(self.sequences):
-            for eid, items in sequence:
-                # Handle both single items and item sets
-                item_list = items if isinstance(items, (list, tuple, set)) else [items]
-                for item in item_list:
-                    item_id_lists[item].append((sid, eid))
+            # Build id-lists for each item
+            for sid, sequence in enumerate(self.sequences):
+                if not sequence:
+                    continue
+                for eid, items in sequence:
+                    # Handle both single items and item sets
+                    item_list = (
+                        items if isinstance(items, (list, tuple, set)) else [items]
+                    )
+                    for item in item_list:
+                        item_id_lists[item].append((sid, eid))
 
-        # Filter by minimum support and get unique transaction IDs
-        frequent = []
-        for item, id_list in item_id_lists.items():
-            # Get unique sids for transactions parameter
-            unique_sids = set(sid for sid, _ in id_list)
-            support = len(unique_sids)
-            
-            if support >= self.min_support_count:
-                pattern = SequentialPattern(
-                    items=(item,),
-                    support=support,
-                    transactions=unique_sids
-                )
-                # Store id_list separately for internal use
-                frequent.append(pattern)
-                self.id_lists[(item,)] = id_list
+            # Filter by minimum support and get unique transaction IDs
+            frequent = []
+            for item, id_list in item_id_lists.items():
+                # Get unique sids for transactions parameter
+                unique_sids = set(sid for sid, _ in id_list)
+                support = len(unique_sids)
 
-        return sorted(frequent, key=lambda x: x.sequence[0])
+                if support >= self.min_support_count:
+                    pattern = SequentialPattern(
+                        items=(item,), support=support, transactions=unique_sids
+                    )
+                    # Store id_list separately for internal use
+                    frequent.append(pattern)
+                    self.id_lists[(item,)] = id_list
+
+            return sorted(frequent, key=lambda x: x.sequence[0])
+        except Exception as e:
+            raise SequentialMiningExecutionError(
+                f"Error finding frequent 1-sequences: {str(e)}"
+            )
 
     def _find_frequent_2_sequences(self, frequent_1):
         """
         Find all frequent 2-sequences via joins of 1-sequences.
         Second database scan (via id-list joins).
         """
-        frequent_2 = []
-        n = len(frequent_1)
+        try:
+            frequent_2 = []
+            n = len(frequent_1)
 
-        for i in range(n):
-            for j in range(n):
-                item_i = frequent_1[i].sequence[0]
-                item_j = frequent_1[j].sequence[0]
+            for i in range(n):
+                for j in range(n):
+                    item_i = frequent_1[i].sequence[0]
+                    item_j = frequent_1[j].sequence[0]
 
-                # Try temporal join (item_i -> item_j)
-                new_id_list = self._temporal_join(
-                    self.id_lists[(item_i,)],
-                    self.id_lists[(item_j,)]
-                )
-                
-                unique_sids = set(sid for sid, _ in new_id_list)
-                support = len(unique_sids)
-                
-                if support >= self.min_support_count:
-                    sequence = (item_i, item_j)
-                    pattern = SequentialPattern(
-                        items=sequence,
-                        support=support,
-                        transactions=unique_sids
+                    # Try temporal join (item_i -> item_j)
+                    new_id_list = self._temporal_join(
+                        self.id_lists[(item_i,)], self.id_lists[(item_j,)]
                     )
-                    frequent_2.append(pattern)
-                    self.id_lists[sequence] = new_id_list
 
-        return frequent_2
+                    unique_sids = set(sid for sid, _ in new_id_list)
+                    support = len(unique_sids)
+
+                    if support >= self.min_support_count:
+                        sequence = (item_i, item_j)
+                        pattern = SequentialPattern(
+                            items=sequence, support=support, transactions=unique_sids
+                        )
+                        frequent_2.append(pattern)
+                        self.id_lists[sequence] = new_id_list
+
+            return frequent_2
+        except Exception as e:
+            raise SequentialMiningExecutionError(
+                f"Error finding frequent 2-sequences: {str(e)}"
+            )
 
     def _temporal_join(self, id_list1, id_list2):
         """
@@ -145,29 +189,29 @@ class SPADEMiner(FrequentPatternMiner):
         appear after items in id_list1 in the same sequence.
         """
         result = []
-        
+
         # Group by sid for efficient joining
         list1_by_sid = defaultdict(list)
         for sid, eid in id_list1:
             list1_by_sid[sid].append(eid)
-        
+
         list2_by_sid = defaultdict(list)
         for sid, eid in id_list2:
             list2_by_sid[sid].append(eid)
-        
+
         # Find temporal relationships
         for sid in list1_by_sid:
             if sid in list2_by_sid:
                 eids1 = sorted(list1_by_sid[sid])
                 eids2 = sorted(list2_by_sid[sid])
-                
+
                 # For each eid in list1, find later eids in list2
                 for eid1 in eids1:
                     for eid2 in eids2:
                         if eid2 > eid1:
                             result.append((sid, eid2))
                             break  # Take only the first occurrence
-        
+
         return result
 
     def _partition_by_prefix(self, patterns):
@@ -175,12 +219,12 @@ class SPADEMiner(FrequentPatternMiner):
         Partition patterns into equivalence classes based on common prefix.
         """
         equiv_classes = defaultdict(list)
-        
+
         for pattern in patterns:
             # Use first item as prefix for 2-sequences
             prefix = pattern.sequence[0]
             equiv_classes[prefix].append(pattern)
-        
+
         return equiv_classes
 
     def _mine_class(self, patterns, depth):
@@ -190,7 +234,7 @@ class SPADEMiner(FrequentPatternMiner):
         """
         if not patterns:
             return []
-        
+
         if self.max_length is not None and depth >= self.max_length:
             return []
 
@@ -202,26 +246,25 @@ class SPADEMiner(FrequentPatternMiner):
             for j in range(n):
                 seq_i = patterns[i].sequence
                 seq_j = patterns[j].sequence
-                
+
                 # Check if they share the same prefix (all but last item)
                 if seq_i[:-1] == seq_j[:-1]:
                     # Generate new candidate
                     candidate_seq = seq_i + (seq_j[-1],)
-                    
+
                     # Join id-lists
                     new_id_list = self._temporal_join(
-                        self.id_lists[patterns[i].sequence],
-                        self.id_lists[(seq_j[-1],)]
+                        self.id_lists[patterns[i].sequence], self.id_lists[(seq_j[-1],)]
                     )
-                    
+
                     unique_sids = set(sid for sid, _ in new_id_list)
                     support = len(unique_sids)
-                    
+
                     if support >= self.min_support_count:
                         pattern = SequentialPattern(
                             items=candidate_seq,
                             support=support,
-                            transactions=unique_sids
+                            transactions=unique_sids,
                         )
                         new_patterns.append(pattern)
                         self.id_lists[candidate_seq] = new_id_list
@@ -230,7 +273,7 @@ class SPADEMiner(FrequentPatternMiner):
         result = list(new_patterns)
         if new_patterns:
             result.extend(self._mine_class(new_patterns, depth + 1))
-        
+
         return result
 
     def get_statistics(self):
@@ -242,14 +285,11 @@ class SPADEMiner(FrequentPatternMiner):
             "number_sequences": self.number_transactions,
             "min_support_count": self.min_support_count,
             "min_support_ratio": self.min_support,
-            "algorithm": "SPADE",
             "data_type": "sequential",
         }
 
         if self.patterns:
-            stats["max_pattern_length"] = max(
-                len(p.sequence) for p in self.patterns
-            )
+            stats["max_pattern_length"] = max(len(p.sequence) for p in self.patterns)
             stats["avg_pattern_length"] = sum(
                 len(p.sequence) for p in self.patterns
             ) / len(self.patterns)

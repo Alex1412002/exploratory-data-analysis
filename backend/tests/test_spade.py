@@ -1,12 +1,17 @@
 import pytest
 from src.mining.sequential.spade import SPADEMiner
 from src.mining.sequential.sequential_pattern import SequentialPattern
+from src.api.error_codes.mining_error_codes import (
+    SequentialInvalidDataFrameError,
+    SequentialInvalidMinSupportError,
+)
 
 
 class TestSPADEMiner:
     """
     SPADEMiner tests.
     """
+
     @pytest.fixture
     def simple_sequences(self):
         """
@@ -14,10 +19,10 @@ class TestSPADEMiner:
         Format: [(eid, item), ...]
         """
         return [
-            [(10, "a"), (20, "b"), (30, "c")],
-            [(10, "a"), (20, "b"), (30, "d")],
-            [(10, "a"), (20, "c"), (30, "d")],
-            [(10, "b"), (20, "c"), (30, "d")],
+            ("a", "b", "c"),
+            ("a", "b", "d"),
+            ("a", "c", "d"),
+            ("b", "c", "d"),
         ]
 
     @pytest.fixture
@@ -303,7 +308,7 @@ class TestSPADEMiner:
     #     sequences = [[(10, "a")], [(10, "b")]]
     #     miner = SPADEMiner(min_support=0.0)
     #     patterns = miner.fit(sequences)
-# 
+    #
     #     # All items should be frequent
     #     assert len(patterns) >= 2
 
@@ -379,7 +384,7 @@ class TestSPADEMiner:
     #     ]
     #     miner = SPADEMiner(min_support=0.5)
     #     patterns = miner.fit(sequences)
-# 
+    #
     #     assert len(patterns) > 0
     #     # ('a', 1) should be frequent
     #     assert any(p.sequence == ("a", 1) for p in patterns)

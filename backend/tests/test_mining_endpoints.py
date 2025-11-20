@@ -1,6 +1,6 @@
 import pytest
 from fastapi.testclient import TestClient
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, , MagicMock
 from io import BytesIO
 import json
 import pandas as pd

@@ -5,12 +5,14 @@ import { prisma } from "@/prisma/client";
 
 export async function GET(
   _req: Request,
-  { params }: { params: { runId: string } }
+  { params }: { params: Promise<{ runId: string }> }
 ) {
   const session = await getServerSession(authOptions);
   if (!session?.user?.id) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+
+  const { runId } = await params;
 
   const miningRunRepo = (prisma as unknown as { miningRun?: any }).miningRun;
   if (!miningRunRepo) {
@@ -21,7 +23,7 @@ export async function GET(
   }
 
   const run = await miningRunRepo.findFirst({
-    where: { id: params.runId, dataset: { ownerId: session.user.id } },
+    where: { id: runId, dataset: { ownerId: session.user.id } },
   });
 
   if (!run) {

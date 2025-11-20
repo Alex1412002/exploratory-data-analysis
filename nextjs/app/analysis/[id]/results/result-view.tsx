@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useMiningRun } from "@/hooks/use-mining-run";
+import { MessageSquare } from "lucide-react";
 
 const formatNumber = (value: unknown): string => {
   if (typeof value === "number") {
@@ -85,6 +86,14 @@ const MiningResultView = () => {
           <Button asChild variant="outline" size="sm">
             <Link href={`/analysis/${datasetId}?panel=mining`}>
               Retour au mining panel
+            </Link>
+          </Button>
+          <Button asChild variant="secondary" size="sm">
+            <Link
+              href={`/analysis/${datasetId}?panel=feedback&run=${runId ?? ""}`}
+            >
+              <MessageSquare className="mr-2 h-4 w-4" />
+              Donner du feedback
             </Link>
           </Button>
         </div>

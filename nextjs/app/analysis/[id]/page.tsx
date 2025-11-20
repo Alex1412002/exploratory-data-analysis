@@ -10,11 +10,14 @@ const AnalysisPage = () => {
   const router = useRouter();
   const pathname = usePathname();
 
-  const panel = useMemo<"content" | "mining">(() => {
-    return searchParams.get("panel") === "mining" ? "mining" : "content";
+  const panel = useMemo<"content" | "mining" | "feedback">(() => {
+    const p = searchParams.get("panel");
+    if (p === "mining") return "mining";
+    if (p === "feedback") return "feedback";
+    return "content";
   }, [searchParams]);
 
-  const handlePanelChange = (nextPanel: "content" | "mining") => {
+  const handlePanelChange = (nextPanel: "content" | "mining" | "feedback") => {
     const params = new URLSearchParams(searchParams.toString());
     if (nextPanel === "content") {
       params.delete("panel");

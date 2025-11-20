@@ -10,7 +10,7 @@ from .models import (
 )
 from .utils import get_file, put_file_json
 
-from .error_codes.mining_error_codes import (
+from .error_codes import (
     MiningSequentialError,
     SequentialInvalidDataTypeError,
     SequentialInvalidAlgorithmError,
@@ -105,7 +105,6 @@ async def sequential_mining_endpoint(request: SequentialMiningRequest):
 
         if request.algorithm_to_use == "prefixspan":
             miner = PrefixSpanMiner(min_support=request.min_support)
-            patterns = miner.fit(sequences)
         elif request.algorithm_to_use == "spade":
             miner = SPADEMiner(min_support=request.min_support)
             patterns = miner.fit(sequences)
@@ -125,7 +124,7 @@ async def sequential_mining_endpoint(request: SequentialMiningRequest):
         statistics = miner.get_statistics()
 
         output_path = put_file_json(
-            patterns_dataframe,
+            patterns_with_metrics,
             minio_client,
             request.bucket_name,
             request.file_path,
@@ -143,6 +142,8 @@ async def sequential_mining_endpoint(request: SequentialMiningRequest):
             success=True,
             message=f"Data succesfully mined using sequential mining ({request.algorithm_to_use})",
             mined_file_path=output_path,
+            statistics=statistics,
+            sample_data=patterns_with_metrics[:10],
         )
 
     except HTTPException:
@@ -189,10 +190,19 @@ async def transactional_mining_endpoint(request: TransactionalMiningRequest):
 
         if request.algorithm_to_use == "apriori":
             miner = AprioriMiner(min_support=request.min_support)
+<<<<<<< HEAD
             patterns = miner.fit(transactions)
         elif request.algorithm_to_use == "fpgrowth":
             miner = FPGrowthMiner(min_support=request.min_support)
             patterns = miner.fit(transactions)
+=======
+            patterns = miner.fit(dataframe)
+            statistics = miner.get_statistics()
+        elif request.algorithm_to_use == "fpgrowth":
+            miner = FPGrowthMiner(min_support=request.min_support)
+            patterns = miner.fit(dataframe)
+            statistics = miner.get_statistics()
+>>>>>>> 21063d7 (fix: update mining endpoint)
         elif request.algorithm_to_use == "apriori-tid":
             raise TransactionalAlgorithmNotImplementedError(
                 "Apriori-TID algorithm not yet implemented"
@@ -206,14 +216,37 @@ async def transactional_mining_endpoint(request: TransactionalMiningRequest):
                 f"Unsupported algorithm {request.algorithm_to_use} for transactional mining"
             )
 
+<<<<<<< HEAD
         patterns_dataframe = _patterns_to_dataframe(
             patterns, total_transactions, is_sequential=False
         )
 
         statistics = miner.get_statistics()
+=======
+        # Convert patterns to dict with metrics
+        patterns_with_metrics = []
+        for pattern in patterns:
+            pattern_dict = {
+                "pattern": sorted(list(pattern.items)),
+                "support_count": pattern.support,
+                "support_ratio": pattern.support_ratio,
+            }
+
+            # Add rule metrics if available (for patterns with length >= 2)
+            if pattern.confidence is not None:
+                pattern_dict["confidence"] = pattern.confidence
+            if pattern.lift is not None:
+                pattern_dict["lift"] = pattern.lift
+            if pattern.leverage is not None:
+                pattern_dict["leverage"] = pattern.leverage
+            if pattern.conviction is not None:
+                pattern_dict["conviction"] = pattern.conviction
+
+            patterns_with_metrics.append(pattern_dict)
+>>>>>>> 21063d7 (fix: update mining endpoint)
 
         output_path = put_file_json(
-            patterns_dataframe,
+            patterns_with_metrics,
             minio_client,
             request.bucket_name,
             request.file_path,
@@ -231,6 +264,11 @@ async def transactional_mining_endpoint(request: TransactionalMiningRequest):
             success=True,
             message=f"Data succesfully mined using transactional mining ({request.algorithm_to_use})",
             mined_file_path=output_path,
+<<<<<<< HEAD
+=======
+            statistics=statistics,
+            sample_data=patterns_with_metrics[:10],
+>>>>>>> 21063d7 (fix: update mining endpoint)
         )
 
     except HTTPException:

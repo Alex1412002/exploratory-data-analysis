@@ -33,6 +33,8 @@ from .preprocessing_error_codes import (
     BinarizeInvalidDataFrameError,
     BinarizeMissingColumnError,
     BinarizePivotError,
+    BinarizeInvalidDataTypeError,
+    BinarizeInvalidRequestError,
 )
 
 __all__ = [
@@ -67,4 +69,6 @@ __all__ = [
     "BinarizeInvalidDataFrameError",
     "BinarizeMissingColumnError",
     "BinarizePivotError",
+    "BinarizeInvalidDataTypeError",
+    "BinarizeInvalidRequestError",
 ]

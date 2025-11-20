@@ -155,3 +155,21 @@ class BinarizePivotError(DataBinarizationError):
 
     def __init__(self, message: str = "Failed to create binary matrix"):
         super().__init__(message, 612)
+
+
+class BinarizeInvalidDataTypeError(DataBinarizationError):
+    """
+    Raised when data_type is invalid
+    """
+
+    def __init__(self, message: str = "Invalid data_type parameter"):
+        super().__init__(message, 613)
+
+
+class BinarizeInvalidRequestError(DataBinarizationError):
+    """
+    Raised when request structure is invalid
+    """
+
+    def __init__(self, message: str = "Invalid request structure"):
+        super().__init__(message, 614)

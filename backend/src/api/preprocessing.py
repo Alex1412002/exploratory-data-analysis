@@ -84,30 +84,18 @@ async def binarize_endpoint(request: BinarizeRequest):
     try:
         minio_client = MinioClient()
 
-        dataframe = get_file(
-            minio_client,
-            request.bucket_name,
-            request.file_path,
-            request.data_type,
-            request.format_type,
-        )
+        dataframe = get_file(minio_client, request)
 
         transformer = DataTransformer()
 
-        dataframe = transformer.binarize(
-            dataframe,
-            request.transaction_column,
-            request.item_columns,
-        )
+        dataframe = transformer.binarize(dataframe, request)
 
         output_path = put_file_json(
             dataframe,
             minio_client,
-            request.bucket_name,
-            request.file_path,
+            request,
             "binary_matrices",
             "_binary_matrix.json",
-            request.data_type,
         )
 
         statistics = {

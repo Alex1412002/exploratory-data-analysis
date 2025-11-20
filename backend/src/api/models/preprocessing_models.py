@@ -66,20 +66,6 @@ class BinarizeRequest(PreprocessingRequest):
     Binarize request
     """
 
-    # binarize_categorical: bool = Field(
-    #     default=False, description="Binarize categorical columns for transactional data"
-    # )
-    # categorical_columns: list[str] | None = Field(
-    #     default=None,
-    #     description="List of categorical columns to binarize (auto-detect if None)",
-    # )
-    # transaction_column: str = Field(
-    #     ..., description="Column name of the transaction ID"
-    # )
-    # item_columns: list[str] = Field(
-    #     ..., description="List of all columns containing items"
-    # )
-
 
 class BinarizeResponse(PreprocessingResponse):
     """

@@ -1,6 +1,5 @@
 from fastapi import APIRouter, HTTPException
 import json
-import pandas as pd
 
 from ..models import (
     SequentialMiningRequest,
@@ -8,7 +7,7 @@ from ..models import (
     TransactionalMiningRequest,
     TransactionalMiningResponse,
 )
-from ..utils import get_file, put_file_json
+from ..utils import get_file, put_file_json, patterns_to_dataframe
 
 from ..error_codes import (
     MiningSequentialError,
@@ -20,59 +19,13 @@ from ..error_codes import (
     TransactionalInvalidAlgorithmError,
     TransactionalAlgorithmNotImplementedError,
 )
-from ...mining.sequential.prefixspan import PrefixSpanMiner
-from ...mining.sequential.spade import SPADEMiner
-from ...mining.transactional.apriori import AprioriMiner
-from ...mining.transactional.fpgrowth import FPGrowthMiner
-from ...mining.base import Pattern
-from ...preprocessing.transformer import DataTransformer
+
+from ...mining import PrefixSpanMiner, SPADEMiner, AprioriMiner, FPGrowthMiner
+
+from ...preprocessing import DataTransformer
 from ...storage.minio_client import MinioClient
 
 router = APIRouter(prefix="/mining", tags=["mining"])
-
-
-def _patterns_to_dataframe(
-    patterns: list[Pattern],
-    total_sequences: int,
-    *,
-    is_sequential: bool,
-) -> pd.DataFrame:
-    columns = [
-        "pattern",
-        "pattern_str",
-        "length",
-        "support",
-        "support_ratio",
-        "transactions",
-    ]
-
-    if not patterns:
-        return pd.DataFrame(columns=columns)
-
-    separator = " -> " if is_sequential else ", "
-    rows = []
-    for pattern in patterns:
-        ordered_items = (
-            list(getattr(pattern, "sequence", []))
-            if hasattr(pattern, "sequence")
-            else sorted(pattern.items)
-        )
-        rows.append(
-            {
-                "pattern": ordered_items,
-                "pattern_str": separator.join(str(item) for item in ordered_items),
-                "length": len(ordered_items),
-                "support": pattern.support,
-                "support_ratio": pattern.support / total_sequences
-                if total_sequences
-                else None,
-                "transactions": sorted(pattern.transactions)
-                if pattern.transactions is not None
-                else None,
-            }
-        )
-
-    return pd.DataFrame(rows, columns=columns)
 
 
 @router.post("/sequential", response_model=SequentialMiningResponse)
@@ -117,7 +70,7 @@ async def sequential_mining_endpoint(request: SequentialMiningRequest):
                 f"Unsupported algorithm {request.algorithm_to_use} for sequential mining"
             )
 
-        patterns_dataframe = _patterns_to_dataframe(
+        patterns_dataframe = patterns_to_dataframe(
             patterns, total_sequences, is_sequential=True
         )
 
@@ -205,7 +158,7 @@ async def transactional_mining_endpoint(request: TransactionalMiningRequest):
                 f"Unsupported algorithm {request.algorithm_to_use} for transactional mining"
             )
 
-        patterns_dataframe = _patterns_to_dataframe(
+        patterns_dataframe = patterns_to_dataframe(
             patterns, total_transactions, is_sequential=False
         )
 

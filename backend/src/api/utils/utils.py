@@ -5,6 +5,7 @@ import json
 
 from ...preprocessing.loader import DataLoader
 from ...storage.minio_client import MinioClient
+from ...mining.base import Pattern
 
 from ..models import PreprocessingRequest
 
@@ -105,3 +106,47 @@ def put_file_json(
     )
 
     return output_path
+
+
+def patterns_to_dataframe(
+    patterns: list[Pattern],
+    total_sequences: int,
+    *,
+    is_sequential: bool,
+) -> pd.DataFrame:
+    columns = [
+        "pattern",
+        "pattern_str",
+        "length",
+        "support",
+        "support_ratio",
+        "transactions",
+    ]
+
+    if not patterns:
+        return pd.DataFrame(columns=columns)
+
+    separator = " -> " if is_sequential else ", "
+    rows = []
+    for pattern in patterns:
+        ordered_items = (
+            list(getattr(pattern, "sequence", []))
+            if hasattr(pattern, "sequence")
+            else sorted(pattern.items)
+        )
+        rows.append(
+            {
+                "pattern": ordered_items,
+                "pattern_str": separator.join(str(item) for item in ordered_items),
+                "length": len(ordered_items),
+                "support": pattern.support,
+                "support_ratio": pattern.support / total_sequences
+                if total_sequences
+                else None,
+                "transactions": sorted(pattern.transactions)
+                if pattern.transactions is not None
+                else None,
+            }
+        )
+
+    return pd.DataFrame(rows, columns=columns)

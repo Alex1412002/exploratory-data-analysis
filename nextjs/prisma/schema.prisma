@@ -1,0 +1,62 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../lib/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  name      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  userServices UserService?
+
+  datasetHeaders DatasetHeader[]
+}
+
+model UserService {
+  id String @id @default(cuid())
+  userId String @unique
+  user   User   @relation(fields: [userId], references: [id])
+  passwordHash String
+}
+
+enum PreprocessingStatus {
+  NONE
+  IN_PROGRESS
+  DONE
+}
+model DatasetHeader {
+  id          String   @id @default(cuid())
+  name        String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  columns     Json? // == String[]? prisma ne supporte pas les tableaux de string optionnel
+  usefulColumns Json? // == String[]?
+  separator   String?
+  headerLine  Boolean?
+  extension   String
+  size        Int
+  s3Key       String
+  ownerId     String
+  owner       User     @relation(fields: [ownerId], references: [id])
+  data_type   String?
+  preprocessing PreprocessingStatus @default(NONE)
+
+  isPPsettedup Boolean @default(false)
+  min_length Int @default(1)
+  remove_duplicates Boolean @default(false)
+  remove_missing Boolean @default(false)
+  normalize_names Boolean @default(false)
+  group_by_columns String @default("none")
+  item_column String @default("none")
+  order_by_column String @default("none")
+  max_sequence_length Int @default(1)
+
+}

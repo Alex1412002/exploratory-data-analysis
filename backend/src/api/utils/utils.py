@@ -6,7 +6,7 @@ import json
 from ...preprocessing.loader import DataLoader
 from ...storage.minio_client import MinioClient
 
-from .models import PreprocessingRequest
+from ..models import PreprocessingRequest
 
 import pandas as pd
 

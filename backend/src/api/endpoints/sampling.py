@@ -1,6 +1,5 @@
 from fastapi import APIRouter, HTTPException
 import json
-import pandas as pd
 
 from .models.sampling_models import SamplingRequest, SamplingResponse
 from ..storage.minio_client import MinioClient
@@ -8,6 +7,7 @@ from ..sampling.sampler import create_sampler
 from ..sampling.feedback import FeedbackManager
 
 router = APIRouter(prefix="/sampling", tags=["sampling"])
+
 
 @router.post("/refine", response_model=SamplingResponse)
 async def refine_sampling(request: SamplingRequest):
@@ -22,29 +22,31 @@ async def refine_sampling(request: SamplingRequest):
             payload = file_buffer.read().decode("utf-8")
             data = json.loads(payload) if payload else {}
         except Exception as e:
-            raise HTTPException(status_code=404, detail=f"Result file not found: {str(e)}")
+            raise HTTPException(
+                status_code=404, detail=f"Result file not found: {str(e)}"
+            )
 
         # Extract patterns list from the JSON structure
         # The structure from mining.py is a JSON serialization of a DataFrame
         # It usually looks like [{"pattern": [...], "support": ...}, ...] if oriented 'records'
         # Or it might be the result of `put_file_json` which saves the dataframe.
-        
+
         all_patterns = []
         if isinstance(data, list):
             all_patterns = data
         elif isinstance(data, dict) and "dataframe" in data:
             all_patterns = data["dataframe"]
-        
+
         if not all_patterns:
             return SamplingResponse(
                 success=False,
                 patterns=[],
-                message="No patterns found in the result file."
+                message="No patterns found in the result file.",
             )
 
         # 2. Initialize Feedback Manager and apply feedback
         feedback_manager = FeedbackManager()
-        
+
         for item in request.feedback:
             feedback_manager.add_feedback(item.pattern, item.feedback)
 
@@ -52,11 +54,11 @@ async def refine_sampling(request: SamplingRequest):
         # We use the base PatternSampler to calculate initial scores
         sampler = create_sampler(method="importance", scoring_strategy=request.strategy)
         sampler.fit(all_patterns)
-        
+
         # 4. Adjust scores based on feedback
         base_scores = sampler.get_scores()
         adjusted_scores = feedback_manager.adjust_scores(all_patterns, base_scores)
-        
+
         # Update sampler scores
         sampler.scores = adjusted_scores
 
@@ -64,18 +66,18 @@ async def refine_sampling(request: SamplingRequest):
         for i, score in adjusted_scores.items():
             if i < len(all_patterns):
                 all_patterns[i]["score"] = float(score)
-        
+
         # 5. Sample k patterns
         # We use importance sampling to pick the best ones based on the new scores
         sampled_patterns = sampler.sample(k=request.k, method="importance")
-        
+
         # Sort by score descending for better UX
         sampled_patterns.sort(key=lambda x: x.get("score", 0), reverse=True)
-        
+
         return SamplingResponse(
             success=True,
             patterns=sampled_patterns,
-            message=f"Successfully sampled {len(sampled_patterns)} patterns based on feedback."
+            message=f"Successfully sampled {len(sampled_patterns)} patterns based on feedback.",
         )
 
     except HTTPException:

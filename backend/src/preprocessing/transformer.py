@@ -1,9 +1,7 @@
 import pandas as pd
 from typing import Union
 
-from scipy.sparse import data
-
-from src.api.error_codes import (
+from ..api.error_codes import (
     CleanMissingValueError,
     CleanNormalizationError,
     CleanDuplicateRemovalError,
@@ -22,7 +20,7 @@ from src.api.error_codes import (
     BinarizeInvalidRequestError,
 )
 
-from src.api.models import CleanRequest, AggregateRequest, BinarizeRequest
+from ..api.models import CleanRequest, AggregateRequest, BinarizeRequest
 
 
 class DataTransformer:
@@ -786,33 +784,3 @@ class DataTransformer:
                         {"transaction_id": trans_id, "item": f"{col}_{value}"}
                     )
         return pd.DataFrame(records)
-
-        # def preprocess_transactional(self, data, clean=True, min_length=1, remove_duplicates=True, remove_missing=True, normalize_names=True, binarize_categorical=False, categorical_columns=None):
-        #     if isinstance(data, pd.DataFrame) and "__raw_type__" in data.columns:
-        #         return self.parse_raw_transactions(data.iloc[0]["__raw_text__"])
-        #     if isinstance(data, str):
-        #         return self.parse_raw_transactions(data)
-        #     if isinstance(data, pd.DataFrame):
-        #         if binarize_categorical:
-        #             data = self.binarize_categorical_columns(data, categorical_columns)
-        #         if clean:
-        #             data = self.clean(data, min_length, remove_duplicates, remove_missing, normalize_names, "transactional")
-        #         return self.to_transactions(data, as_sets=True)
-        #     if isinstance(data, list):
-        #         return [set(t) if not isinstance(t, set) else t for t in data] if data else []
-        #     raise ValueError(f"Unsupported type: {type(data)}")
-        #
-        # def preprocess_sequential(self, data, clean=True, min_length=1, remove_duplicates=True, remove_missing=True, normalize_names=True, sequence_column=None, timestamp_column=None, order_column=None):
-        #     if isinstance(data, pd.DataFrame) and "__raw_type__" in data.columns:
-        #         return self.parse_raw_sequences(data.iloc[0]["__raw_text__"])
-        #     if isinstance(data, str):
-        #         return self.parse_raw_sequences(data)
-        #     if isinstance(data, pd.DataFrame):
-        #         if clean:
-        #             data = self.clean(data, min_length, remove_duplicates, remove_missing, normalize_names, "sequential")
-        #         return self.to_sequences(data, sequence_column, order_column, timestamp_column, itemset_format=True)
-        #     if isinstance(data, list):
-        #         if data and isinstance(data[0], list) and data[0] and isinstance(data[0][0], list):
-        #             return data
-        #         return [[[item] for item in (list(seq) if isinstance(seq, set) else seq)] for seq in data] if data else []
-        raise ValueError(f"Unsupported type: {type(data)}")

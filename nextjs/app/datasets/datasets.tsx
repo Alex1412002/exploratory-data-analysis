@@ -27,14 +27,14 @@ const Datasets = () => {
 			{isLoading ? (
 				// petit état de chargement
 				<div className="space-y-4">
-					<div className="rounded-lg border border-dashed p-8 text-center">
+					<div className="rounded-lg p-8 text-center">
 						<p className="text-sm text-muted-foreground">
 							Chargement de vos datasets…
 						</p>
 					</div>
 				</div>
 			) : datasets.length === 0 ? (
-				<div className="rounded-lg border border-dashed p-8 text-center">
+				<div className="rounded-lg p-8 text-center">
 					<p className="text-lg font-medium">
 						Vous n&apos;avez pas encore de datasets.
 					</p>

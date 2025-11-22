@@ -33,6 +33,14 @@ const formatDate = (dateStr?: string) => {
 	});
 };
 
+function formatBytes(bytes: number) {
+	if (bytes === 0) return "0 B";
+	const k = 1024;
+	const sizes = ["B", "KB", "MB", "GB"];
+	const i = Math.floor(Math.log(bytes) / Math.log(k));
+	return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + " " + sizes[i];
+}
+
 export function DatasetCard({ dataset, onDelete }: DatasetCardProps) {
 	const router = useRouter();
 
@@ -61,13 +69,13 @@ export function DatasetCard({ dataset, onDelete }: DatasetCardProps) {
 					<div className="flex items-center gap-4 text-xs text-muted-foreground">
 						<span>Importé le {formatDate(dataset.createdAt)}</span>
 						<span>•</span>
-						<span>{dataset.size}</span>
+						<span>{formatBytes(dataset.size)}</span>
 					</div>
 				</div>
 			</Card>
 
 			{/* Modale de confirmation */}
-			<AlertDialogContent>
+			<AlertDialogContent className="bg-[#46464a]">
 				<AlertDialogHeader>
 					<AlertDialogTitle>Supprimer ce dataset ?</AlertDialogTitle>
 					<AlertDialogDescription>
@@ -76,11 +84,11 @@ export function DatasetCard({ dataset, onDelete }: DatasetCardProps) {
 					</AlertDialogDescription>
 				</AlertDialogHeader>
 				<AlertDialogFooter>
-					<AlertDialogCancel className="hover:bg-slate-200 text-slate-100 bg-slate-200">
+					<AlertDialogCancel className="bg-slate-100/10 hover:bg-slate-100/20 text-slate-100">
 						Annuler
 					</AlertDialogCancel>
 					<AlertDialogAction
-						className="bg-destructive hover:bg-destructive/80"
+						className="bg-red-500/70 hover:bg-red-500/80"
 						onClick={() => onDelete(dataset.id)}
 					>
 						Supprimer

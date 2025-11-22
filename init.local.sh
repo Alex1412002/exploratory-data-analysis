@@ -48,3 +48,8 @@ docker run --rm \
     mc mb -p \"local/$MINIO_BUCKET\" || echo 'bucket déjà présent'
   "
 
+pip install -r requirements.txt
+cd nextjs
+npm install
+npx prisma generate
+npx prisma db push

@@ -1,20 +1,20 @@
 services:
   postgres:
     image: postgres:latest
-    container_name: postgres
+    container_name: eda-postgres
     restart: always
     env_file:
       - .env
     ports:
       - "5432:5432"
     volumes:
-      - postgres_data:/var/lib/postgresql
+      - postgres_data:/var/lib/postgresql/eda/data
     networks:
       - backend
 
   minio:
     image: minio/minio:latest
-    container_name: minio
+    container_name: eda-minio
     restart: always
     env_file:
       - .env

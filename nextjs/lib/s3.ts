@@ -4,7 +4,10 @@ import {
 	PutObjectCommand,
 	CreateBucketCommand,
 	HeadBucketCommand,
-    DeleteObjectCommand,
+	DeleteObjectCommand,
+	ListObjectsV2Command,
+	ListObjectsV2CommandOutput,
+	DeleteObjectsCommand,
 } from "@aws-sdk/client-s3";
 
 const endpoint = process.env.S3_ENDPOINT!;
@@ -67,4 +70,40 @@ export async function deleteFromS3(key: string) {
 		Key: key,
 	});
 	await s3Client.send(command);
+}
+
+export async function deletePrefixFromS3(prefix: string) {
+	let continuationToken: string | undefined = undefined;
+
+	do {
+		const listed: ListObjectsV2CommandOutput = await s3Client.send(
+			new ListObjectsV2Command({
+				Bucket: bucket,
+				Prefix: prefix,
+				ContinuationToken: continuationToken,
+			})
+		);
+
+		const contents = listed.Contents ?? [];
+		if (contents.length === 0) break;
+
+		const objectsToDelete = contents
+			.filter((item) => !!item.Key)
+			.map((item) => ({ Key: item.Key! }));
+
+		await s3Client.send(
+			new DeleteObjectsCommand({
+				Bucket: bucket,
+				Delete: {
+					Objects: objectsToDelete,
+				},
+			})
+		);
+
+		if (listed.IsTruncated && listed.NextContinuationToken) {
+			continuationToken = listed.NextContinuationToken;
+		} else {
+			continuationToken = undefined;
+		}
+	} while (continuationToken);
 }

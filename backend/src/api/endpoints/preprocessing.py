@@ -1,6 +1,6 @@
 from fastapi import APIRouter, HTTPException
 
-from .models import (
+from ..models import (
     AggregateRequest,
     AggregateResponse,
     BinarizeRequest,
@@ -8,17 +8,17 @@ from .models import (
     CleanRequest,
     CleanResponse,
 )
-from .utils import get_file, put_file_json
+from ..utils import get_file, put_file_json
 
-from .error_codes import (
+from ..error_codes import (
     DataCleaningError,
     DataAggregationError,
     DataBinarizationError,
 )
-from ..preprocessing.transformer import (
+from ...preprocessing.transformer import (
     DataTransformer,
 )
-from ..storage.minio_client import MinioClient
+from ...storage.minio_client import MinioClient
 
 router = APIRouter(prefix="/preprocessing", tags=["preprocessing"])
 

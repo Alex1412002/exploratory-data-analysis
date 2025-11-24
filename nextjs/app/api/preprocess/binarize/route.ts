@@ -65,7 +65,7 @@ export async function POST(req: Request) {
 			bucket_name: "eda",
 			file_path: aggregated_file_path,
 			data_type: "transactional",
-			format_type: "auto",
+			file_type: "json",
 			transaction_column: header.group_by_columns,
 			item_columns: [item_column],
 		}),

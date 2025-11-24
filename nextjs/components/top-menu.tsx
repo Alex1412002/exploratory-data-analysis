@@ -1,6 +1,5 @@
 import { useRouter } from "next/navigation";
 import { Navbar, NavItem, NavSeparator, NavSpacer } from "./ui/navbar";
-import { Dispatch, SetStateAction } from "react";
 import { signOut, useSession } from "next-auth/react";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 import { Spinner } from "./ui/spinner";
@@ -8,9 +7,7 @@ import { LogOut } from "lucide-react";
 
 interface TopMenuProps {
   currentPage: string;
-  onAnalysisButtonClick?: Dispatch<
-    SetStateAction<"content" | "mining" | "feedback">
-  >;
+  onAnalysisButtonClick?: (nextPanel: "content" | "mining" | "feedback") => void;
 }
 
 const TopMenu = ({ currentPage, onAnalysisButtonClick }: TopMenuProps) => {

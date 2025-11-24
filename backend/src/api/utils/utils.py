@@ -73,25 +73,12 @@ def put_file_json(
     # Handle both DataFrame and list of dicts
     if isinstance(dataframe, pd.DataFrame):
         records = dataframe.to_dict(orient="records")
-        columns = dataframe.columns.tolist()
     elif isinstance(dataframe, list):
         records = dataframe
-        columns = list(dataframe[0].keys()) if dataframe else []
     else:
         records = []
-        columns = []
 
-    json_data_dict = {
-        "dataframe": records,
-    }
-
-    if request.data_type:
-        json_data_dict["data_type"] = request.data_type
-
-    json_data_dict["columns"] = columns
-    json_data_dict["row_count"] = len(records)
-
-    json_string = json.dumps(json_data_dict, ensure_ascii=False, indent=2)
+    json_string = json.dumps(records, ensure_ascii=False, indent=2)
     json_buffer = BytesIO(json_string.encode("utf-8"))
 
     original_path = Path(request.file_path)

@@ -218,16 +218,16 @@ export default function FeedbackPanel({ header }: FeedbackPanelProps) {
           {!isMiningLoading && !isError && rows.length > 0 && (
             <ScrollArea className="h-full w-full">
               <div className="p-0">
-                <table className="w-full text-sm">
-                  <thead className="sticky top-0 z-10 bg-[#252529]">
-                    <tr className="border-b border-slate-100/15">
-                      <th className="w-24 px-3 py-2 text-left font-semibold text-slate-100">
+                <table className="min-w-full text-sm border-collapse">
+                  <thead className="bg-slate-100/5 sticky top-0 z-10 backdrop-blur-sm">
+                    <tr>
+                      <th className="w-24 px-3 py-2 text-left font-semibold border-b border-muted/40 bg-background/60 backdrop-blur-sm whitespace-nowrap text-slate-100">
                         Avis
                       </th>
                       {columns.map((column) => (
                         <th
                           key={column}
-                          className="px-3 py-2 text-left font-semibold text-slate-100"
+                          className="px-3 py-2 text-left font-semibold border-b border-muted/40 bg-background/60 backdrop-blur-sm whitespace-nowrap text-slate-100"
                         >
                           {column}
                         </th>
@@ -248,7 +248,9 @@ export default function FeedbackPanel({ header }: FeedbackPanelProps) {
                               ? "bg-green-900/20 hover:bg-green-900/30"
                               : isDisliked
                               ? "bg-red-900/10 hover:bg-red-900/20 opacity-60"
-                              : "odd:bg-[#262629] even:bg-[#2f2f33] hover:bg-[#3a3a3e]"
+                              : idx % 2 === 0
+                              ? "bg-slate-100/10"
+                              : "bg-slate-100/5"
                           )}
                         >
                           <td className="px-3 py-2">

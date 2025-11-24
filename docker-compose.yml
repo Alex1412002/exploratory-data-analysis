@@ -12,6 +12,12 @@ services:
     networks:
       - backend
 
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
   nextjs:
     build:
       context: ./nextjs
@@ -23,8 +29,10 @@ services:
     env_file:
       - .env
     depends_on:
-      - postgres
-      - minio
+      postgres:
+        condition: service_healthy
+      minio:
+        condition: service_started
     networks:
       - backend
 
@@ -42,6 +50,21 @@ services:
       - minio_data:/data
     networks:
       - backend
+
+  backend:
+    build: 
+      context: ./backend
+    env_file:
+      - .env
+    container_name: backend
+    ports:
+      - "8001:8001"
+    command: uvicorn src.api.main:app --host 0.0.0.0 --port 8001 --reload
+    networks:
+      - backend
+    depends_on:
+      - postgres
+      - minio
 
 volumes:
   postgres_data:

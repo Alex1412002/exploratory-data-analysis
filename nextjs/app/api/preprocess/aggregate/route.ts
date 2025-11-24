@@ -66,10 +66,11 @@ export async function POST(req: Request) {
 			file_path: cleaned_file_path,
 			data_type:
 				header.data_type == "sequentiel" ? "sequential" : "transactional",
-			format_type: "auto",
-			group_by_column: header.group_by_columns,
-			item_column,
-			order_by_column: header.order_by_column,
+			file_type: "json",
+			transaction_column: header.data_type == "transactionnel" ? header.group_by_columns : null,
+			sequence_column: header.data_type == "sequentiel" ? header.group_by_columns : null,
+			sequence_position_column: header.data_type == "sequentiel" ? header.order_by_column : null,
+			items_columns: [item_column],
 		}),
 	});
 

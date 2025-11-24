@@ -191,13 +191,13 @@ const MiningResultView = () => {
               {!isLoading && !isError && rows.length > 0 && (
                 <ScrollArea className="h-full w-full">
                   <div className="p-0">
-                    <table className="w-full text-sm">
-                      <thead className="sticky top-0 z-10 bg-[#303034]">
-                        <tr className="border-b border-slate-100/15">
+                    <table className="min-w-full text-sm border-collapse">
+                      <thead className="bg-slate-100/5 sticky top-0 z-10 backdrop-blur-sm">
+                        <tr>
                           {columns.map((column) => (
                             <th
                               key={column}
-                              className="px-3 py-2 text-left font-semibold text-slate-100"
+                              className="px-3 py-2 text-left font-semibold border-b border-muted/40 bg-background/60 backdrop-blur-sm whitespace-nowrap text-slate-100"
                             >
                               {column}
                             </th>
@@ -208,7 +208,9 @@ const MiningResultView = () => {
                         {rows.map((row, idx) => (
                           <tr
                             key={`row-${idx}`}
-                            className="border-b border-slate-100/10 odd:bg-[#262629] even:bg-[#2f2f33]"
+                            className={
+                              idx % 2 === 0 ? "bg-slate-100/10" : "bg-slate-100/5"
+                            }
                           >
                             {columns.map((column) => (
                               <td

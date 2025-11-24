@@ -24,11 +24,6 @@ class MinioClient:
         self.secret_key = secret_key or os.getenv("S3_SECRET_KEY", "supersecretpassword")
         self.secure = secure
 
-        print(self.endpoint)
-        print(self.access_key)
-        print(self.secret_key)
-        print(self.secure)
-
         # Minio client expects endpoint without protocol
         if self.endpoint.startswith("http://"):
             self.endpoint = self.endpoint.replace("http://", "")

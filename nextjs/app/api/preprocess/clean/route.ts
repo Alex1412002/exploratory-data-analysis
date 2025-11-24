@@ -28,6 +28,20 @@ export async function POST(req: Request) {
 		return NextResponse.json({ error: "Not found" }, { status: 404 });
 	}
 
+	const columns = header.columns as string[];
+	const usefulColumns = header.usefulColumns as number[];
+	let item_column = null as string | null;
+	columns.forEach((col, i) => {
+		if (
+			!item_column &&
+			usefulColumns.includes(i) &&
+			col !== header.group_by_columns &&
+			col !== header.order_by_column
+		) {
+			item_column = col;
+		}
+	});
+
 	const response = await fetch(`${FAST_API_URL}/preprocessing/clean`, {
 		method: "POST",
 		headers: {
@@ -38,11 +52,15 @@ export async function POST(req: Request) {
 			file_path: header.s3Key,
 			data_type:
 				header.data_type == "sequentiel" ? "sequential" : "transactional",
-			format_type: "auto",
+			file_type: "csv",
 			min_length: header.min_length,
 			remove_duplicates: header.remove_duplicates,
 			remove_missing: header.remove_missing,
 			normalize_names: header.normalize_names,
+			transaction_column: header.data_type == "transactionnel" ? header.group_by_columns : null,
+			sequence_column: header.data_type == "sequentiel" ? header.group_by_columns : null,
+			sequence_position_column: header.data_type == "sequentiel" ? header.order_by_column : null,
+			items_columns: [item_column],
 		}),
 	});
 

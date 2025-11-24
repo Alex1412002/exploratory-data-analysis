@@ -85,3 +85,17 @@ class AggregateResponse(PreprocessingResponse):
     """
 
     aggregated_file_path: str
+
+
+class EncodeRequest(PreprocessingRequest):
+    """
+    Encode request
+    """
+
+
+class EncodeResponse(PreprocessingResponse):
+    """
+    Encode response
+    """
+
+    encoded_file_path: str

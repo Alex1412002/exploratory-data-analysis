@@ -1,26 +1,26 @@
-import pandas as pd
 from typing import Union
 
+import pandas as pd
+
 from ..api.error_codes import (
-    CleanMissingValueError,
-    CleanNormalizationError,
-    CleanDuplicateRemovalError,
-    CleanLengthFilterError,
-    CleanInvalidDataFrameError,
-    CleanInvalidRequestError,
+    AggregateGroupingError,
     AggregateInvalidDataFrameError,
+    AggregateInvalidDataTypeError,
     AggregateInvalidRequestError,
     AggregateMissingColumnError,
-    AggregateInvalidDataTypeError,
-    AggregateGroupingError,
     BinarizeInvalidDataFrameError,
-    BinarizeMissingColumnError,
-    BinarizePivotError,
     BinarizeInvalidDataTypeError,
     BinarizeInvalidRequestError,
+    BinarizeMissingColumnError,
+    BinarizePivotError,
+    CleanDuplicateRemovalError,
+    CleanInvalidDataFrameError,
+    CleanInvalidRequestError,
+    CleanLengthFilterError,
+    CleanMissingValueError,
+    CleanNormalizationError,
 )
-
-from ..api.models import CleanRequest, AggregateRequest, BinarizeRequest
+from ..api.models import AggregateRequest, BinarizeRequest, CleanRequest
 
 
 class DataTransformer:
@@ -32,7 +32,6 @@ class DataTransformer:
     - Aggregate data (group items into transactions/sequences)
     - Binarize data (create binary matrices)
     - Convert DataFrame to mining formats (lists of transactions/sequences)
-    - Calculate statistics
     - Encode items
 
     Does NOT handle loading/parsing files - DataLoader is for that.
@@ -755,32 +754,3 @@ class DataTransformer:
             if itemsets:
                 sequences.append(itemsets)
         return sequences
-
-    def binarize_categorical_columns(self, dataframe, categorical_columns=None):
-        if categorical_columns is None:
-            categorical_columns = dataframe.select_dtypes(
-                include=["object", "category"]
-            ).columns.tolist()
-        if not categorical_columns:
-            raise ValueError("No categorical columns found")
-
-        id_column = (
-            "transaction_id"
-            if "transaction_id" in dataframe.columns
-            else (dataframe.index.name or None)
-        )
-        if not id_column:
-            dataframe = dataframe.copy()
-            dataframe["transaction_id"] = dataframe.index
-            id_column = "transaction_id"
-
-        records = []
-        for idx, row in dataframe.iterrows():
-            trans_id = row[id_column] if id_column in dataframe.columns else idx
-            for col in categorical_columns:
-                value = row[col]
-                if not pd.isna(value):
-                    records.append(
-                        {"transaction_id": trans_id, "item": f"{col}_{value}"}
-                    )
-        return pd.DataFrame(records)

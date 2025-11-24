@@ -120,8 +120,8 @@ class TestCleanEndpointIntegration:
         mock_minio_class, mock_instance = mock_minio_with_transactional_data()
 
         with (
-            patch("src.api.storage.MinioClient", mock_minio_class),
-            patch("src.api.utils.MinioClient", mock_minio_class),
+            patch("src.api.endpoints.preprocessing.MinioClient", mock_minio_class),
+            patch("src.api.utils.utils.MinioClient", mock_minio_class),
         ):
             request_data = {
                 "bucket_name": "eda",
@@ -158,8 +158,8 @@ class TestCleanEndpointIntegration:
         Test clean endpoint with non-existent file (404 error).
         """
         with (
-            patch("src.api.storage.MinioClient") as mock_minio_class,
-            patch("src.api.utils.MinioClient") as mock_utils_minio,
+            patch("src.api.endpoints.preprocessing.MinioClient") as mock_minio_class,
+            patch("src.api.utils.utils.MinioClient") as mock_utils_minio,
         ):
             mock_instance = Mock()
             mock_instance.file_exists.return_value = False
@@ -193,8 +193,8 @@ class TestCleanEndpointIntegration:
         )
 
         with (
-            patch("src.api.storage.MinioClient") as mock_minio_class,
-            patch("src.api.utils.MinioClient") as mock_utils_minio,
+            patch("src.api.endpoints.preprocessing.MinioClient") as mock_minio_class,
+            patch("src.api.utils.utils.MinioClient") as mock_utils_minio,
         ):
             mock_instance = Mock()
             mock_instance.file_exists.return_value = True
@@ -242,8 +242,8 @@ class TestCleanEndpointIntegration:
         )
 
         with (
-            patch("src.api.storage.MinioClient") as mock_minio_class,
-            patch("src.api.utils.MinioClient") as mock_utils_minio,
+            patch("src.api.endpoints.preprocessing.MinioClient") as mock_minio_class,
+            patch("src.api.utils.utils.MinioClient") as mock_utils_minio,
         ):
             mock_instance = Mock()
             mock_instance.file_exists.return_value = True
@@ -290,8 +290,8 @@ class TestCleanEndpointIntegration:
         )
 
         with (
-            patch("src.api.storage.MinioClient") as mock_minio_class,
-            patch("src.api.utils.MinioClient") as mock_utils_minio,
+            patch("src.api.endpoints.preprocessing.MinioClient") as mock_minio_class,
+            patch("src.api.utils.utils.MinioClient") as mock_utils_minio,
         ):
             mock_instance = Mock()
             mock_instance.file_exists.return_value = True
@@ -340,8 +340,8 @@ class TestCleanEndpointIntegration:
         )
 
         with (
-            patch("src.api.storage.MinioClient") as mock_minio_class,
-            patch("src.api.utils.MinioClient") as mock_utils_minio,
+            patch("src.api.endpoints.preprocessing.MinioClient") as mock_minio_class,
+            patch("src.api.utils.utils.MinioClient") as mock_utils_minio,
         ):
             mock_instance = Mock()
             mock_instance.file_exists.return_value = True
@@ -387,8 +387,8 @@ class TestCleanEndpointIntegration:
         )
 
         with (
-            patch("src.api.storage.MinioClient") as mock_minio_class,
-            patch("src.api.utils.MinioClient") as mock_utils_minio,
+            patch("src.api.endpoints.preprocessing.MinioClient") as mock_minio_class,
+            patch("src.api.utils.utils.MinioClient") as mock_utils_minio,
         ):
             mock_instance = Mock()
             mock_instance.file_exists.return_value = True
@@ -430,8 +430,8 @@ class TestCleanEndpointIntegration:
         )
 
         with (
-            patch("src.api.storage.MinioClient") as mock_minio_class,
-            patch("src.api.utils.MinioClient") as mock_utils_minio,
+            patch("src.api.endpoints.preprocessing.MinioClient") as mock_minio_class,
+            patch("src.api.utils.utils.MinioClient") as mock_utils_minio,
         ):
             mock_instance = Mock()
             mock_instance.file_exists.return_value = True
@@ -474,8 +474,8 @@ class TestCleanEndpointIntegration:
         )
 
         with (
-            patch("src.api.storage.MinioClient") as mock_minio_class,
-            patch("src.api.utils.MinioClient") as mock_utils_minio,
+            patch("src.api.endpoints.preprocessing.MinioClient") as mock_minio_class,
+            patch("src.api.utils.utils.MinioClient") as mock_utils_minio,
         ):
             mock_instance = Mock()
             mock_instance.file_exists.return_value = True
@@ -518,8 +518,8 @@ class TestCleanEndpointIntegration:
         )
 
         with (
-            patch("src.api.storage.MinioClient") as mock_minio_class,
-            patch("src.api.utils.MinioClient") as mock_utils_minio,
+            patch("src.api.endpoints.preprocessing.MinioClient") as mock_minio_class,
+            patch("src.api.utils.utils.MinioClient") as mock_utils_minio,
         ):
             mock_instance = Mock()
             mock_instance.file_exists.return_value = True
@@ -556,8 +556,8 @@ class TestCleanEndpointIntegration:
         mock_minio_class, mock_instance = mock_minio_with_sequential_data()
 
         with (
-            patch("src.api.storage.MinioClient", mock_minio_class),
-            patch("src.api.utils.MinioClient", mock_minio_class),
+            patch("src.api.endpoints.preprocessing.MinioClient", mock_minio_class),
+            patch("src.api.utils.utils.MinioClient", mock_minio_class),
         ):
             request_data = {
                 "bucket_name": "eda",
@@ -585,8 +585,8 @@ class TestCleanEndpointIntegration:
         mock_minio_class, mock_instance = mock_minio_with_transactional_data()
 
         with (
-            patch("src.api.preprocessing.MinioClient", mock_minio_class),
-            patch("src.api.utils.MinioClient", mock_minio_class),
+            patch("src.api.endpoints.preprocessing.MinioClient", mock_minio_class),
+            patch("src.api.utils.utils.MinioClient", mock_minio_class),
         ):
             request_data = {
                 "bucket_name": "eda",
@@ -605,41 +605,42 @@ class TestCleanEndpointIntegration:
             assert data["success"] is True
 
     # def test_clean_endpoint_error_460_missing_values(self, client):
-    #    """
-    #    Test error 460: MissingValueError.
-    #    """
-    #    # create a DataFrame with all missing values
-    #    df_all_missing = pd.DataFrame(
-    #        {
-    #            "transaction_id": [None, None],
-    #            "item": [None, None],
-    #        }
-    #    )
-    #
-    #    with patch("src.api.preprocessing.MinioClient") as mock_minio_class:
-    #        mock_instance = Mock()
-    #        mock_instance.file_exists.return_value = True
-    #        json_data = {
-    #            "dataframe": df_all_missing.to_dict(orient="records"),
-    #            "data_type": "transactional",
-    #        }
-    #        mock_instance.get_file.return_value = BytesIO(
-    #            json.dumps(json_data).encode("utf-8")
-    #        )
-    #        mock_minio_class.return_value = mock_instance
-    #
-    #        request_data = {
-    #            "bucket_name": "eda",
-    #            "file_path": "datasets/bad_data.csv",
-    #            "data_type": "transactional",
-    #            "remove_missing": True,
-    #        }
-    #
-    #        response = client.post("/preprocessing/clean", json=request_data)
-    #
-    #        # should return error 460 (or 464 if DataFrame becomes empty)
-    #        assert response.status_code in [460, 464]
-    #        assert "detail" in response.json()
+    #     """
+    #     Test error 460: MissingValueError.
+    #     """
+    #     # create a DataFrame with all missing values
+    #     df_all_missing = pd.DataFrame(
+    #         {
+    #             "transaction_id": [None, None],
+    #             "item": [None, None],
+    #         }
+    #     )
+
+    #     with patch("src.api.endpoints.preprocessing.MinioClient") as mock_minio_class:
+    #         mock_instance = Mock()
+    #         mock_instance.file_exists.return_value = True
+    #         json_data = {
+    #             "dataframe": df_all_missing.to_dict(orient="records"),
+    #             "data_type": "transactional",
+    #         }
+    #         mock_instance.get_file.return_value = BytesIO(
+    #             json.dumps(json_data).encode("utf-8")
+    #         )
+    #         mock_minio_class.return_value = mock_instance
+
+    #         request_data = {
+    #             "bucket_name": "eda",
+    #             "file_path": "datasets/bad_data.csv",
+    #             "data_type": "transactional",
+    #             "remove_missing": True,
+    #         }
+
+    #         response = client.post("/preprocessing/clean", json=request_data)
+
+    #         # should return error 460 (or 464 if DataFrame becomes empty)
+    #         assert response.status_code in [460, 464]
+    #         assert "detail" in response.json()
+
     #
     # def test_clean_endpoint_error_464_empty_dataframe(self, client):
     #    """
@@ -1157,8 +1158,8 @@ class TestAggregateEndpointIntegration:
         mock_minio_class, mock_instance = mock_minio_with_transactional_data()
 
         with (
-            patch("src.api.preprocessing.MinioClient", mock_minio_class),
-            patch("src.api.utils.MinioClient", mock_minio_class),
+            patch("src.api.endpoints.preprocessing.MinioClient", mock_minio_class),
+            patch("src.api.utils.utils.MinioClient", mock_minio_class),
         ):
             request_data = {
                 "bucket_name": "eda",
@@ -1193,8 +1194,8 @@ class TestAggregateEndpointIntegration:
         mock_minio_class, mock_instance = mock_minio_with_sequential_data()
 
         with (
-            patch("src.api.preprocessing.MinioClient", mock_minio_class),
-            patch("src.api.utils.MinioClient", mock_minio_class),
+            patch("src.api.endpoints.preprocessing.MinioClient", mock_minio_class),
+            patch("src.api.utils.utils.MinioClient", mock_minio_class),
         ):
             request_data = {
                 "bucket_name": "eda",
@@ -1225,8 +1226,8 @@ class TestAggregateEndpointIntegration:
         Test aggregate endpoint with non-existent file (404 error).
         """
         with (
-            patch("src.api.preprocessing.MinioClient") as mock_minio_class,
-            patch("src.api.utils.MinioClient") as mock_utils_minio,
+            patch("src.api.endpoints.preprocessing.MinioClient") as mock_minio_class,
+            patch("src.api.utils.utils.MinioClient") as mock_utils_minio,
         ):
             mock_instance = Mock()
             mock_instance.file_exists.return_value = False
@@ -1254,8 +1255,8 @@ class TestAggregateEndpointIntegration:
         empty_df = pd.DataFrame(columns=["transaction_id", "item"])
 
         with (
-            patch("src.api.preprocessing.MinioClient") as mock_minio_class,
-            patch("src.api.utils.MinioClient") as mock_utils_minio,
+            patch("src.api.endpoints.preprocessing.MinioClient") as mock_minio_class,
+            patch("src.api.utils.utils.MinioClient") as mock_utils_minio,
         ):
             mock_instance = Mock()
             mock_instance.file_exists.return_value = True
@@ -1295,8 +1296,8 @@ class TestAggregateEndpointIntegration:
         )
 
         with (
-            patch("src.api.preprocessing.MinioClient") as mock_minio_class,
-            patch("src.api.utils.MinioClient") as mock_utils_minio,
+            patch("src.api.endpoints.preprocessing.MinioClient") as mock_minio_class,
+            patch("src.api.utils.utils.MinioClient") as mock_utils_minio,
         ):
             mock_instance = Mock()
             mock_instance.file_exists.return_value = True
@@ -1337,8 +1338,8 @@ class TestAggregateEndpointIntegration:
         )
 
         with (
-            patch("src.api.preprocessing.MinioClient") as mock_minio_class,
-            patch("src.api.utils.MinioClient") as mock_utils_minio,
+            patch("src.api.endpoints.preprocessing.MinioClient") as mock_minio_class,
+            patch("src.api.utils.utils.MinioClient") as mock_utils_minio,
         ):
             mock_instance = Mock()
             mock_instance.file_exists.return_value = True
@@ -1378,8 +1379,8 @@ class TestAggregateEndpointIntegration:
         )
 
         with (
-            patch("src.api.preprocessing.MinioClient") as mock_minio_class,
-            patch("src.api.utils.MinioClient") as mock_utils_minio,
+            patch("src.api.endpoints.preprocessing.MinioClient") as mock_minio_class,
+            patch("src.api.utils.utils.MinioClient") as mock_utils_minio,
         ):
             mock_instance = Mock()
             mock_instance.file_exists.return_value = True
@@ -1418,8 +1419,8 @@ class TestAggregateEndpointIntegration:
         )
 
         with (
-            patch("src.api.preprocessing.MinioClient") as mock_minio_class,
-            patch("src.api.utils.MinioClient") as mock_utils_minio,
+            patch("src.api.endpoints.preprocessing.MinioClient") as mock_minio_class,
+            patch("src.api.utils.utils.MinioClient") as mock_utils_minio,
         ):
             mock_instance = Mock()
             mock_instance.file_exists.return_value = True
@@ -1459,8 +1460,8 @@ class TestAggregateEndpointIntegration:
         )
 
         with (
-            patch("src.api.preprocessing.MinioClient") as mock_minio_class,
-            patch("src.api.utils.MinioClient") as mock_utils_minio,
+            patch("src.api.endpoints.preprocessing.MinioClient") as mock_minio_class,
+            patch("src.api.utils.utils.MinioClient") as mock_utils_minio,
         ):
             mock_instance = Mock()
             mock_instance.file_exists.return_value = True
@@ -1503,8 +1504,8 @@ class TestAggregateEndpointIntegration:
         )
 
         with (
-            patch("src.api.preprocessing.MinioClient") as mock_minio_class,
-            patch("src.api.utils.MinioClient") as mock_utils_minio,
+            patch("src.api.endpoints.preprocessing.MinioClient") as mock_minio_class,
+            patch("src.api.utils.utils.MinioClient") as mock_utils_minio,
         ):
             mock_instance = Mock()
             mock_instance.file_exists.return_value = True
@@ -1544,8 +1545,8 @@ class TestAggregateEndpointIntegration:
         )
 
         with (
-            patch("src.api.preprocessing.MinioClient") as mock_minio_class,
-            patch("src.api.utils.MinioClient") as mock_utils_minio,
+            patch("src.api.endpoints.preprocessing.MinioClient") as mock_minio_class,
+            patch("src.api.utils.utils.MinioClient") as mock_utils_minio,
         ):
             mock_instance = Mock()
             mock_instance.file_exists.return_value = True
@@ -1588,8 +1589,8 @@ class TestAggregateEndpointIntegration:
         )
 
         with (
-            patch("src.api.preprocessing.MinioClient") as mock_minio_class,
-            patch("src.api.utils.MinioClient") as mock_utils_minio,
+            patch("src.api.endpoints.preprocessing.MinioClient") as mock_minio_class,
+            patch("src.api.utils.utils.MinioClient") as mock_utils_minio,
         ):
             mock_instance = Mock()
             mock_instance.file_exists.return_value = True
@@ -1730,8 +1731,8 @@ class TestBinarizeEndpointIntegration:
         mock_minio_class, mock_instance = mock_minio_with_transactional_data()
 
         with (
-            patch("src.api.preprocessing.MinioClient", mock_minio_class),
-            patch("src.api.utils.MinioClient", mock_minio_class),
+            patch("src.api.endpoints.preprocessing.MinioClient", mock_minio_class),
+            patch("src.api.utils.utils.MinioClient", mock_minio_class),
         ):
             request_data = {
                 "bucket_name": "eda",
@@ -1766,8 +1767,8 @@ class TestBinarizeEndpointIntegration:
         mock_minio_class, mock_instance = mock_minio_with_sequential_data()
 
         with (
-            patch("src.api.preprocessing.MinioClient", mock_minio_class),
-            patch("src.api.utils.MinioClient", mock_minio_class),
+            patch("src.api.endpoints.preprocessing.MinioClient", mock_minio_class),
+            patch("src.api.utils.utils.MinioClient", mock_minio_class),
         ):
             request_data = {
                 "bucket_name": "eda",
@@ -1797,8 +1798,8 @@ class TestBinarizeEndpointIntegration:
         Test binarize endpoint with non-existent file (404 error).
         """
         with (
-            patch("src.api.preprocessing.MinioClient") as mock_minio_class,
-            patch("src.api.utils.MinioClient") as mock_utils_minio,
+            patch("src.api.endpoints.preprocessing.MinioClient") as mock_minio_class,
+            patch("src.api.utils.utils.MinioClient") as mock_utils_minio,
         ):
             mock_instance = Mock()
             mock_instance.file_exists.return_value = False
@@ -1827,8 +1828,8 @@ class TestBinarizeEndpointIntegration:
         empty_df = pd.DataFrame(columns=["transaction_id", "item"])
 
         with (
-            patch("src.api.preprocessing.MinioClient") as mock_minio_class,
-            patch("src.api.utils.MinioClient") as mock_utils_minio,
+            patch("src.api.endpoints.preprocessing.MinioClient") as mock_minio_class,
+            patch("src.api.utils.utils.MinioClient") as mock_utils_minio,
         ):
             mock_instance = Mock()
             mock_instance.file_exists.return_value = True
@@ -1868,8 +1869,8 @@ class TestBinarizeEndpointIntegration:
         )
 
         with (
-            patch("src.api.preprocessing.MinioClient") as mock_minio_class,
-            patch("src.api.utils.MinioClient") as mock_utils_minio,
+            patch("src.api.endpoints.preprocessing.MinioClient") as mock_minio_class,
+            patch("src.api.utils.utils.MinioClient") as mock_utils_minio,
         ):
             mock_instance = Mock()
             mock_instance.file_exists.return_value = True
@@ -1910,8 +1911,8 @@ class TestBinarizeEndpointIntegration:
         )
 
         with (
-            patch("src.api.preprocessing.MinioClient") as mock_minio_class,
-            patch("src.api.utils.MinioClient") as mock_utils_minio,
+            patch("src.api.endpoints.preprocessing.MinioClient") as mock_minio_class,
+            patch("src.api.utils.utils.MinioClient") as mock_utils_minio,
         ):
             mock_instance = Mock()
             mock_instance.file_exists.return_value = True
@@ -1951,8 +1952,8 @@ class TestBinarizeEndpointIntegration:
         )
 
         with (
-            patch("src.api.preprocessing.MinioClient") as mock_minio_class,
-            patch("src.api.utils.MinioClient") as mock_utils_minio,
+            patch("src.api.endpoints.preprocessing.MinioClient") as mock_minio_class,
+            patch("src.api.utils.utils.MinioClient") as mock_utils_minio,
         ):
             mock_instance = Mock()
             mock_instance.file_exists.return_value = True
@@ -1991,8 +1992,8 @@ class TestBinarizeEndpointIntegration:
         )
 
         with (
-            patch("src.api.preprocessing.MinioClient") as mock_minio_class,
-            patch("src.api.utils.MinioClient") as mock_utils_minio,
+            patch("src.api.endpoints.preprocessing.MinioClient") as mock_minio_class,
+            patch("src.api.utils.utils.MinioClient") as mock_utils_minio,
         ):
             mock_instance = Mock()
             mock_instance.file_exists.return_value = True
@@ -2031,8 +2032,8 @@ class TestBinarizeEndpointIntegration:
         )
 
         with (
-            patch("src.api.preprocessing.MinioClient") as mock_minio_class,
-            patch("src.api.utils.MinioClient") as mock_utils_minio,
+            patch("src.api.endpoints.preprocessing.MinioClient") as mock_minio_class,
+            patch("src.api.utils.utils.MinioClient") as mock_utils_minio,
         ):
             mock_instance = Mock()
             mock_instance.file_exists.return_value = True
@@ -2071,8 +2072,8 @@ class TestBinarizeEndpointIntegration:
         )
 
         with (
-            patch("src.api.preprocessing.MinioClient") as mock_minio_class,
-            patch("src.api.utils.MinioClient") as mock_utils_minio,
+            patch("src.api.endpoints.preprocessing.MinioClient") as mock_minio_class,
+            patch("src.api.utils.utils.MinioClient") as mock_utils_minio,
         ):
             mock_instance = Mock()
             mock_instance.file_exists.return_value = True
@@ -2123,8 +2124,8 @@ class TestBinarizeEndpointIntegration:
         )
 
         with (
-            patch("src.api.preprocessing.MinioClient") as mock_minio_class,
-            patch("src.api.utils.MinioClient") as mock_utils_minio,
+            patch("src.api.endpoints.preprocessing.MinioClient") as mock_minio_class,
+            patch("src.api.utils.utils.MinioClient") as mock_utils_minio,
         ):
             mock_instance = Mock()
             mock_instance.file_exists.return_value = True
@@ -2166,8 +2167,8 @@ class TestBinarizeEndpointIntegration:
         )
 
         with (
-            patch("src.api.preprocessing.MinioClient") as mock_minio_class,
-            patch("src.api.utils.MinioClient") as mock_utils_minio,
+            patch("src.api.endpoints.preprocessing.MinioClient") as mock_minio_class,
+            patch("src.api.utils.utils.MinioClient") as mock_utils_minio,
         ):
             mock_instance = Mock()
             mock_instance.file_exists.return_value = True

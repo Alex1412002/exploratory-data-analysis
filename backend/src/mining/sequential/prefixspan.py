@@ -1,9 +1,9 @@
 import math
 from collections import defaultdict
 
-from ..base import FrequentPatternMiner
-from .sequential_pattern import SequentialPattern
-from ...api.error_codes.mining_error_codes import (
+from ..base import SequentialPattern, FrequentPatternMiner
+
+from ...api.error_codes import (
     SequentialInvalidDataFrameError,
     SequentialInvalidMinSupportError,
     SequentialMiningExecutionError,

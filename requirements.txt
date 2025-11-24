@@ -12,3 +12,4 @@ uvicorn[standard]
 minio
 pydantic
 httpx
+python-dotenv

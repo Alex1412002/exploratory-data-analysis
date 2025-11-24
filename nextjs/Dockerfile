@@ -7,14 +7,14 @@ WORKDIR /app
 COPY package*.json ./
 
 # Installation des dépendances (mode reproductible)
-RUN npm ci
+RUN npm install
 
 # Copier le reste du code
 COPY . .
 
 # Build de l’application Next.js
 RUN npx prisma generate
-RUN npx prisma db push
+
 RUN npm run build
 
 # Supprimer les dépendances de développement
@@ -34,6 +34,8 @@ COPY --from=builder /app/package*.json ./
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/.next ./.next
 COPY --from=builder /app/public ./public
+COPY --from=builder /app/prisma ./prisma
+RUN npx prisma generate
 RUN if [ -f /app/next.config.js ]; then cp /app/next.config.js ./next.config.js; fi
 
 # Créer un utilisateur non-root pour la sécurité

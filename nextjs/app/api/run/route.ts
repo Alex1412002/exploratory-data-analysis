@@ -1,7 +1,7 @@
 // app/api/mining/run/route.ts
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
-import { authOptions } from "../../auth/auth-options";
+import { authOptions } from "../auth/auth-options";
 import { prisma } from "@/prisma/client";
 
 const FAST_API_URL = process.env.FAST_API_URL;

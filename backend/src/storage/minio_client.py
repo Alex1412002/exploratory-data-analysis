@@ -1,10 +1,16 @@
 from minio import Minio
 from io import BytesIO
 from minio.error import S3Error
+import os
+from dotenv import load_dotenv
+
+load_dotenv()
 
 
 class MinioClient:
     """Client pour interagir avec MinIO S3"""
+
+
 
     def __init__(
         self,
@@ -13,10 +19,21 @@ class MinioClient:
         secret_key: str = None,
         secure: bool = False,
     ):
-        self.endpoint = "localhost:9000"
-        self.access_key = "minioadmin"
-        self.secret_key = "supersecretpassword"
+        self.endpoint = endpoint or os.getenv("S3_ENDPOINT", "minio:9000")
+        self.access_key = access_key or os.getenv("S3_ACCESS_KEY", "minioadmin")
+        self.secret_key = secret_key or os.getenv("S3_SECRET_KEY", "supersecretpassword")
         self.secure = secure
+
+        print(self.endpoint)
+        print(self.access_key)
+        print(self.secret_key)
+        print(self.secure)
+
+        # Minio client expects endpoint without protocol
+        if self.endpoint.startswith("http://"):
+            self.endpoint = self.endpoint.replace("http://", "")
+        elif self.endpoint.startswith("https://"):
+            self.endpoint = self.endpoint.replace("https://", "")
 
         self.client = Minio(
             self.endpoint,

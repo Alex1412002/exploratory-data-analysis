@@ -30,6 +30,7 @@ async def clean_endpoint(request: CleanRequest):
     """
     try:
         minio_client = MinioClient()
+        print(request)
 
         dataframe = get_file(
             minio_client,
@@ -127,6 +128,7 @@ async def aggregate_endpoint(request: AggregateRequest):
     Aggregate data endpoint
     """
     try:
+        print(request)
         minio_client = MinioClient()
 
         dataframe = get_file(minio_client, request)

@@ -1,19 +1,19 @@
+import json
+from io import BytesIO
+from unittest.mock import MagicMock, Mock, patch
+
+import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
-from unittest.mock import Mock, patch, MagicMock
-from io import BytesIO
-import json
-import pandas as pd
-
-from src.api.main import app
 from src.api.error_codes import (
-    CleanMissingValueError,
-    CleanNormalizationError,
     CleanDuplicateRemovalError,
-    CleanLengthFilterError,
     CleanInvalidDataFrameError,
     CleanInvalidRequestError,
+    CleanLengthFilterError,
+    CleanMissingValueError,
+    CleanNormalizationError,
 )
+from src.api.main import app
 
 
 class TestCleanEndpointIntegration:
@@ -120,7 +120,7 @@ class TestCleanEndpointIntegration:
         mock_minio_class, mock_instance = mock_minio_with_transactional_data()
 
         with (
-            patch("src.api.preprocessing.MinioClient", mock_minio_class),
+            patch("src.api.storage.MinioClient", mock_minio_class),
             patch("src.api.utils.MinioClient", mock_minio_class),
         ):
             request_data = {
@@ -158,7 +158,7 @@ class TestCleanEndpointIntegration:
         Test clean endpoint with non-existent file (404 error).
         """
         with (
-            patch("src.api.preprocessing.MinioClient") as mock_minio_class,
+            patch("src.api.storage.MinioClient") as mock_minio_class,
             patch("src.api.utils.MinioClient") as mock_utils_minio,
         ):
             mock_instance = Mock()
@@ -193,7 +193,7 @@ class TestCleanEndpointIntegration:
         )
 
         with (
-            patch("src.api.preprocessing.MinioClient") as mock_minio_class,
+            patch("src.api.storage.MinioClient") as mock_minio_class,
             patch("src.api.utils.MinioClient") as mock_utils_minio,
         ):
             mock_instance = Mock()
@@ -242,7 +242,7 @@ class TestCleanEndpointIntegration:
         )
 
         with (
-            patch("src.api.preprocessing.MinioClient") as mock_minio_class,
+            patch("src.api.storage.MinioClient") as mock_minio_class,
             patch("src.api.utils.MinioClient") as mock_utils_minio,
         ):
             mock_instance = Mock()
@@ -290,7 +290,7 @@ class TestCleanEndpointIntegration:
         )
 
         with (
-            patch("src.api.preprocessing.MinioClient") as mock_minio_class,
+            patch("src.api.storage.MinioClient") as mock_minio_class,
             patch("src.api.utils.MinioClient") as mock_utils_minio,
         ):
             mock_instance = Mock()
@@ -340,7 +340,7 @@ class TestCleanEndpointIntegration:
         )
 
         with (
-            patch("src.api.preprocessing.MinioClient") as mock_minio_class,
+            patch("src.api.storage.MinioClient") as mock_minio_class,
             patch("src.api.utils.MinioClient") as mock_utils_minio,
         ):
             mock_instance = Mock()
@@ -387,7 +387,7 @@ class TestCleanEndpointIntegration:
         )
 
         with (
-            patch("src.api.preprocessing.MinioClient") as mock_minio_class,
+            patch("src.api.storage.MinioClient") as mock_minio_class,
             patch("src.api.utils.MinioClient") as mock_utils_minio,
         ):
             mock_instance = Mock()
@@ -430,7 +430,7 @@ class TestCleanEndpointIntegration:
         )
 
         with (
-            patch("src.api.preprocessing.MinioClient") as mock_minio_class,
+            patch("src.api.storage.MinioClient") as mock_minio_class,
             patch("src.api.utils.MinioClient") as mock_utils_minio,
         ):
             mock_instance = Mock()
@@ -474,7 +474,7 @@ class TestCleanEndpointIntegration:
         )
 
         with (
-            patch("src.api.preprocessing.MinioClient") as mock_minio_class,
+            patch("src.api.storage.MinioClient") as mock_minio_class,
             patch("src.api.utils.MinioClient") as mock_utils_minio,
         ):
             mock_instance = Mock()
@@ -518,7 +518,7 @@ class TestCleanEndpointIntegration:
         )
 
         with (
-            patch("src.api.preprocessing.MinioClient") as mock_minio_class,
+            patch("src.api.storage.MinioClient") as mock_minio_class,
             patch("src.api.utils.MinioClient") as mock_utils_minio,
         ):
             mock_instance = Mock()
@@ -556,7 +556,7 @@ class TestCleanEndpointIntegration:
         mock_minio_class, mock_instance = mock_minio_with_sequential_data()
 
         with (
-            patch("src.api.preprocessing.MinioClient", mock_minio_class),
+            patch("src.api.storage.MinioClient", mock_minio_class),
             patch("src.api.utils.MinioClient", mock_minio_class),
         ):
             request_data = {

@@ -1,6 +1,7 @@
-import pandas as pd
-from pathlib import Path
 from io import BytesIO
+from pathlib import Path
+
+import pandas as pd
 
 
 class DataLoader:

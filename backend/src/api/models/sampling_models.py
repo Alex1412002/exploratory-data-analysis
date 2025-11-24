@@ -1,9 +1,11 @@
 from pydantic import BaseModel
 from typing import List, Dict, Any, Optional
 
+
 class FeedbackItem(BaseModel):
     pattern: Dict[str, Any]
     feedback: str  # "like" or "dislike"
+
 
 class SamplingRequest(BaseModel):
     bucket_name: str
@@ -11,6 +13,7 @@ class SamplingRequest(BaseModel):
     feedback: List[FeedbackItem]
     k: int = 50
     strategy: str = "composite"  # scoring strategy
+
 
 class SamplingResponse(BaseModel):
     success: bool

@@ -12,7 +12,9 @@ class PreprocessingRequest(BaseModel):
         default="transactional",
         description="Data type: 'transactional' or 'sequential'",
     )
-    file_type: str = Field(default="auto", description="File type: 'csv' or 'json'")
+    file_type: str = Field(
+        default="auto", description="File type: txt, 'csv' or 'json'"
+    )
     transaction_column: str | None = Field(
         default=None, description="Column containing transaction id"
     )

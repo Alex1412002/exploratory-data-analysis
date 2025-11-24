@@ -1,5 +1,8 @@
 from itertools import combinations
-from ..base import FrequentPatternMiner, Pattern
+from this import s
+
+from ..base import Pattern, FrequentPatternMiner
+
 from ...api.error_codes.mining_error_codes import (
     TransactionalInvalidDataFrameError,
     TransactionalInvalidMinSupportError,
@@ -23,6 +26,12 @@ class AprioriMiner(FrequentPatternMiner):
         try:
             all_patterns = []
 
+            if self.transactions is None or len(self.transactions) == 0:
+                return all_patterns
+
+            if self.min_support <= 0:
+                return self.transactions
+
             # Step 1: find frequent items (1-itemsets)
             frequent_1_itemsets = self._find_frequent_1_itemsets()
             all_patterns.extend(frequent_1_itemsets)
@@ -35,13 +44,13 @@ class AprioriMiner(FrequentPatternMiner):
             while current_frequent and (
                 self.max_length is None or k <= self.max_length
             ):
-                # Generate candidates of size k
+                # generate candidates of size k
                 candidates = self._generate_candidates(current_frequent, k)
 
                 if not candidates:
                     break
 
-                # Filter candidates by support
+                # filter candidates by support
                 current_frequent = self._filter_by_support(candidates)
 
                 if current_frequent:
@@ -61,13 +70,11 @@ class AprioriMiner(FrequentPatternMiner):
         Find all individual frequent items.
         """
         try:
-            # Validate transactions
             if self.transactions is None or len(self.transactions) == 0:
                 raise TransactionalInvalidDataFrameError(
                     "Transactions cannot be None or empty"
                 )
 
-            # Validate min_support
             if self.min_support <= 0:
                 raise TransactionalInvalidMinSupportError(
                     "min_support must be greater than 0"
@@ -76,7 +83,7 @@ class AprioriMiner(FrequentPatternMiner):
             item_counts = {}
             item_transactions = {}
 
-            # Count each item's occurences
+            # count occurences of each item
             for tid, transaction in enumerate(self.transactions):
                 if not transaction:
                     continue
@@ -87,7 +94,7 @@ class AprioriMiner(FrequentPatternMiner):
                     item_counts[item] += 1
                     item_transactions[item].add(tid)
 
-            # Filter by minimum support
+            # filter by minimum support
             frequent = []
             for item, count in item_counts.items():
                 if count >= self.min_support_count:
@@ -112,23 +119,23 @@ class AprioriMiner(FrequentPatternMiner):
     def _generate_candidates(self, frequent_prev: list[Pattern], k: int):
         """
         Generates candidates of size k from frequent patterns of size k-1.
-        Uses the Apriori property: all subsets of a frequent pattern must be frequent.
+        Uses the Apriori property: all subsets of a frequent itemset must be frequent.
         """
         try:
             candidates = []
             n = len(frequent_prev)
 
-            # Join method : combines patterns that differ by only one item
+            # join step : combine patterns that differ by one item
             for i in range(n):
                 for j in range(i + 1, n):
                     union = frequent_prev[i].items | frequent_prev[j].items
 
                     if len(union) == k:
-                        # Verify the Apriori property (all subsets must be frequent)
+                        # prune step: verify all subsets are frequent
                         if self._has_frequent_subsets(union, frequent_prev):
                             candidates.append(union)
 
-            # Supprime les doublons
+            # remove duplicates
             candidates = list(set(candidates))
 
             return candidates
@@ -139,7 +146,7 @@ class AprioriMiner(FrequentPatternMiner):
 
     def _has_frequent_subsets(self, candidate: frozenset, frequent_prev: list[Pattern]):
         """
-        Verify that all candidate's subsets of size k-1 are frequent.
+        Check if all k-1 subsets of candidate are frequent.
         """
         k = len(candidate)
         frequent_items = {p.items for p in frequent_prev}
@@ -173,6 +180,19 @@ class AprioriMiner(FrequentPatternMiner):
                 f"Error filtering candidates by support: {str(e)}"
             )
 
+    def _calculate_support(self, itemset: frozenset):
+        """
+        Calculate support for an itemset.
+        """
+        supporting_transactions = set()
+
+        for tid, transaction in enumerate(self.transactions):
+            if itemset.issubset(transaction):
+                supporting_transactions.add(tid)
+
+        support = len(supporting_transactions)
+        return support, supporting_transactions
+
     def get_statistics(self):
         """
         Return statistics on extraction.
@@ -195,3 +215,24 @@ class AprioriMiner(FrequentPatternMiner):
             )
 
         return stats
+
+    def get_patterns_by_length(self, length: int):
+        """
+        Get patterns of a specific length.
+        """
+        return [p for p in self.patterns if len(p) == length]
+
+    def get_top_patterns(self, n: int = 10, by: str = "support"):
+        """
+        Get top N patterns sorted by a criterion.
+        """
+        if by == "support":
+            sorted_patterns = sorted(
+                self.patterns, key=lambda p: p.support, reverse=True
+            )
+        elif by == "length":
+            sorted_patterns = sorted(self.patterns, key=lambda p: len(p), reverse=True)
+        else:
+            raise ValueError(f"Unknown criterion: {by}")
+
+        return sorted_patterns[:n]

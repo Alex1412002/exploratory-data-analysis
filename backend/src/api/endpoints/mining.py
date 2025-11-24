@@ -1,7 +1,26 @@
-from fastapi import APIRouter, HTTPException
 import json
-import pandas as pd
 
+from fastapi import APIRouter, HTTPException
+
+from ...mining import (
+    AprioriMiner,
+    FPGrowthMiner,
+    PrefixSpanMiner,
+    SPADEMiner,
+    build_pattern_pool,
+)
+from ...preprocessing import DataTransformer
+from ...storage.minio_client import MinioClient
+from ..error_codes import (
+    MiningSequentialError,
+    MiningTransactionalError,
+    SequentialAlgorithmNotImplementedError,
+    SequentialInvalidAlgorithmError,
+    SequentialInvalidDataTypeError,
+    TransactionalAlgorithmNotImplementedError,
+    TransactionalInvalidAlgorithmError,
+    TransactionalInvalidDataTypeError,
+)
 from ..models import (
     SequentialMiningRequest,
     SequentialMiningResponse,
@@ -10,69 +29,7 @@ from ..models import (
 )
 from ..utils import get_file, put_file_json
 
-from ..error_codes import (
-    MiningSequentialError,
-    SequentialInvalidDataTypeError,
-    SequentialInvalidAlgorithmError,
-    SequentialAlgorithmNotImplementedError,
-    MiningTransactionalError,
-    TransactionalInvalidDataTypeError,
-    TransactionalInvalidAlgorithmError,
-    TransactionalAlgorithmNotImplementedError,
-)
-from ...mining.sequential.prefixspan import PrefixSpanMiner
-from ...mining.sequential.spade import SPADEMiner
-from ...mining.transactional.apriori import AprioriMiner
-from ...mining.transactional.fpgrowth import FPGrowthMiner
-from ...mining.base import Pattern
-from ...preprocessing.transformer import DataTransformer
-from ...storage.minio_client import MinioClient
-
 router = APIRouter(prefix="/mining", tags=["mining"])
-
-
-def _patterns_to_dataframe(
-    patterns: list[Pattern],
-    total_sequences: int,
-    *,
-    is_sequential: bool,
-) -> pd.DataFrame:
-    columns = [
-        "pattern",
-        "pattern_str",
-        "length",
-        "support",
-        "support_ratio",
-        "transactions",
-    ]
-
-    if not patterns:
-        return pd.DataFrame(columns=columns)
-
-    separator = " -> " if is_sequential else ", "
-    rows = []
-    for pattern in patterns:
-        ordered_items = (
-            list(getattr(pattern, "sequence", []))
-            if hasattr(pattern, "sequence")
-            else sorted(pattern.items)
-        )
-        rows.append(
-            {
-                "pattern": ordered_items,
-                "pattern_str": separator.join(str(item) for item in ordered_items),
-                "length": len(ordered_items),
-                "support": pattern.support,
-                "support_ratio": pattern.support / total_sequences
-                if total_sequences
-                else None,
-                "transactions": sorted(pattern.transactions)
-                if pattern.transactions is not None
-                else None,
-            }
-        )
-
-    return pd.DataFrame(rows, columns=columns)
 
 
 @router.post("/sequential", response_model=SequentialMiningResponse)
@@ -105,6 +62,7 @@ async def sequential_mining_endpoint(request: SequentialMiningRequest):
 
         if request.algorithm_to_use == "prefixspan":
             miner = PrefixSpanMiner(min_support=request.min_support)
+            patterns = miner.fit(sequences)
         elif request.algorithm_to_use == "spade":
             miner = SPADEMiner(min_support=request.min_support)
             patterns = miner.fit(sequences)
@@ -117,20 +75,21 @@ async def sequential_mining_endpoint(request: SequentialMiningRequest):
                 f"Unsupported algorithm {request.algorithm_to_use} for sequential mining"
             )
 
-        patterns_dataframe = _patterns_to_dataframe(
-            patterns, total_sequences, is_sequential=True
-        )
+        # patterns_dataframe = patterns_to_dataframe(
+        #     patterns, total_sequences, is_sequential=True
+        # )
+
+        pool = build_pattern_pool(patterns, total_sequences, is_sequential=True)
 
         statistics = miner.get_statistics()
 
         output_path = put_file_json(
-            patterns_dataframe,
+            # patterns_dataframe,
+            pool,
             minio_client,
-            request.bucket_name,
-            request.file_path,
+            request,
             "mined",
             "_mined.json",
-            request.data_type,
             metadata={
                 "statistics": statistics,
                 "algorithm": request.algorithm_to_use,
@@ -143,7 +102,8 @@ async def sequential_mining_endpoint(request: SequentialMiningRequest):
             message=f"Data succesfully mined using sequential mining ({request.algorithm_to_use})",
             mined_file_path=output_path,
             statistics=statistics,
-            sample_data=patterns_dataframe[:10],
+            # sample_data=patterns_dataframe[:10],
+            sample_data=pool[:10],
         )
 
     except HTTPException:
@@ -205,20 +165,21 @@ async def transactional_mining_endpoint(request: TransactionalMiningRequest):
                 f"Unsupported algorithm {request.algorithm_to_use} for transactional mining"
             )
 
-        patterns_dataframe = _patterns_to_dataframe(
-            patterns, total_transactions, is_sequential=False
-        )
+        # patterns_dataframe = patterns_to_dataframe(
+        #     patterns, total_transactions, is_sequential=False
+        # )
+
+        pool = build_pattern_pool(patterns, total_transactions, is_sequential=True)
 
         statistics = miner.get_statistics()
 
         output_path = put_file_json(
-            patterns_dataframe,
+            # patterns_dataframe,
+            pool,
             minio_client,
-            request.bucket_name,
-            request.file_path,
+            request,
             "mined",
             "_mined.json",
-            request.data_type,
             metadata={
                 "statistics": statistics,
                 "algorithm": request.algorithm_to_use,
@@ -230,6 +191,9 @@ async def transactional_mining_endpoint(request: TransactionalMiningRequest):
             success=True,
             message=f"Data succesfully mined using transactional mining ({request.algorithm_to_use})",
             mined_file_path=output_path,
+            statistics=statistics,
+            # sample_data=patterns_dataframe[:10],
+            sample_data=pool[:10],
         )
 
     except HTTPException:

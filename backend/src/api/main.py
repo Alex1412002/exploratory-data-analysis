@@ -1,10 +1,11 @@
 from datetime import datetime
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from .endpoints.preprocessing import router as preprocessing_router
 from .endpoints.mining import router as mining_router
-# from .endpoints.sampling import router as sampling_router
+from .endpoints.preprocessing import router as preprocessing_router
+from .endpoints.sampling import router as sampling_router
 
 app = FastAPI(title="EDA Mining API", version="1.0.0")
 
@@ -19,7 +20,7 @@ app.add_middleware(
 # register routes
 app.include_router(preprocessing_router)
 app.include_router(mining_router)
-# app.include_router(sampling_router)
+app.include_router(sampling_router)
 
 
 @app.get("/")

@@ -1,6 +1,6 @@
 from fastapi import APIRouter, HTTPException
 
-from .models import (
+from ..models import (
     AggregateRequest,
     AggregateResponse,
     BinarizeRequest,
@@ -8,17 +8,17 @@ from .models import (
     CleanRequest,
     CleanResponse,
 )
-from .utils import get_file, put_file_json
+from ..utils import get_file, put_file_json
 
-from ..api.error_codes.preprocessing_error_codes import (
+from ..error_codes import (
     DataCleaningError,
     DataAggregationError,
     DataBinarizationError,
 )
-from ..preprocessing.transformer import (
+from ...preprocessing.transformer import (
     DataTransformer,
 )
-from ..storage.minio_client import MinioClient
+from ...storage.minio_client import MinioClient
 
 router = APIRouter(prefix="/preprocessing", tags=["preprocessing"])
 
@@ -33,31 +33,22 @@ async def clean_endpoint(request: CleanRequest):
 
         dataframe = get_file(
             minio_client,
-            request.bucket_name,
-            request.file_path,
-            request.data_type,
-            request.format_type,
+            request,
         )
 
         transformer = DataTransformer()
 
         dataframe = transformer.clean(
             dataframe,
-            request.min_length,
-            request.remove_duplicates,
-            request.remove_missing,
-            request.normalize_names,
-            request.data_type,
+            request,
         )
 
         output_path = put_file_json(
             dataframe,
             minio_client,
-            request.bucket_name,
-            request.file_path,
+            request,
             "cleaned",
             "_cleaned.json",
-            request.data_type,
         )
 
         statistics = {
@@ -93,30 +84,18 @@ async def binarize_endpoint(request: BinarizeRequest):
     try:
         minio_client = MinioClient()
 
-        dataframe = get_file(
-            minio_client,
-            request.bucket_name,
-            request.file_path,
-            request.data_type,
-            request.format_type,
-        )
+        dataframe = get_file(minio_client, request)
 
         transformer = DataTransformer()
 
-        dataframe = transformer.binarize(
-            dataframe,
-            request.transaction_column,
-            request.item_columns,
-        )
+        dataframe = transformer.binarize(dataframe, request)
 
         output_path = put_file_json(
             dataframe,
             minio_client,
-            request.bucket_name,
-            request.file_path,
+            request,
             "binary_matrices",
             "_binary_matrix.json",
-            request.data_type,
         )
 
         statistics = {
@@ -150,37 +129,14 @@ async def aggregate_endpoint(request: AggregateRequest):
     try:
         minio_client = MinioClient()
 
-        dataframe = get_file(
-            minio_client,
-            request.bucket_name,
-            request.file_path,
-            request.data_type,
-            request.format_type,
-        )
+        dataframe = get_file(minio_client, request)
 
         transformer = DataTransformer()
 
-        print("group_by_column: ", request.group_by_column)
-        print("item_column: ", request.item_column)
-        print("data_type: ", request.data_type)
-        print("order_by_column: ", request.order_by_column)
-
-        dataframe = transformer.aggregate(
-            dataframe,
-            request.group_by_column,
-            request.item_column,
-            request.data_type,
-            request.order_by_column,
-        )
+        dataframe = transformer.aggregate(dataframe, request)
 
         output_path = put_file_json(
-            dataframe,
-            minio_client,
-            request.bucket_name,
-            request.file_path,
-            "aggregated",
-            "_aggregated.json",
-            request.data_type,
+            dataframe, minio_client, request, "aggregated", "_aggregated.json"
         )
 
         statistics = {

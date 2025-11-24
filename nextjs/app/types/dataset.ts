@@ -13,6 +13,7 @@ export type DatasetHeader = {
 	separator: string | null;
 	usefulColumns: number[];
 	preprocessing: PreprocessingStatus;
+	s3Key: string;
 	isPPsettedup: boolean;
 	min_length: number;
 	remove_duplicates: boolean;

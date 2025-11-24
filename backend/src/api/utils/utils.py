@@ -7,12 +7,12 @@ from pathlib import Path
 from ...preprocessing.loader import DataLoader
 from ...storage.minio_client import MinioClient
 
-from ..models import PreprocessingRequest
+from ..models import PreprocessingRequest, MiningRequest
 
 
 def get_file(
     minio_client: MinioClient,
-    request: PreprocessingRequest,
+    request: PreprocessingRequest | MiningRequest,
 ):
     """
     Get DataFrame from MinIO using DataLoader.

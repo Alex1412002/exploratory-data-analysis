@@ -12,8 +12,8 @@ class MiningRequest(BaseModel):
         default="transactional",
         description="Data type: 'transactional' or 'sequential'",
     )
-    format_type: str = Field(
-        default="auto", description="File format: 'csv', 'transaction', 'basket'"
+    file_type: str = Field(
+        default="auto", description="File format: 'csv', 'json'"
     )
     algorithm_to_use: str = Field(..., description="Algorithm to use for mining")
     min_support: float = Field(
@@ -22,19 +22,7 @@ class MiningRequest(BaseModel):
 
 
 class SequentialMiningRequest(MiningRequest):
-    bucket_name: str = Field(..., description="MinIO bucket name")
-    file_path: str = Field(..., description="File path in the bucket")
-    data_type: str = Field(
-        ...,
-        description="Data type: 'transactional' or 'sequential'",
-    )
-    format_type: str = Field(
-        default="auto", description="File format: 'csv', 'transaction', 'basket'"
-    )
-    algorithm_to_use: str = Field(..., description="Algorithm to use for mining")
-    min_support: float = Field(
-        default=0.5, description="Minimum support threshold for mining"
-    )
+    pass
 
 
 class SequentialMiningResponse(BaseModel):

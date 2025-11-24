@@ -44,13 +44,10 @@ async def sequential_mining_endpoint(request: SequentialMiningRequest):
             )
 
         minio_client = MinioClient()
-
+    
         dataframe = get_file(
             minio_client,
-            request.bucket_name,
-            request.file_path,
-            request.data_type,
-            request.format_type,
+            request,
         )
 
         transformer = DataTransformer()

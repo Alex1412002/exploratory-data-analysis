@@ -293,6 +293,7 @@ const RunAlgorithmButton = ({
       Math.floor(Number(formValues.maxPatterns) || 1)
     );
 
+
     runMining.mutate(
       {
         datasetId: header.id,
@@ -301,6 +302,10 @@ const RunAlgorithmButton = ({
           min_support: minSupport,
           min_confidence: minConfidence,
           max_patterns: maxPatterns,
+          file_type: "json",
+          bucket_name: "eda",
+          data_type: header.data_type === "sequentiel" ? "sequential" : "transactional",
+          algorithm_to_use: algo,
         },
       },
       {

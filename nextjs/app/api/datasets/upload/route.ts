@@ -37,10 +37,9 @@ export async function POST(req: NextRequest) {
 		}
 
 		const userId = session.user.id;
-		const id = uniqueId();
 
 		// 1) on envoie le fichier sur S3
-		const key = `datasets/${id}-${filename ?? "dataset"}.txt`;
+		const key = `datasets/${Date.now()}-${filename ?? "dataset"}.txt`;
 		await uploadToS3({
 			key,
 			body: content,
@@ -50,7 +49,6 @@ export async function POST(req: NextRequest) {
 		// 2) on crée le header en base
 		const createdHeader = await prisma.datasetHeader.create({
 			data: {
-				id,
 				name: header.name,
 				extension: header.extension,
 				size: header.size,

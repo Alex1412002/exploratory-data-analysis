@@ -72,7 +72,7 @@ async def sequential_mining_endpoint(request: SequentialMiningRequest):
                 f"Unsupported algorithm {request.algorithm_to_use} for sequential mining"
             )
 
-        pool = build_pattern_pool(patterns, total_sequences, is_sequential=True)
+        pool = build_pattern_pool(patterns, sequences, is_sequential=True)
         statistics = miner.get_statistics()
 
         output_path = put_file_json(

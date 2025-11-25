@@ -2145,3 +2145,5 @@ class TestDataTransformerBinarize:
 
         assert len(result) == 1
         assert result.iloc[0]["milk"] == 1  # should be 1, not 3
+
+class TestDataTransformerEncode:

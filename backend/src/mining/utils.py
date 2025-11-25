@@ -1,4 +1,5 @@
 import math
+
 import pandas as pd
 
 from .base import Pattern, SequentialPattern

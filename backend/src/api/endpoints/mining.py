@@ -44,7 +44,7 @@ async def sequential_mining_endpoint(request: SequentialMiningRequest):
             )
 
         minio_client = MinioClient()
-    
+
         dataframe = get_file(
             minio_client,
             request,
@@ -72,26 +72,15 @@ async def sequential_mining_endpoint(request: SequentialMiningRequest):
                 f"Unsupported algorithm {request.algorithm_to_use} for sequential mining"
             )
 
-        # patterns_dataframe = patterns_to_dataframe(
-        #     patterns, total_sequences, is_sequential=True
-        # )
-
         pool = build_pattern_pool(patterns, total_sequences, is_sequential=True)
-
         statistics = miner.get_statistics()
 
         output_path = put_file_json(
-            # patterns_dataframe,
             pool,
             minio_client,
             request,
             "mined",
             "_mined.json",
-            metadata={
-                "statistics": statistics,
-                "algorithm": request.algorithm_to_use,
-                "total_sequences": total_sequences,
-            },
         )
 
         return SequentialMiningResponse(
@@ -99,7 +88,6 @@ async def sequential_mining_endpoint(request: SequentialMiningRequest):
             message=f"Data succesfully mined using sequential mining ({request.algorithm_to_use})",
             mined_file_path=output_path,
             statistics=statistics,
-            # sample_data=patterns_dataframe[:10],
             sample_data=pool[:10],
         )
 

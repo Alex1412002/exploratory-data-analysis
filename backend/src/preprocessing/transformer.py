@@ -626,16 +626,14 @@ class DataTransformer:
                 {0: 'bread', 1: 'butter', 2: 'milk'}
         """
         # get all unique items from the entire DataFrame
-        all_items = set(dataframe.values.flatten())
-
-        all_items = {item for item in all_items if pd.notna(item)}
+        all_items = sorted(set(item for items in dataframe["item"] for item in items))
 
         # vocabulary creation
-        vocabulary = {idx: item for idx, item in enumerate(sorted(all_items))}
-        item_to_id = {item: idx for idx, item in vocabulary.items()}
+        item_to_id = {item: idx for idx, item in enumerate(all_items)}
+        vocabulary = {idx: item for idx, item in enumerate(all_items)}
 
         # encode transactions
-        encoded = dataframe.replace(item_to_id)
+        encoded = [[item_to_id[item] for item in items] for items in dataframe["item"]]
 
         self.item_mapping = vocabulary
 

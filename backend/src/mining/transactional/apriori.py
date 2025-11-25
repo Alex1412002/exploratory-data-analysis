@@ -1,13 +1,11 @@
 from itertools import combinations
-from this import s
-
-from ..base import Pattern, FrequentPatternMiner
 
 from ...api.error_codes.mining_error_codes import (
     TransactionalInvalidDataFrameError,
     TransactionalInvalidMinSupportError,
     TransactionalMiningExecutionError,
 )
+from ..base import FrequentPatternMiner, Pattern
 
 
 class AprioriMiner(FrequentPatternMiner):

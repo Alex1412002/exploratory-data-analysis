@@ -1,26 +1,27 @@
-import pandas as pd
 from typing import Union
 
+import pandas as pd
+
 from ..api.error_codes import (
-    CleanMissingValueError,
-    CleanNormalizationError,
-    CleanDuplicateRemovalError,
-    CleanLengthFilterError,
-    CleanInvalidDataFrameError,
-    CleanInvalidRequestError,
+    AggregateGroupingError,
     AggregateInvalidDataFrameError,
+    AggregateInvalidDataTypeError,
     AggregateInvalidRequestError,
     AggregateMissingColumnError,
-    AggregateInvalidDataTypeError,
-    AggregateGroupingError,
     BinarizeInvalidDataFrameError,
-    BinarizeMissingColumnError,
-    BinarizePivotError,
     BinarizeInvalidDataTypeError,
     BinarizeInvalidRequestError,
+    BinarizeMissingColumnError,
+    BinarizePivotError,
+    CleanDuplicateRemovalError,
+    CleanInvalidDataFrameError,
+    CleanInvalidRequestError,
+    CleanLengthFilterError,
+    CleanMissingValueError,
+    CleanNormalizationError,
+    DataEncodingError,
 )
-
-from ..api.models import CleanRequest, AggregateRequest, BinarizeRequest
+from ..api.models import AggregateRequest, BinarizeRequest, CleanRequest
 
 
 class DataTransformer:
@@ -32,7 +33,6 @@ class DataTransformer:
     - Aggregate data (group items into transactions/sequences)
     - Binarize data (create binary matrices)
     - Convert DataFrame to mining formats (lists of transactions/sequences)
-    - Calculate statistics
     - Encode items
 
     Does NOT handle loading/parsing files - DataLoader is for that.
@@ -604,7 +604,7 @@ class DataTransformer:
             "max_length": max(len(seq) for seq in data) if data else 0,
         }
 
-    def encode_items(self, transactions: list[list[str]]):
+    def encode_items(self, dataframe: pd.DataFrame):
         """
         Encode items as integers for mining optimization.
 
@@ -625,16 +625,19 @@ class DataTransformer:
                 [[0, 2], [0, 1]]
                 {0: 'bread', 1: 'butter', 2: 'milk'}
         """
+        # get all unique items from the entire DataFrame
+        all_items = sorted(set(item for items in dataframe["item"] for item in items))
+
         # vocabulary creation
-        all_items = set(item for trans in transactions for item in trans)
-        item_to_id = {item: idx for idx, item in enumerate(sorted(all_items))}
-        id_to_item = {idx: item for item, idx in item_to_id.items()}
+        item_to_id = {item: idx for idx, item in enumerate(all_items)}
+        vocabulary = {idx: item for idx, item in enumerate(all_items)}
 
         # encode transactions
-        encoded = [[item_to_id[item] for item in trans] for trans in transactions]
+        encoded = [[item_to_id[item] for item in items] for items in dataframe["item"]]
 
-        self.item_mapping = id_to_item
-        return encoded, id_to_item
+        self.item_mapping = vocabulary
+
+        return encoded, vocabulary
 
     def to_transactions(self, dataframe, as_sets=False):
         if dataframe is None or dataframe.empty:
@@ -755,32 +758,3 @@ class DataTransformer:
             if itemsets:
                 sequences.append(itemsets)
         return sequences
-
-    def binarize_categorical_columns(self, dataframe, categorical_columns=None):
-        if categorical_columns is None:
-            categorical_columns = dataframe.select_dtypes(
-                include=["object", "category"]
-            ).columns.tolist()
-        if not categorical_columns:
-            raise ValueError("No categorical columns found")
-
-        id_column = (
-            "transaction_id"
-            if "transaction_id" in dataframe.columns
-            else (dataframe.index.name or None)
-        )
-        if not id_column:
-            dataframe = dataframe.copy()
-            dataframe["transaction_id"] = dataframe.index
-            id_column = "transaction_id"
-
-        records = []
-        for idx, row in dataframe.iterrows():
-            trans_id = row[id_column] if id_column in dataframe.columns else idx
-            for col in categorical_columns:
-                value = row[col]
-                if not pd.isna(value):
-                    records.append(
-                        {"transaction_id": trans_id, "item": f"{col}_{value}"}
-                    )
-        return pd.DataFrame(records)

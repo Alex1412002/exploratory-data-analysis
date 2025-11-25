@@ -8,6 +8,7 @@ from .mining_models import (
 from .preprocessing_models import (
     AggregateRequest,
     AggregateResponse,
+    BaseFileRequest,
     BinarizeRequest,
     BinarizeResponse,
     CleanRequest,
@@ -19,6 +20,7 @@ from .preprocessing_models import (
 )
 
 __all__ = [
+    "BaseFileRequest",
     "PreprocessingRequest",
     "PreprocessingResponse",
     "CleanRequest",

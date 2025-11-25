@@ -2202,3 +2202,387 @@ class TestBinarizeEndpointIntegration:
             # check that milk has value 1, not 3
             sample = data["sample_data"][0]
             assert sample["milk"] == 1
+
+
+class TestEncodeEndpointIntegration:
+    """
+    Integration tests for the /encode endpoint.
+    Tests encoding of item names into integers for mining optimization.
+    """
+
+    @pytest.fixture
+    def client(self):
+        """
+        Create FastAPI test client.
+        """
+        return TestClient(app)
+
+    @pytest.fixture
+    def aggregated_transactional_data(self):
+        """
+        Sample aggregated transactional data ready for encoding.
+        Each row has a transaction_id and a list of items.
+        """
+        return pd.DataFrame(
+            {
+                "transaction_id": ["T1", "T2", "T3"],
+                "item": [
+                    ["bread", "milk", "butter"],
+                    ["bread", "eggs"],
+                    ["milk", "cheese", "bread"],
+                ],
+            }
+        )
+
+    @pytest.fixture
+    def aggregated_sequential_data(self):
+        """
+        Sample aggregated sequential data ready for encoding.
+        Each row has a sequence_id and a list of items in order.
+        """
+        return pd.DataFrame(
+            {
+                "sequence_id": ["S1", "S2", "S3"],
+                "item": [
+                    ["login", "view", "purchase"],
+                    ["login", "logout"],
+                    ["view", "purchase", "logout"],
+                ],
+            }
+        )
+
+    @pytest.fixture
+    def mock_minio_with_aggregated_transactional(self, aggregated_transactional_data):
+        """
+        Mock MinIO with aggregated transactional data ready for encoding.
+        """
+
+        def _mock():
+            mock_instance = Mock()
+            mock_instance.file_exists.return_value = True
+
+            # Simulate JSON format from aggregated data
+            json_data = aggregated_transactional_data.to_dict(orient="records")
+            json_buffer = BytesIO(json.dumps(json_data).encode("utf-8"))
+
+            mock_instance.get_file.return_value = json_buffer
+            mock_instance.put_file.return_value = None
+
+            mock_minio_class = MagicMock()
+            mock_minio_class.return_value = mock_instance
+
+            return mock_minio_class, mock_instance
+
+        return _mock
+
+    @pytest.fixture
+    def mock_minio_with_aggregated_sequential(self, aggregated_sequential_data):
+        """
+        Mock MinIO with aggregated sequential data ready for encoding.
+        """
+
+        def _mock():
+            mock_instance = Mock()
+            mock_instance.file_exists.return_value = True
+
+            # Simulate JSON format from aggregated data
+            json_data = aggregated_sequential_data.to_dict(orient="records")
+            json_buffer = BytesIO(json.dumps(json_data).encode("utf-8"))
+
+            mock_instance.get_file.return_value = json_buffer
+            mock_instance.put_file.return_value = None
+
+            mock_minio_class = MagicMock()
+            mock_minio_class.return_value = mock_instance
+
+            return mock_minio_class, mock_instance
+
+        return _mock
+
+    def test_encode_endpoint_transactional_success(
+        self, client, mock_minio_with_aggregated_transactional
+    ):
+        """
+        Test successful encoding of transactional data.
+        Verifies that items are encoded to integers and vocabulary is returned.
+        """
+        mock_minio_class, mock_instance = mock_minio_with_aggregated_transactional()
+
+        with (
+            patch("src.api.endpoints.preprocessing.MinioClient", mock_minio_class),
+            patch("src.api.utils.utils.MinioClient", mock_minio_class),
+        ):
+            request_data = {
+                "bucket_name": "eda",
+                "file_path": "aggregated/transactions_aggregated.json",
+                "data_type": "transactional",
+                "file_type": "json",
+            }
+
+            response = client.post("/preprocessing/encode", json=request_data)
+
+            assert response.status_code == 200
+            data = response.json()
+
+            # verify response structure
+            assert data["success"] is True
+            assert "encoded_file_path" in data
+            assert "statistics" in data
+            assert "sample_data" in data
+
+            # verify that file was saved
+            mock_instance.put_file.assert_called_once()
+
+            # verify encoded_file_path format
+            assert "encoded" in data["encoded_file_path"]
+            assert "_encoded.json" in data["encoded_file_path"]
+
+    def test_encode_endpoint_sequential_success(
+        self, client, mock_minio_with_aggregated_sequential
+    ):
+        """
+        Test successful encoding of sequential data.
+        """
+        mock_minio_class, mock_instance = mock_minio_with_aggregated_sequential()
+
+        with (
+            patch("src.api.endpoints.preprocessing.MinioClient", mock_minio_class),
+            patch("src.api.utils.utils.MinioClient", mock_minio_class),
+        ):
+            request_data = {
+                "bucket_name": "eda",
+                "file_path": "aggregated/sequences_aggregated.json",
+                "data_type": "sequential",
+                "file_type": "json",
+            }
+
+            response = client.post("/preprocessing/encode", json=request_data)
+
+            assert response.status_code == 200
+            data = response.json()
+
+            # verify response structure
+            assert data["success"] is True
+            assert "encoded_file_path" in data
+            assert "statistics" in data
+
+            # verify that file was saved
+            mock_instance.put_file.assert_called_once()
+
+    def test_encode_endpoint_file_not_found(self, client):
+        """
+        Test encode endpoint with non-existent file (404 error).
+        """
+        with (
+            patch("src.api.endpoints.preprocessing.MinioClient") as mock_minio_class,
+            patch("src.api.utils.utils.MinioClient") as mock_utils_minio,
+        ):
+            mock_instance = Mock()
+            mock_instance.file_exists.return_value = False
+            mock_minio_class.return_value = mock_instance
+            mock_utils_minio.return_value = mock_instance
+
+            request_data = {
+                "bucket_name": "eda",
+                "file_path": "nonexistent/file.json",
+                "data_type": "transactional",
+                "file_type": "json",
+            }
+
+            response = client.post("/preprocessing/encode", json=request_data)
+
+            assert response.status_code == 404
+            assert "Non existent file" in response.json()["detail"]
+
+    def test_encode_endpoint_with_vocabulary_in_statistics(
+        self, client, mock_minio_with_aggregated_transactional
+    ):
+        """
+        Test that encoding returns vocabulary mapping in statistics.
+        """
+        mock_minio_class, mock_instance = mock_minio_with_aggregated_transactional()
+
+        with (
+            patch("src.api.endpoints.preprocessing.MinioClient", mock_minio_class),
+            patch("src.api.utils.utils.MinioClient", mock_minio_class),
+        ):
+            request_data = {
+                "bucket_name": "eda",
+                "file_path": "aggregated/transactions_aggregated.json",
+                "data_type": "transactional",
+                "file_type": "json",
+            }
+
+            response = client.post("/preprocessing/encode", json=request_data)
+
+            assert response.status_code == 200
+            data = response.json()
+
+            # verify statistics contain vocabulary information
+            assert data["statistics"] is not None
+            assert "vocabulary" in data["statistics"]
+            assert "num_unique_items" in data["statistics"]
+            assert "num_transactions" in data["statistics"]
+
+            # vocabulary should map integers to item names
+            vocabulary = data["statistics"]["vocabulary"]
+            assert isinstance(vocabulary, dict)
+            assert len(vocabulary) > 0
+
+    def test_encode_endpoint_with_empty_items(self, client):
+        """
+        Test encoding with some empty item lists.
+        """
+        empty_data = pd.DataFrame(
+            {
+                "transaction_id": ["T1", "T2", "T3"],
+                "item": [["bread"], [], ["milk"]],
+            }
+        )
+
+        with (
+            patch("src.api.endpoints.preprocessing.MinioClient") as mock_minio_class,
+            patch("src.api.utils.utils.MinioClient") as mock_utils_minio,
+        ):
+            mock_instance = Mock()
+            mock_instance.file_exists.return_value = True
+
+            json_data = empty_data.to_dict(orient="records")
+            json_buffer = BytesIO(json.dumps(json_data).encode("utf-8"))
+
+            mock_instance.get_file.return_value = json_buffer
+            mock_instance.put_file.return_value = None
+            mock_minio_class.return_value = mock_instance
+            mock_utils_minio.return_value = mock_instance
+
+            request_data = {
+                "bucket_name": "eda",
+                "file_path": "aggregated/sparse_data.json",
+                "data_type": "transactional",
+                "file_type": "json",
+            }
+
+            response = client.post("/preprocessing/encode", json=request_data)
+
+            assert response.status_code == 200
+            data = response.json()
+            assert data["success"] is True
+
+    def test_encode_endpoint_maintains_alphabetical_order(
+        self, client, mock_minio_with_aggregated_transactional
+    ):
+        """
+        Test that encoding assigns IDs based on alphabetical order of items.
+        """
+        mock_minio_class, mock_instance = mock_minio_with_aggregated_transactional()
+
+        with (
+            patch("src.api.endpoints.preprocessing.MinioClient", mock_minio_class),
+            patch("src.api.utils.utils.MinioClient", mock_minio_class),
+        ):
+            request_data = {
+                "bucket_name": "eda",
+                "file_path": "aggregated/transactions_aggregated.json",
+                "data_type": "transactional",
+                "file_type": "json",
+            }
+
+            response = client.post("/preprocessing/encode", json=request_data)
+
+            assert response.status_code == 200
+            data = response.json()
+
+            # vocabulary should have items in alphabetical order
+            # bread=0, butter=1, cheese=2, eggs=3, milk=4
+            vocabulary = data["statistics"]["vocabulary"]
+            items = [vocabulary[str(i)] for i in range(len(vocabulary))]
+
+            # verify items are sorted
+            assert items == sorted(items)
+
+    def test_encode_endpoint_error_615_encoding_error(self, client):
+        """
+        Test error 615: DataEncodingError.
+        This happens when encoding fails.
+        """
+        from src.api.error_codes import DataEncodingError
+
+        df = pd.DataFrame(
+            {
+                "transaction_id": ["T1", "T2"],
+                "item": [["bread", "milk"], ["eggs"]],
+            }
+        )
+
+        with (
+            patch("src.api.endpoints.preprocessing.MinioClient") as mock_minio_class,
+            patch("src.api.utils.utils.MinioClient") as mock_utils_minio,
+        ):
+            mock_instance = Mock()
+            mock_instance.file_exists.return_value = True
+
+            json_data = df.to_dict(orient="records")
+            json_buffer = BytesIO(json.dumps(json_data).encode("utf-8"))
+
+            mock_instance.get_file.return_value = json_buffer
+            mock_instance.put_file.return_value = None
+            mock_minio_class.return_value = mock_instance
+            mock_utils_minio.return_value = mock_instance
+
+            # Patch encode_items to raise DataEncodingError
+            with patch(
+                "src.preprocessing.transformer.DataTransformer.encode_items",
+                side_effect=DataEncodingError("Simulated encoding error"),
+            ):
+                request_data = {
+                    "bucket_name": "eda",
+                    "file_path": "aggregated/data.json",
+                    "data_type": "transactional",
+                    "file_type": "json",
+                }
+
+                response = client.post("/preprocessing/encode", json=request_data)
+
+                assert response.status_code == 615
+                assert "encoding" in response.json()["detail"].lower()
+
+    def test_encode_endpoint_with_single_item_type(self, client):
+        """
+        Test encoding with only one unique item across all transactions.
+        """
+        single_item_data = pd.DataFrame(
+            {
+                "transaction_id": ["T1", "T2", "T3"],
+                "item": [["apple"], ["apple"], ["apple"]],
+            }
+        )
+
+        with (
+            patch("src.api.endpoints.preprocessing.MinioClient") as mock_minio_class,
+            patch("src.api.utils.utils.MinioClient") as mock_utils_minio,
+        ):
+            mock_instance = Mock()
+            mock_instance.file_exists.return_value = True
+
+            json_data = single_item_data.to_dict(orient="records")
+            json_buffer = BytesIO(json.dumps(json_data).encode("utf-8"))
+
+            mock_instance.get_file.return_value = json_buffer
+            mock_instance.put_file.return_value = None
+            mock_minio_class.return_value = mock_instance
+            mock_utils_minio.return_value = mock_instance
+
+            request_data = {
+                "bucket_name": "eda",
+                "file_path": "aggregated/single_item.json",
+                "data_type": "transactional",
+                "file_type": "json",
+            }
+
+            response = client.post("/preprocessing/encode", json=request_data)
+
+            assert response.status_code == 200
+            data = response.json()
+            assert data["success"] is True
+            assert data["statistics"]["num_unique_items"] == 1
+            assert data["statistics"]["vocabulary"] == {"0": "apple"}

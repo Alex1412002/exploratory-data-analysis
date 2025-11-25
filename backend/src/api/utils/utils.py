@@ -1,18 +1,18 @@
-from fastapi import HTTPException
-from io import BytesIO
 import json
-import pandas as pd
+from io import BytesIO
 from pathlib import Path
+
+import pandas as pd
+from fastapi import HTTPException
 
 from ...preprocessing.loader import DataLoader
 from ...storage.minio_client import MinioClient
-
-from ..models import PreprocessingRequest, MiningRequest
+from ..models import BaseFileRequest, MiningRequest
 
 
 def get_file(
     minio_client: MinioClient,
-    request: PreprocessingRequest | MiningRequest,
+    request: BaseFileRequest | MiningRequest,
 ):
     """
     Get DataFrame from MinIO using DataLoader.
@@ -34,7 +34,7 @@ def get_file(
 def put_file(
     dataframe: pd.DataFrame,
     minio_client: MinioClient,
-    request: PreprocessingRequest,
+    request: BaseFileRequest,
     subfolder: str,
     suffix: str,
 ):
@@ -62,7 +62,7 @@ def put_file(
 def put_file_json(
     dataframe,
     minio_client: MinioClient,
-    request: PreprocessingRequest,
+    request: BaseFileRequest,
     subfolder: str,
     suffix: str,
 ):

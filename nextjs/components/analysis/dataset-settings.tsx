@@ -21,8 +21,6 @@ import { Settings } from "lucide-react";
 import { useEditDatasetHeader } from "@/hooks/use-edit-dataset-header";
 import clsx from "clsx";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "../ui/select";
-import { on } from "events";
-import { ppid } from "process";
 
 interface DatasetSettingsProps {
 	header: DatasetHeader;
@@ -138,7 +136,7 @@ const DatasetSettings = ({
 
 	// UI helpers
 	const badge = (label: string) => (
-		<span className="inline-flex items-center rounded-md bg-slate-100/10 px-2 py-0.5 text-[10px] font-medium text-slate-200">
+		<span className="inline-flex items-center rounded-md bg-slate-100/10 px-2.5 py-1 text-[11px] font-medium text-slate-300 border border-slate-100/5">
 			{label}
 		</span>
 	);
@@ -165,18 +163,20 @@ const DatasetSettings = ({
 				<TooltipTrigger asChild>
 					<PopoverTrigger asChild>
 						<Button
-							className="bg-slate-100/10 hover:bg-slate-100/20 cursor-pointer"
+							className="bg-slate-100/10 hover:bg-slate-100/20 transition-all duration-200 cursor-pointer border border-slate-100/5"
 							onClick={(e) => e.stopPropagation()}
 						>
-							<Settings />
+							<Settings className="w-4 h-4" />
 						</Button>
 					</PopoverTrigger>
 				</TooltipTrigger>
-				<TooltipContent>Paramètres du dataset</TooltipContent>
+				<TooltipContent className="bg-slate-800 text-slate-100 border-slate-700">
+					Paramètres du dataset
+				</TooltipContent>
 			</Tooltip>
 
 			<PopoverContent
-				className="w-[720px] bg-[#303034] border border-slate-100/10 p-0"
+				className="w-[760px] bg-[#303034] backdrop-blur-xl border border-slate-100/10 shadow-2xl p-0 rounded-xl"
 				align="end"
 				onClick={(e) => e.stopPropagation()}
 			>
@@ -186,28 +186,46 @@ const DatasetSettings = ({
 					onValueChange={setSettingsTab}
 					className="w-full"
 				>
-					<div className="flex items-center justify-between px-3 pt-3 pb-4">
-						<TabsList className="bg-transparent">
-							<TabsTrigger value="columns">Colonnes</TabsTrigger>
-							<TabsTrigger value="useful">Colonnes utiles</TabsTrigger>
-							<TabsTrigger value="preprocessing">Preprocessing</TabsTrigger>
+					{/* Header avec tabs et badges */}
+					<div className="flex items-center justify-between px-6 pt-5 pb-4 border-b border-slate-100/5">
+						<TabsList className="bg-slate-100/5 p-1 rounded-lg">
+							<TabsTrigger 
+								value="columns"
+								className="data-[state=active]:bg-slate-100/10 data-[state=active]:text-slate-100 text-slate-400 transition-all duration-200"
+							>
+								Colonnes
+							</TabsTrigger>
+							<TabsTrigger 
+								value="useful"
+								className="data-[state=active]:bg-slate-100/10 data-[state=active]:text-slate-100 text-slate-400 transition-all duration-200"
+							>
+								Colonnes utiles
+							</TabsTrigger>
+							<TabsTrigger 
+								value="preprocessing"
+								className="data-[state=active]:bg-slate-100/10 data-[state=active]:text-slate-100 text-slate-400 transition-all duration-200"
+							>
+								Preprocessing
+							</TabsTrigger>
 						</TabsList>
-						<div className="pr-3">
+						<div className="flex gap-2">
 							{badge(header.extension)} {badge(`${cols.length} cols`)}
 						</div>
 					</div>
 
 					{/* ---- Colonnes: rename ---- */}
-					<TabsContent value="columns" className="px-3 pb-3">
-						<div className="text-sm text-slate-200 mb-2">
-							Renommer les colonnes (appuie sur <kbd>Entrée</kbd> ou clique sur
-							“Enregistrer”)
+					<TabsContent value="columns" className="px-6 pb-5 pt-4 m-0">
+						<div className="text-sm text-slate-300 mb-4 flex items-center gap-2">
+							<span>Renommer les colonnes</span>
+							<span className="text-slate-500 text-xs">
+								(appuie sur <kbd className="px-1.5 py-0.5 bg-slate-100/10 rounded text-[10px] border border-slate-100/10">Entrée</kbd> ou clique sur "Enregistrer")
+							</span>
 						</div>
-						<ScrollArea className="h-64 pr-3">
+						<ScrollArea className="h-72 pr-3">
 							<div className="grid grid-cols-2 gap-3">
 								{cols.map((col, idx) => (
-									<div key={idx} className="flex items-center gap-2">
-										<span className="w-14 shrink-0 text-xs text-slate-400">
+									<div key={idx} className="flex items-center gap-3 group">
+										<span className="w-14 shrink-0 text-xs text-slate-500 font-medium group-hover:text-slate-400 transition-colors">
 											Col {idx + 1}
 										</span>
 										<Input
@@ -216,23 +234,23 @@ const DatasetSettings = ({
 											onKeyDown={(e) => {
 												if (e.key === "Enter") saveRenames();
 											}}
-											className="bg-black/20 border-slate-100/10 text-slate-100"
+											className="bg-slate-100/5 border-slate-100/10 text-slate-100 focus:border-slate-100/20 focus:bg-slate-100/10 transition-all duration-200 placeholder:text-slate-600"
 											placeholder={`Colonne ${idx + 1}`}
 										/>
 									</div>
 								))}
 							</div>
 						</ScrollArea>
-						<div className="flex justify-end gap-2 pt-3">
+						<div className="flex justify-end gap-3 pt-4 mt-2 border-t border-slate-100/5">
 							<Button
 								variant="ghost"
-								className="bg-slate-100/10 hover:bg-slate-100/20"
+								className="bg-slate-100/5 hover:bg-slate-100/10 text-slate-300 transition-all duration-200 border border-slate-100/5"
 								onClick={() => setRenameCols(cols)}
 							>
 								Réinitialiser
 							</Button>
 							<Button
-								className="bg-slate-200 text-slate-900 hover:bg-slate-300"
+								className="bg-slate-100 text-slate-900 hover:bg-slate-200 transition-all duration-200 shadow-lg shadow-slate-100/10"
 								onClick={saveRenames}
 							>
 								Enregistrer
@@ -241,16 +259,16 @@ const DatasetSettings = ({
 					</TabsContent>
 
 					{/* ---- Colonnes utiles: redesign ---- */}
-					<TabsContent value="useful" className="px-3 pb-3">
-						<div className="flex items-center justify-between mb-2">
-							<div className="text-sm text-slate-200">
+					<TabsContent value="useful" className="px-6 pb-5 pt-4 m-0">
+						<div className="flex items-center justify-between mb-4">
+							<div className="text-sm text-slate-300 font-medium">
 								Choisis les colonnes à afficher
 							</div>
 							<div className="flex gap-2">
 								<Button
 									size="sm"
 									variant="ghost"
-									className="bg-slate-100/10 hover:bg-slate-100/20"
+									className="bg-slate-100/5 hover:bg-slate-100/10 text-slate-300 text-xs transition-all duration-200 border border-slate-100/5"
 									onClick={selectAll}
 								>
 									Tout cocher
@@ -258,7 +276,7 @@ const DatasetSettings = ({
 								<Button
 									size="sm"
 									variant="ghost"
-									className="bg-slate-100/10 hover:bg-slate-100/20"
+									className="bg-slate-100/5 hover:bg-slate-100/10 text-slate-300 text-xs transition-all duration-200 border border-slate-100/5"
 									onClick={unSelectAll}
 								>
 									Tout décocher
@@ -266,7 +284,7 @@ const DatasetSettings = ({
 								<Button
 									size="sm"
 									variant="ghost"
-									className="bg-slate-100/10 hover:bg-slate-100/20"
+									className="bg-slate-100/5 hover:bg-slate-100/10 text-slate-300 text-xs transition-all duration-200 border border-slate-100/5"
 									onClick={invertSelection}
 								>
 									Inverser
@@ -274,23 +292,27 @@ const DatasetSettings = ({
 							</div>
 						</div>
 
-						<ScrollArea className="h-64 pr-3">
+						<ScrollArea className="h-72 pr-3">
 							<div className="grid grid-cols-2 md:grid-cols-3 gap-2">
 								{cols.map((col, idx) => (
 									<label
 										key={idx}
 										className={clsx(
-											"flex items-center gap-2 rounded-md px-2 py-1",
+											"flex items-center gap-2.5 rounded-lg px-3 py-2.5 cursor-pointer transition-all duration-200 border",
 											visibleCols.includes(idx)
-												? "bg-slate-100/10"
-												: "bg-transparent hover:bg-slate-100/5"
+												? "bg-slate-100/10 border-slate-100/20 shadow-sm"
+												: "bg-slate-100/5 border-slate-100/5 hover:bg-slate-100/10 hover:border-slate-100/15"
 										)}
 									>
 										<Checkbox
 											checked={visibleCols.includes(idx)}
 											onCheckedChange={(checked) => toggleUseful(idx, checked)}
+											className="data-[state=checked]:bg-slate-100 data-[state=checked]:border-slate-100"
 										/>
-										<span className="truncate text-sm">
+										<span className={clsx(
+											"truncate text-sm transition-colors",
+											visibleCols.includes(idx) ? "text-slate-100" : "text-slate-400"
+										)}>
 											{col || `Colonne ${idx + 1}`}
 										</span>
 									</label>
@@ -299,141 +321,175 @@ const DatasetSettings = ({
 						</ScrollArea>
 					</TabsContent>
 
-					<TabsContent value="preprocessing" className="px-3 pb-3">
-						<ScrollArea className="h-64 pr-3">
-							<div className="text-slate-100/50 mb-2">Options de nettoyage</div>
-							<div className="grid grid-cols-2 gap-3 mx-4">
-								{/* Lignes 1: switches / inputs simples */}
-								<label className="flex items-center justify-between gap-2">
-									<span className="text-sm">Longueur minimale</span>
-									<NumberInput
-										value={pp.min_length}
-										onChange={(v) => setPp((p) => ({ ...p, min_length: v }))}
-										onBlur={() => {
-											onPPSave({
-												...pp,
-												min_length: pp.min_length < 1 ? 1 : pp.min_length,
-											});
-										}}
-										className="w-24 bg-black/20 border-slate-100/10 text-slate-100"
-									/>
-								</label>
+					<TabsContent value="preprocessing" className="px-6 pb-5 pt-4 m-0">
+						<ScrollArea className="h-72 pr-3">
+							{/* Section: Options de nettoyage */}
+							<div className="space-y-4">
+								<div className="text-xs font-semibold text-slate-100/60 uppercase tracking-wider mb-3">
+									Options de nettoyage
+								</div>
+								<div className="bg-slate-100/5 rounded-lg p-4 border border-slate-100/5">
+									<div className="grid grid-cols-2 gap-4">
+										{/* Longueur minimale */}
+										<label className="flex items-center justify-between gap-3 group">
+											<span className="text-sm text-slate-300 group-hover:text-slate-100 transition-colors">
+												Longueur minimale
+											</span>
+											<NumberInput
+												value={pp.min_length}
+												onChange={(v) => setPp((p) => ({ ...p, min_length: v }))}
+												onBlur={() => {
+													onPPSave({
+														...pp,
+														min_length: pp.min_length < 1 ? 1 : pp.min_length,
+													});
+												}}
+												className="w-20 bg-slate-100/5 border-slate-100/10 text-slate-100 focus:border-slate-100/20 focus:bg-slate-100/10 transition-all duration-200 text-center"
+											/>
+										</label>
 
-								<label className="flex items-center justify-between gap-2">
-									<span className="text-sm">Supprimer doublons</span>
-									<Checkbox
-										checked={pp.remove_duplicates}
-										onCheckedChange={(c) =>
-											onPPSave({ ...pp, remove_duplicates: !!c })
-										}
-									/>
-								</label>
-
-								<label className="flex items-center justify-between gap-2">
-									<span className="text-sm">Longueur max séquence</span>
-									<NumberInput
-										value={pp.max_sequence_length}
-										onChange={(v) =>
-											setPp((p) => ({ ...p, max_sequence_length: v }))
-										}
-										onBlur={() => {
-											onPPSave({
-												...pp,
-												max_sequence_length:
-													pp.max_sequence_length < pp.min_length
-														? pp.min_length
-														: pp.max_sequence_length,
-											});
-										}}
-										className="w-24 bg-black/20 border-slate-100/10 text-slate-100"
-									/>
-								</label>
-
-								<label className="flex items-center justify-between gap-2">
-									<span className="text-sm">Supprimer manquants</span>
-									<Checkbox
-										checked={pp.remove_missing}
-										onCheckedChange={(c) =>
-											onPPSave({ ...pp, remove_missing: !!c })
-										}
-									/>
-								</label>
-
-								<label className="flex items-center justify-between gap-2">
-									<span className="text-sm">Normaliser noms</span>
-									<Checkbox
-										checked={pp.normalize_names}
-										onCheckedChange={(c) =>
-											onPPSave({ ...pp, normalize_names: !!c })
-										}
-									/>
-								</label>
-							</div>
-
-							{/* Sélections par colonnes (mock multi-sélection via checkboxes simples) */}
-							<div className="mt-8 text-slate-100/50 mb-2">
-								Options d'aggregation
-							</div>
-							<div className="grid grid-cols-2 gap-3 mx-4">
-								<label className="flex items-center justify-between gap-2">
-									<span className="text-sm">Group By</span>
-									<Select
-										onValueChange={(e) =>
-											onPPSave({ ...pp, group_by_columns: e })
-										}
-									>
-										<SelectTrigger className="w-48">
-											{pp.group_by_columns === "none"
-												? "—"
-												: pp.group_by_columns}
-										</SelectTrigger>
-										<SelectContent>
-											{header.columns?.map((c, i) => {
-												if (
-													header.usefulColumns.includes(i) &&
-													c !== pp.group_by_columns
-												) {
-													return (
-														<SelectItem key={`o-${i}`} value={c}>
-															{c}
-														</SelectItem>
-													);
+										{/* Supprimer doublons */}
+										<label className="flex items-center justify-between gap-3 group cursor-pointer">
+											<span className="text-sm text-slate-300 group-hover:text-slate-100 transition-colors">
+												Supprimer doublons
+											</span>
+											<Checkbox
+												checked={pp.remove_duplicates}
+												onCheckedChange={(c) =>
+													onPPSave({ ...pp, remove_duplicates: !!c })
 												}
-											})}
-										</SelectContent>
-									</Select>
-								</label>
+												className="data-[state=checked]:bg-slate-100 data-[state=checked]:border-slate-100"
+											/>
+										</label>
 
-								{header.data_type === "sequentiel" && (
-									<label className="flex items-center justify-between gap-2">
-										<span className="text-sm">Order By</span>
-										<Select
-											onValueChange={(e) =>
-												onPPSave({ ...pp, order_by_column: e })
-											}
-										>
-											<SelectTrigger className="w-48">
-												{pp.order_by_column === "none"
-													? "—"
-													: pp.order_by_column}
-											</SelectTrigger>
-											<SelectContent>
-												{header.columns?.map((c, i) => {
-													if (
-														header.usefulColumns.includes(i) &&
-														c !== pp.order_by_column
-													) {
-														return (
-															<SelectItem key={`o-${i}`} value={c}>
-																{c}
-															</SelectItem>
-														);
+										{/* Longueur max séquence */}
+										<label className="flex items-center justify-between gap-3 group">
+											<span className="text-sm text-slate-300 group-hover:text-slate-100 transition-colors">
+												Longueur max séquence
+											</span>
+											<NumberInput
+												value={pp.max_sequence_length}
+												onChange={(v) =>
+													setPp((p) => ({ ...p, max_sequence_length: v }))
+												}
+												onBlur={() => {
+													onPPSave({
+														...pp,
+														max_sequence_length:
+															pp.max_sequence_length < pp.min_length
+																? pp.min_length
+																: pp.max_sequence_length,
+													});
+												}}
+												className="w-20 bg-slate-100/5 border-slate-100/10 text-slate-100 focus:border-slate-100/20 focus:bg-slate-100/10 transition-all duration-200 text-center"
+											/>
+										</label>
+
+										{/* Supprimer manquants */}
+										<label className="flex items-center justify-between gap-3 group cursor-pointer">
+											<span className="text-sm text-slate-300 group-hover:text-slate-100 transition-colors">
+												Supprimer manquants
+											</span>
+											<Checkbox
+												checked={pp.remove_missing}
+												onCheckedChange={(c) =>
+													onPPSave({ ...pp, remove_missing: !!c })
+												}
+												className="data-[state=checked]:bg-slate-100 data-[state=checked]:border-slate-100"
+											/>
+										</label>
+
+										{/* Normaliser noms */}
+										<label className="flex items-center justify-between gap-3 group cursor-pointer">
+											<span className="text-sm text-slate-300 group-hover:text-slate-100 transition-colors">
+												Normaliser noms
+											</span>
+											<Checkbox
+												checked={pp.normalize_names}
+												onCheckedChange={(c) =>
+													onPPSave({ ...pp, normalize_names: !!c })
+												}
+												className="data-[state=checked]:bg-slate-100 data-[state=checked]:border-slate-100"
+											/>
+										</label>
+									</div>
+								</div>
+							</div>
+
+							{/* Section: Options d'aggregation */}
+							<div className="space-y-4 mt-6">
+								<div className="text-xs font-semibold text-slate-100/60 uppercase tracking-wider mb-3">
+									Options d'aggregation
+								</div>
+								<div className="bg-slate-100/5 rounded-lg p-4 border border-slate-100/5">
+									<div className="grid grid-cols-2 gap-4">
+										{/* Group By */}
+										<label className="flex items-center justify-between gap-3 group">
+											<span className="text-sm text-slate-300 group-hover:text-slate-100 transition-colors">
+												Group By
+											</span>
+											<Select
+												onValueChange={(e) =>
+													onPPSave({ ...pp, group_by_columns: e })
+												}
+											>
+												<SelectTrigger className="w-48 bg-slate-100/5 border-slate-100/10 hover:bg-slate-100/10 transition-all duration-200">
+													{pp.group_by_columns === "none"
+														? "—"
+														: pp.group_by_columns}
+												</SelectTrigger>
+												<SelectContent className="bg-slate-800 border-slate-700">
+													{header.columns?.map((c, i) => {
+														if (
+															header.usefulColumns.includes(i) &&
+															c !== pp.group_by_columns
+														) {
+															return (
+																<SelectItem key={`o-${i}`} value={c} className="hover:bg-slate-700">
+																	{c}
+																</SelectItem>
+															);
+														}
+													})}
+												</SelectContent>
+											</Select>
+										</label>
+
+										{/* Order By */}
+										{header.data_type === "sequentiel" && (
+											<label className="flex items-center justify-between gap-3 group">
+												<span className="text-sm text-slate-300 group-hover:text-slate-100 transition-colors">
+													Order By
+												</span>
+												<Select
+													onValueChange={(e) =>
+														onPPSave({ ...pp, order_by_column: e })
 													}
-												})}
-											</SelectContent>
-										</Select>
-									</label>
-								)}
+												>
+													<SelectTrigger className="w-48 bg-slate-100/5 border-slate-100/10 hover:bg-slate-100/10 transition-all duration-200">
+														{pp.order_by_column === "none"
+															? "—"
+															: pp.order_by_column}
+													</SelectTrigger>
+													<SelectContent className="bg-slate-800 border-slate-700">
+														{header.columns?.map((c, i) => {
+															if (
+																header.usefulColumns.includes(i) &&
+																c !== pp.order_by_column
+															) {
+																return (
+																	<SelectItem key={`o-${i}`} value={c} className="hover:bg-slate-700">
+																		{c}
+																	</SelectItem>
+																);
+															}
+														})}
+													</SelectContent>
+												</Select>
+											</label>
+										)}
+									</div>
+								</div>
 							</div>
 						</ScrollArea>
 					</TabsContent>

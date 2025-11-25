@@ -5,10 +5,6 @@ import { prisma } from "@/prisma/client";
 import { getServerSession } from "next-auth";
 import { authOptions } from "../../auth/auth-options";
 
-function uniqueId() {
-	return Date.now().toString(36) + Math.random().toString(36).slice(2);
-}
-
 
 export async function POST(req: NextRequest) {
 	try {

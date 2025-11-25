@@ -4,8 +4,6 @@ import { useState } from "react";
 import type { ChangeEvent, FormEvent } from "react";
 import { DatasetHeader } from "@/app/types/dataset";
 import {
-  AlgoAdvantage,
-  AlgoAdvantages,
   AlgoButton,
   AlgoCard,
   AlgoDescription,
@@ -72,16 +70,6 @@ const MiningPanel = ({ header }: MiningPanelProps) => {
                   pour identifier rapidement les motifs fréquents sans générer
                   de candidats explicites.
                 </AlgoDescription>
-                <AlgoAdvantages>
-                  <AlgoAdvantage>
-                    Très efficace pour les grands ensembles de données
-                    séquentielles.
-                  </AlgoAdvantage>
-                  <AlgoAdvantage>
-                    Évite la génération explicite des candidats, réduisant ainsi
-                    le temps de calcul.
-                  </AlgoAdvantage>
-                </AlgoAdvantages>
                 <RunAlgorithmButton
                   header={header}
                   algo="prefixspan"
@@ -101,16 +89,6 @@ const MiningPanel = ({ header }: MiningPanelProps) => {
                   d'équivalence et la traversée en profondeur pour identifier
                   rapidement les motifs fréquents.
                 </AlgoDescription>
-                <AlgoAdvantages>
-                  <AlgoAdvantage>
-                    Convient bien aux ensembles de données séquentielles de
-                    taille moyenne à grande.
-                  </AlgoAdvantage>
-                  <AlgoAdvantage>
-                    Utilise une approche structurée pour réduire le nombre de
-                    candidats à évaluer.
-                  </AlgoAdvantage>
-                </AlgoAdvantages>
                 <RunAlgorithmButton
                   header={header}
                   algo="spade"
@@ -130,16 +108,6 @@ const MiningPanel = ({ header }: MiningPanelProps) => {
                   l'utilisation de structures de données efficaces pour
                   identifier rapidement les motifs fréquents.
                 </AlgoDescription>
-                <AlgoAdvantages>
-                  <AlgoAdvantage>
-                    Convient bien aux ensembles de données séquentielles de
-                    taille moyenne à grande.
-                  </AlgoAdvantage>
-                  <AlgoAdvantage>
-                    Utilise des structures de données efficaces pour réduire le
-                    temps de calcul.
-                  </AlgoAdvantage>
-                </AlgoAdvantages>
                 <RunAlgorithmButton
                   header={header}
                   algo="spam"
@@ -162,14 +130,6 @@ const MiningPanel = ({ header }: MiningPanelProps) => {
                   principe selon lequel tout sous-ensemble d'un ensemble
                   fréquent doit également être fréquent.
                 </AlgoDescription>
-                <AlgoAdvantages>
-                  <AlgoAdvantage>
-                    Facile à comprendre et à implémenter.
-                  </AlgoAdvantage>
-                  <AlgoAdvantage>
-                    Convient bien aux petits ensembles de données.
-                  </AlgoAdvantage>
-                </AlgoAdvantages>
                 <RunAlgorithmButton
                   header={header}
                   algo="apriori"
@@ -189,16 +149,6 @@ const MiningPanel = ({ header }: MiningPanelProps) => {
                   intersections de listes d'éléments pour identifier rapidement
                   les ensembles d'éléments fréquents.
                 </AlgoDescription>
-                <AlgoAdvantages>
-                  <AlgoAdvantage>
-                    Plus rapide que Apriori pour les grands ensembles de
-                    données.
-                  </AlgoAdvantage>
-                  <AlgoAdvantage>
-                    Utilise moins de mémoire en évitant la génération explicite
-                    des candidats.
-                  </AlgoAdvantage>
-                </AlgoAdvantages>
                 <RunAlgorithmButton
                   header={header}
                   algo="eclat"
@@ -219,15 +169,6 @@ const MiningPanel = ({ header }: MiningPanelProps) => {
                   qui le rend plus rapide que les algorithmes traditionnels
                   comme Apriori.
                 </AlgoDescription>
-                <AlgoAdvantages>
-                  <AlgoAdvantage>
-                    Très efficace pour les grands ensembles de données.
-                  </AlgoAdvantage>
-                  <AlgoAdvantage>
-                    Évite la génération explicite des candidats, réduisant ainsi
-                    le temps de calcul.
-                  </AlgoAdvantage>
-                </AlgoAdvantages>
                 <RunAlgorithmButton
                   header={header}
                   algo="fpgrowth"

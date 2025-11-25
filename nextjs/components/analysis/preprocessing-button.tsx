@@ -28,7 +28,7 @@ const CLEAN_STEPS = [
 
 const AGGREGATE_STEPS = ["Réalisation du regroupement"];
 
-const BINARIZE_STEPS = ["Réalisation du regroupement"];
+const ENCODE_STEPS = ["Encodage des variables"];
 
 const process = async (
 	header: DatasetHeader,
@@ -69,25 +69,25 @@ const process = async (
 			return;
 		}
 
-		if (header.data_type === "transactionnel") {
-			setProgress("binarize");
-			const data_binarize = await prettyFetch("/api/preprocess/binarize", {
-				method: "POST",
-				headers: {
-					"Content-Type": "application/json",
-				},
-				body: {
-					id: header.id,
-					aggregated_file_path: data_aggregate.aggregated_file_path,
-				},
-			});
+		
+		setProgress("encode");
+		const data_encode = await prettyFetch("/api/preprocess/encode", {
+			method: "POST",
+			headers: {
+				"Content-Type": "application/json",
+			},
+			body: {
+				id: header.id,
+				aggregated_file_path: data_aggregate.aggregated_file_path,
+			},
+		});
 
-			if (data_binarize.error) {
-				console.error("Preprocessing error:", data_binarize.error);
-				setProgress("default");
-				return;
-			}
+		if (data_encode.error) {
+			console.error("Preprocessing error:", data_encode.error);
+			setProgress("default");
+			return;
 		}
+			
 		editHeader.mutate({
 			...header,
 			preprocessing: "DONE",
@@ -114,7 +114,7 @@ const PreprocessingProgressModal = ({
 	const [visibleChecks, setVisibleChecks] = useState({
 		clean: 0,
 		aggregate: 0,
-		binarize: 0,
+		encode: 0,
 	});
 	const router = useRouter();
 
@@ -125,7 +125,7 @@ const PreprocessingProgressModal = ({
 			setVisibleChecks({
 				clean: 0,
 				aggregate: 0,
-				binarize: 0,
+				encode: 0,
 			});
 
 			interval = window.setInterval(() => {
@@ -155,34 +155,18 @@ const PreprocessingProgressModal = ({
 					return { ...prev, aggregate: prev.aggregate + 1 };
 				});
 			}, 500);
-		} else if (progress === "binarize" && dataType === "transactionnel") {
-			setVisibleChecks({
-				clean: CLEAN_STEPS.length,
-				aggregate: AGGREGATE_STEPS.length,
-				binarize: 0,
-			});
-
-			interval = window.setInterval(() => {
-				setVisibleChecks((prev) => {
-					const max = BINARIZE_STEPS.length;
-					if (prev.binarize >= max) {
-						if (interval) window.clearInterval(interval);
-						return prev;
-					}
-					return { ...prev, binarize: prev.binarize + 1 };
-				});
-			}, 500);
 		} else if (progress === "done") {
 			setVisibleChecks({
 				clean: CLEAN_STEPS.length,
 				aggregate: AGGREGATE_STEPS.length,
-				binarize: BINARIZE_STEPS.length,
+				encode: ENCODE_STEPS.length,
+
 			});
 		} else if (progress === "default") {
 			setVisibleChecks({
 				clean: 0,
 				aggregate: 0,
-				binarize: 0,
+				encode: 0,
 			});
 		}
 
@@ -265,8 +249,8 @@ const PreprocessingProgressModal = ({
 					{dataType === "transactionnel" &&
 						renderBlock(
 							"Binarisation du dataset",
-							BINARIZE_STEPS,
-							visibleChecks.binarize
+							ENCODE_STEPS,
+							visibleChecks.encode
 						)}
 				</div>
 			</div>
@@ -313,10 +297,6 @@ const PreprocessingButton = ({
 			) : progress === "aggregate" ? (
 				<Button disabled className="bg-slate-100/10 cursor-not-allowed">
 					{"Agrégation en cours..."}
-				</Button>
-			) : progress === "binarize" ? (
-				<Button disabled className="bg-slate-100/10 cursor-not-allowed">
-					{"Binarisation en cours..."}
 				</Button>
 			) : preprocessingStatus === "DONE" || progress === "done" ? (
 				<></>

@@ -17,7 +17,7 @@ class SequentialInvalidDataTypeError(MiningSequentialError):
     def __init__(
         self, message: str = "Sequential mining requires sequential data type"
     ):
-        super().__init__(message, 400)
+        super().__init__(message, 700)
 
 
 class SequentialInvalidDataFrameError(MiningSequentialError):
@@ -26,7 +26,7 @@ class SequentialInvalidDataFrameError(MiningSequentialError):
     """
 
     def __init__(self, message: str = "DataFrame is None or empty"):
-        super().__init__(message, 400)
+        super().__init__(message, 701)
 
 
 class SequentialInvalidAlgorithmError(MiningSequentialError):
@@ -35,7 +35,7 @@ class SequentialInvalidAlgorithmError(MiningSequentialError):
     """
 
     def __init__(self, message: str = "Unsupported algorithm for sequential mining"):
-        super().__init__(message, 400)
+        super().__init__(message, 702)
 
 
 class SequentialAlgorithmNotImplementedError(MiningSequentialError):
@@ -44,7 +44,7 @@ class SequentialAlgorithmNotImplementedError(MiningSequentialError):
     """
 
     def __init__(self, message: str = "Algorithm not yet implemented"):
-        super().__init__(message, 501)
+        super().__init__(message, 703)
 
 
 class SequentialMiningExecutionError(MiningSequentialError):
@@ -53,7 +53,7 @@ class SequentialMiningExecutionError(MiningSequentialError):
     """
 
     def __init__(self, message: str = "Failed to execute sequential mining"):
-        super().__init__(message, 500)
+        super().__init__(message, 704)
 
 
 class SequentialInvalidMinSupportError(MiningSequentialError):
@@ -62,7 +62,7 @@ class SequentialInvalidMinSupportError(MiningSequentialError):
     """
 
     def __init__(self, message: str = "Invalid min_support parameter"):
-        super().__init__(message, 422)
+        super().__init__(message, 705)
 
 
 class MiningTransactionalError(Exception):
@@ -84,7 +84,7 @@ class TransactionalInvalidDataTypeError(MiningTransactionalError):
     def __init__(
         self, message: str = "Transactional mining requires transactional data type"
     ):
-        super().__init__(message, 400)
+        super().__init__(message, 706)
 
 
 class TransactionalInvalidDataFrameError(MiningTransactionalError):
@@ -93,7 +93,7 @@ class TransactionalInvalidDataFrameError(MiningTransactionalError):
     """
 
     def __init__(self, message: str = "DataFrame is None or empty"):
-        super().__init__(message, 400)
+        super().__init__(message, 707)
 
 
 class TransactionalInvalidAlgorithmError(MiningTransactionalError):
@@ -102,7 +102,7 @@ class TransactionalInvalidAlgorithmError(MiningTransactionalError):
     """
 
     def __init__(self, message: str = "Unsupported algorithm for transactional mining"):
-        super().__init__(message, 400)
+        super().__init__(message, 708)
 
 
 class TransactionalAlgorithmNotImplementedError(MiningTransactionalError):
@@ -111,7 +111,7 @@ class TransactionalAlgorithmNotImplementedError(MiningTransactionalError):
     """
 
     def __init__(self, message: str = "Algorithm not yet implemented"):
-        super().__init__(message, 501)
+        super().__init__(message, 709)
 
 
 class TransactionalMiningExecutionError(MiningTransactionalError):
@@ -120,7 +120,7 @@ class TransactionalMiningExecutionError(MiningTransactionalError):
     """
 
     def __init__(self, message: str = "Failed to execute transactional mining"):
-        super().__init__(message, 500)
+        super().__init__(message, 710)
 
 
 class TransactionalInvalidMinSupportError(MiningTransactionalError):
@@ -129,4 +129,4 @@ class TransactionalInvalidMinSupportError(MiningTransactionalError):
     """
 
     def __init__(self, message: str = "Invalid min_support parameter"):
-        super().__init__(message, 422)
+        super().__init__(message, 711)

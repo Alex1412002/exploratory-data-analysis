@@ -1,26 +1,26 @@
-import pandas as pd
 from typing import Union
 
+import pandas as pd
+
 from ..api.error_codes import (
-    CleanMissingValueError,
-    CleanNormalizationError,
-    CleanDuplicateRemovalError,
-    CleanLengthFilterError,
-    CleanInvalidDataFrameError,
-    CleanInvalidRequestError,
+    AggregateGroupingError,
     AggregateInvalidDataFrameError,
+    AggregateInvalidDataTypeError,
     AggregateInvalidRequestError,
     AggregateMissingColumnError,
-    AggregateInvalidDataTypeError,
-    AggregateGroupingError,
     BinarizeInvalidDataFrameError,
-    BinarizeMissingColumnError,
-    BinarizePivotError,
     BinarizeInvalidDataTypeError,
     BinarizeInvalidRequestError,
+    BinarizeMissingColumnError,
+    BinarizePivotError,
+    CleanDuplicateRemovalError,
+    CleanInvalidDataFrameError,
+    CleanInvalidRequestError,
+    CleanLengthFilterError,
+    CleanMissingValueError,
+    CleanNormalizationError,
 )
-
-from ..api.models import CleanRequest, AggregateRequest, BinarizeRequest
+from ..api.models import AggregateRequest, BinarizeRequest, CleanRequest
 
 
 class DataTransformer:
@@ -658,54 +658,13 @@ class DataTransformer:
     def to_sequences(
         self,
         dataframe,
-        sequence_column=None,
-        order_column=None,
-        timestamp_column=None,
-        itemset_format=False,
     ):
         if dataframe is None or dataframe.empty:
             raise ValueError("DataFrame is None or empty")
 
-        if sequence_column is None:
-            if "sequence_id" in dataframe.columns:
-                sequence_column = "sequence_id"
-            elif "user_id" in dataframe.columns:
-                sequence_column = "user_id"
-            elif "transaction_id" in dataframe.columns:
-                sequence_column = "transaction_id"
-            else:
-                raise ValueError("No sequence column found")
+        dataframe.iloc[:, 1] = dataframe.iloc[:, 1].apply(lambda x: tuple(x))
 
-        if timestamp_column is None and order_column is None:
-            if "timestamp" in dataframe.columns:
-                timestamp_column = "timestamp"
-            elif "position" in dataframe.columns:
-                order_column = "position"
-
-        if itemset_format and timestamp_column:
-            df_sorted = dataframe.sort_values([sequence_column, timestamp_column])
-            sequences = []
-            for seq_id, seq_group in df_sorted.groupby(sequence_column):
-                itemsets = []
-                for ts, ts_group in seq_group.groupby(timestamp_column):
-                    itemset = ts_group["item"].tolist()
-                    itemsets.append(itemset)
-                sequences.append(itemsets)
-            return sequences
-        elif order_column:
-            sequences = (
-                dataframe.sort_values([sequence_column, order_column])
-                .groupby(sequence_column)["item"]
-                .apply(tuple)
-                .tolist()
-            )
-        else:
-            sequences = dataframe.groupby(sequence_column)["item"].apply(tuple).tolist()
-
-        if itemset_format and not timestamp_column:
-            sequences = [[[item] for item in seq] for seq in sequences]
-
-        return sequences
+        return dataframe
 
     def parse_raw_transactions(self, raw_text):
         transactions = []

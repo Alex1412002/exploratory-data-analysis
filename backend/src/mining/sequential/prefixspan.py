@@ -1,13 +1,14 @@
 import math
 from collections import defaultdict
 
-from ..base import SequentialPattern, FrequentPatternMiner
+import pandas as pd
 
 from ...api.error_codes import (
     SequentialInvalidDataFrameError,
     SequentialInvalidMinSupportError,
     SequentialMiningExecutionError,
 )
+from ..base import FrequentPatternMiner, SequentialPattern
 
 
 class PrefixSpanMiner(FrequentPatternMiner):
@@ -23,17 +24,17 @@ class PrefixSpanMiner(FrequentPatternMiner):
         self.max_length = max_length
         self.sequences = None
 
-    def fit(self, sequences: list[tuple]):
+    def fit(self, sequences: pd.DataFrame):
         """
         Execute PrefixSpan algorithm on sequences.
         """
-        # Validate input sequences
+        # validate input sequences
         if sequences is None or len(sequences) == 0:
             raise SequentialInvalidDataFrameError(
                 "Input sequences cannot be None or empty"
             )
 
-        # Validate min_support
+        # validate min_support
         if self.min_support <= 0:
             raise SequentialInvalidMinSupportError("min_support must be greater than 0")
 
@@ -43,13 +44,15 @@ class PrefixSpanMiner(FrequentPatternMiner):
             )
 
         try:
-            self.sequences = [
-                tuple(seq) if not isinstance(seq, tuple) else seq for seq in sequences
-            ]
+            self.sequences = sequences.iloc[:, 1]
+
+            if not all(isinstance(seq, tuple) for seq in self.sequences):
+                raise SequentialInvalidDataFrameError("All items must be in a tuple")
+
             self.transactions = self.sequences
             self.number_transactions = len(self.sequences)
 
-            # Convert min_support into absolute count
+            # convert min_support into absolute count
             if 0 < self.min_support < 1:
                 self.min_support_count = math.ceil(
                     self.min_support * self.number_transactions
@@ -57,9 +60,11 @@ class PrefixSpanMiner(FrequentPatternMiner):
             else:
                 self.min_support_count = int(self.min_support)
 
+            print("pass first")
             self.patterns = self._mine_patterns()
+            print("pass second")
 
-            self.compute_pattern_metrics()
+            # self.compute_pattern_metrics()
 
             return self.patterns
         except (SequentialInvalidDataFrameError, SequentialInvalidMinSupportError):
@@ -76,7 +81,7 @@ class PrefixSpanMiner(FrequentPatternMiner):
         try:
             all_patterns = []
 
-            # Find frequent items (1-séquences)
+            # find frequent items (1-séquences)
             frequent_items = self._find_frequent_items()
         except Exception as e:
             raise SequentialMiningExecutionError(
@@ -89,7 +94,7 @@ class PrefixSpanMiner(FrequentPatternMiner):
             )
             all_patterns.append(pattern)
 
-            # Projection and recursive search
+            # projection and recursive search
             if self.max_length is None or 1 < self.max_length:
                 projected_db = self._build_projected_database(item, seq_ids)
                 all_patterns.extend(
@@ -107,7 +112,7 @@ class PrefixSpanMiner(FrequentPatternMiner):
         try:
             item_sequences = defaultdict(set)
 
-            # Count in how many sequences each item appears.
+            # count in how many sequences each item appears.
             for seq_id, sequence in enumerate(self.sequences):
                 if not sequence:
                     continue
@@ -137,10 +142,9 @@ class PrefixSpanMiner(FrequentPatternMiner):
         for seq_id in seq_ids:
             sequence = self.sequences[seq_id]
 
-            # Find the first item occurence
+            # find the first item occurence
             try:
                 idx = sequence.index(item)
-                # Prend le suffixe après cet item
                 if idx + 1 < len(sequence):
                     suffix = sequence[idx + 1 :]
                     if suffix:
@@ -162,7 +166,7 @@ class PrefixSpanMiner(FrequentPatternMiner):
 
         patterns = []
 
-        # Find frequent items in the projected database
+        # find frequent items in the projected database
         item_sequences = defaultdict(set)
         for seq_id, sequence in enumerate(projected_db):
             for item in set(sequence):
@@ -172,7 +176,7 @@ class PrefixSpanMiner(FrequentPatternMiner):
             support = len(seq_ids_in_proj)
 
             if support >= self.min_support_count:
-                # Create the new pattern
+                # create the new pattern
                 new_prefix = prefix + (item,)
 
                 actual_seq_ids = self._get_actual_sequence_ids(new_prefix)

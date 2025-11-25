@@ -1,5 +1,15 @@
 from fastapi import APIRouter, HTTPException
 
+from ...preprocessing.transformer import (
+    DataTransformer,
+)
+from ...storage.minio_client import MinioClient
+from ..error_codes import (
+    DataAggregationError,
+    DataBinarizationError,
+    DataCleaningError,
+    DataEncodingError,
+)
 from ..models import (
     AggregateRequest,
     AggregateResponse,
@@ -8,22 +18,12 @@ from ..models import (
     CleanRequest,
     CleanResponse,
     EncodeRequest,
-    EncodeResponse
+    EncodeResponse,
 )
 from ..utils import get_file, put_file_json
 
-from ..error_codes import (
-    DataCleaningError,
-    DataAggregationError,
-    DataBinarizationError,
-    DataEncodingError
-)
-from ...preprocessing.transformer import (
-    DataTransformer,
-)
-from ...storage.minio_client import MinioClient
-
 router = APIRouter(prefix="/preprocessing", tags=["preprocessing"])
+
 
 @router.post("/clean", response_model=CleanResponse)
 async def clean_endpoint(request: CleanRequest):
@@ -39,7 +39,9 @@ async def clean_endpoint(request: CleanRequest):
 
         dataframe = transformer.clean(dataframe, request)
 
-        output_path = put_file_json(dataframe, minio_client, request, "cleaned", "_cleaned.json")
+        output_path = put_file_json(
+            dataframe, minio_client, request, "cleaned", "_cleaned.json"
+        )
 
         statistics = {
             "row_count": len(dataframe),
@@ -80,7 +82,9 @@ async def binarize_endpoint(request: BinarizeRequest):
 
         dataframe = transformer.binarize(dataframe, request)
 
-        output_path = put_file_json(dataframe, minio_client, request, "binary_matrices", "_binary_matrix.json")
+        output_path = put_file_json(
+            dataframe, minio_client, request, "binary_matrices", "_binary_matrix.json"
+        )
 
         statistics = {
             "row_count": len(dataframe),
@@ -120,7 +124,9 @@ async def aggregate_endpoint(request: AggregateRequest):
 
         dataframe = transformer.aggregate(dataframe, request)
 
-        output_path = put_file_json(dataframe, minio_client, request, "aggregated", "_aggregated.json")
+        output_path = put_file_json(
+            dataframe, minio_client, request, "aggregated", "_aggregated.json"
+        )
 
         statistics = {
             "row_count": len(dataframe),
@@ -145,8 +151,9 @@ async def aggregate_endpoint(request: AggregateRequest):
             status_code=500, detail=f"Error while aggregating: {str(e)}"
         )
 
+
 @router.post("/encode", response_model=EncodeResponse)
-async def encode_endpoint(request: EncodeRequest)
+async def encode_endpoint(request: EncodeRequest):
     """
     Encode data endpoint (transform item names into integers)
     """
@@ -157,7 +164,25 @@ async def encode_endpoint(request: EncodeRequest)
 
         transformer = DataTransformer()
 
-        dataframe = transformer.encode_items(dataframe)
+        dataframe, vocabulary = transformer.encode_items(dataframe)
+
+        output_path = put_file_json(
+            dataframe, minio_client, request, "encoded", "_encoded.json"
+        )
+
+        statistics = {
+            "vocabulary": vocabulary,
+            "num_unique_items": len(vocabulary),
+            "num_transactions": len(dataframe),
+        }
+
+        return EncodeResponse(
+            success=True,
+            message="Data succesfully encoded",
+            encoded_file_path=output_path,
+            statistics=statistics,
+            sample_data=None,
+        )
     except HTTPException:
         raise
     except DataEncodingError as e:

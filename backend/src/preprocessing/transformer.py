@@ -19,6 +19,7 @@ from ..api.error_codes import (
     CleanLengthFilterError,
     CleanMissingValueError,
     CleanNormalizationError,
+    DataEncodingError,
 )
 from ..api.models import AggregateRequest, BinarizeRequest, CleanRequest
 
@@ -603,7 +604,7 @@ class DataTransformer:
             "max_length": max(len(seq) for seq in data) if data else 0,
         }
 
-    def encode_items(self, transactions: list[list[str]]):
+    def encode_items(self, dataframe: pd.DataFrame):
         """
         Encode items as integers for mining optimization.
 
@@ -624,16 +625,21 @@ class DataTransformer:
                 [[0, 2], [0, 1]]
                 {0: 'bread', 1: 'butter', 2: 'milk'}
         """
+        # get all unique items from the entire DataFrame
+        all_items = set(dataframe.values.flatten())
+
+        all_items = {item for item in all_items if pd.notna(item)}
+
         # vocabulary creation
-        all_items = set(item for trans in transactions for item in trans)
-        item_to_id = {item: idx for idx, item in enumerate(sorted(all_items))}
-        id_to_item = {idx: item for item, idx in item_to_id.items()}
+        vocabulary = {idx: item for idx, item in enumerate(sorted(all_items))}
+        item_to_id = {item: idx for idx, item in vocabulary.items()}
 
         # encode transactions
-        encoded = [[item_to_id[item] for item in trans] for trans in transactions]
+        encoded = dataframe.replace(item_to_id)
 
-        self.item_mapping = id_to_item
-        return encoded, id_to_item
+        self.item_mapping = vocabulary
+
+        return encoded, vocabulary
 
     def to_transactions(self, dataframe, as_sets=False):
         if dataframe is None or dataframe.empty:

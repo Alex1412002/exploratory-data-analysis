@@ -1,18 +1,18 @@
-import pytest
 import pandas as pd
-
-from src.preprocessing.transformer import DataTransformer
-from src.api.models import CleanRequest, AggregateRequest, BinarizeRequest
+import pytest
 from src.api.error_codes import (
+    AggregateInvalidDataFrameError,
+    AggregateInvalidDataTypeError,
     AggregateInvalidRequestError,
     AggregateMissingColumnError,
-    AggregateInvalidDataTypeError,
-    AggregateInvalidDataFrameError,
     BinarizeInvalidDataFrameError,
-    BinarizeInvalidRequestError,
     BinarizeInvalidDataTypeError,
+    BinarizeInvalidRequestError,
     BinarizeMissingColumnError,
+    DataEncodingError,
 )
+from src.api.models import AggregateRequest, BinarizeRequest, CleanRequest
+from src.preprocessing.transformer import DataTransformer
 
 
 class TestDataTransformerClean:
@@ -2145,3 +2145,255 @@ class TestDataTransformerBinarize:
 
         assert len(result) == 1
         assert result.iloc[0]["milk"] == 1  # should be 1, not 3
+
+
+class TestDataTransformerEncode:
+    """
+    Test DataTransformer encode_items functionality.
+    """
+
+    @pytest.fixture
+    def transformer(self):
+        """
+        Create DataTransformer instance.
+        """
+        return DataTransformer()
+
+    @pytest.fixture
+    def simple_transactions(self):
+        """
+        Fixture for simple transaction data (list of lists).
+        """
+        return pd.DataFrame(
+            [["bread", "milk"], ["bread", "butter"], ["milk", "butter", "eggs"]]
+        )
+
+    @pytest.fixture
+    def single_transaction(self):
+        """
+        Fixture for single transaction.
+        """
+        return pd.DataFrame([["apple", "banana", "cherry"]])
+
+    @pytest.fixture
+    def transactions_with_duplicates(self):
+        """
+        Fixture for transactions with duplicate items within same transaction.
+        """
+        return pd.DataFrame([["milk", "milk", "bread"], ["eggs", "bread", "eggs"]])
+
+    @pytest.fixture
+    def empty_transactions(self):
+        """
+        Fixture for empty transactions.
+        """
+        return pd.DataFrame([[], ["apple"], []])
+
+    def test_encode_simple_transactions(self, transformer, simple_transactions):
+        """
+        Test encoding simple transactions returns correct encoded data and mapping.
+        """
+        print(simple_transactions)
+        encoded, id_to_item = transformer.encode_items(simple_transactions)
+        print(encoded)
+        print(id_to_item)
+
+        # check structure
+        assert len(encoded) == 3
+        assert len(id_to_item) == 4  # bread, butter, eggs, milk
+
+        # check that items are sorted alphabetically in the mapping
+        items_list = [id_to_item[i] for i in sorted(id_to_item.keys())]
+        assert items_list == ["bread", "butter", "eggs", "milk"]
+
+        # verify encoding is correct
+        # bread=0, butter=1, eggs=2, milk=3
+        assert encoded[0] == [0, 3]  # bread, milk
+        assert encoded[1] == [0, 1]  # bread, butter
+        assert encoded[2] == [3, 1, 2]  # milk, butter, eggs
+
+        # check that mapping is stored in transformer
+        assert transformer.item_mapping == id_to_item
+
+    def test_encode_preserves_alphabetical_order(self, transformer):
+        """
+        Test that encoding assigns IDs based on alphabetical order.
+        """
+        transactions = pd.DataFrame([["zebra", "apple", "monkey"]])
+        encoded, id_to_item = transformer.encode_items(transactions)
+
+        # items should be sorted: apple=0, monkey=1, zebra=2
+        assert id_to_item[0] == "apple"
+        assert id_to_item[1] == "monkey"
+        assert id_to_item[2] == "zebra"
+
+        # encoded transaction should reflect this
+        assert encoded[0] == [
+            2,
+            0,
+            1,
+        ]  # zebra, apple, monkey (original order, but with IDs)
+
+    def test_encode_single_transaction(self, transformer, single_transaction):
+        """
+        Test encoding a single transaction.
+        """
+        encoded, id_to_item = transformer.encode_items(single_transaction)
+
+        assert len(encoded) == 1
+        assert len(id_to_item) == 3  # apple, banana, cherry
+
+        # apple=0, banana=1, cherry=2
+        assert id_to_item == {0: "apple", 1: "banana", 2: "cherry"}
+        assert encoded[0] == [0, 1, 2]
+
+    def test_encode_transactions_with_duplicates(
+        self, transformer, transactions_with_duplicates
+    ):
+        """
+        Test encoding transactions with duplicate items in same transaction.
+        Duplicates should be preserved in encoded output.
+        """
+        encoded, id_to_item = transformer.encode_items(transactions_with_duplicates)
+
+        # bread=0, eggs=1, milk=2
+        assert id_to_item == {0: "bread", 1: "eggs", 2: "milk"}
+
+        # check duplicates are preserved
+        assert encoded[0] == [2, 2, 0]  # milk, milk, bread
+        assert encoded[1] == [1, 0, 1]  # eggs, bread, eggs
+
+    def test_encode_empty_transactions(self, transformer, empty_transactions):
+        """
+        Test encoding with some empty transactions.
+        """
+        encoded, id_to_item = transformer.encode_items(empty_transactions)
+
+        assert len(encoded) == 3
+        assert len(id_to_item) == 1  # only 'apple'
+        assert id_to_item == {0: "apple"}
+
+        # empty transactions remain empty
+        assert encoded[0] == []
+        assert encoded[1] == [0]  # apple
+        assert encoded[2] == []
+
+    def test_encode_shared_items(self, transformer):
+        """
+        Test encoding multiple transactions that share items.
+        Same items should get same IDs across transactions.
+        """
+        transactions = pd.DataFrame(
+            [["apple", "banana"], ["banana", "cherry"], ["apple", "cherry"]]
+        )
+        encoded, id_to_item = transformer.encode_items(transactions)
+
+        # apple=0, banana=1, cherry=2
+        assert id_to_item == {0: "apple", 1: "banana", 2: "cherry"}
+
+        # check that same items have same IDs across transactions
+        assert encoded[0] == [0, 1]
+        assert encoded[1] == [1, 2]
+        assert encoded[2] == [0, 2]
+
+    def test_encode_single_item_per_transaction(self, transformer):
+        """
+        Test encoding transactions with single items.
+        """
+        transactions = pd.DataFrame([["a"], ["b"], ["c"], ["a"]])
+        encoded, id_to_item = transformer.encode_items(transactions)
+
+        # a=0, b=1, c=2
+        assert id_to_item == {0: "a", 1: "b", 2: "c"}
+        assert encoded == [[0], [1], [2], [0]]
+
+    def test_encode_stores_mapping_in_transformer(self, transformer):
+        """
+        Test that the item mapping is stored in the transformer instance.
+        """
+        transactions = pd.DataFrame([["x", "y", "z"]])
+        encoded, id_to_item = transformer.encode_items(transactions)
+
+        # verify mapping is stored
+        assert hasattr(transformer, "item_mapping")
+        assert transformer.item_mapping == id_to_item
+        assert transformer.item_mapping == {0: "x", 1: "y", 2: "z"}
+
+    def test_encode_many_unique_items(self, transformer):
+        """
+        Test encoding with many unique items across transactions.
+        """
+        transactions = pd.DataFrame(
+            [
+                ["item1", "item2", "item3"],
+                ["item4", "item5"],
+                ["item6", "item7", "item8", "item9"],
+                ["item10"],
+            ]
+        )
+        encoded, id_to_item = transformer.encode_items(transactions)
+
+        # should have 10 unique items
+        assert len(id_to_item) == 10
+
+        # all IDs should be from 0 to 9
+        assert set(id_to_item.keys()) == set(range(10))
+
+        # each encoded transaction should have correct length
+        assert len(encoded[0]) == 3
+        assert len(encoded[1]) == 2
+        assert len(encoded[2]) == 4
+        assert len(encoded[3]) == 1
+
+    def test_encode_case_sensitive(self, transformer):
+        """
+        Test that encoding is case-sensitive.
+        """
+        transactions = pd.DataFrame([["Apple", "apple", "APPLE"]])
+        encoded, id_to_item = transformer.encode_items(transactions)
+
+        # should treat as 3 different items
+        assert len(id_to_item) == 3
+
+        # should be sorted: APPLE, Apple, apple
+        assert id_to_item[0] == "APPLE"
+        assert id_to_item[1] == "Apple"
+        assert id_to_item[2] == "apple"
+
+    def test_encode_numeric_strings(self, transformer):
+        """
+        Test encoding with numeric strings as items.
+        """
+        transactions = pd.DataFrame([["1", "2", "3"], ["2", "3", "4"]])
+        encoded, id_to_item = transformer.encode_items(transactions)
+
+        # numeric strings should be sorted as strings
+        assert id_to_item == {0: "1", 1: "2", 2: "3", 3: "4"}
+        assert encoded[0] == [0, 1, 2]
+        assert encoded[1] == [1, 2, 3]
+
+    def test_encode_special_characters(self, transformer):
+        """
+        Test encoding with items containing special characters.
+        """
+        transactions = pd.DataFrame([["item@1", "item#2", "item$3"]])
+        encoded, id_to_item = transformer.encode_items(transactions)
+
+        assert len(id_to_item) == 3
+        # should preserve special characters
+        assert "item@1" in id_to_item.values()
+        assert "item#2" in id_to_item.values()
+        assert "item$3" in id_to_item.values()
+
+    def test_encode_whitespace_in_items(self, transformer):
+        """
+        Test encoding with items containing whitespace.
+        """
+        transactions = pd.DataFrame([["item one", "item two"], ["item three"]])
+        encoded, id_to_item = transformer.encode_items(transactions)
+
+        assert len(id_to_item) == 3
+        # whitespace should be preserved
+        assert "item one" in id_to_item.values()
+        assert "item two" in id_to_item.values()
+        assert "item three" in id_to_item.values()

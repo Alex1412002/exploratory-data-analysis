@@ -1,9 +1,9 @@
 from pydantic import BaseModel, Field
 
 
-class PreprocessingRequest(BaseModel):
+class BaseFileRequest(BaseModel):
     """
-    Preprocessing request base class
+    Base request containing file requirements
     """
 
     bucket_name: str = Field(..., description="MinIO bucket name")
@@ -15,6 +15,13 @@ class PreprocessingRequest(BaseModel):
     file_type: str = Field(
         default="auto", description="File type: txt, 'csv' or 'json'"
     )
+
+
+class PreprocessingRequest(BaseFileRequest):
+    """
+    Preprocessing request base class
+    """
+
     transaction_column: str | None = Field(
         default=None, description="Column containing transaction id"
     )
@@ -34,8 +41,8 @@ class PreprocessingResponse(BaseModel):
 
     success: bool
     message: str
-    statistics: dict
-    sample_data: list
+    statistics: dict | None
+    sample_data: list | None
 
 
 class CleanRequest(PreprocessingRequest):
@@ -87,7 +94,7 @@ class AggregateResponse(PreprocessingResponse):
     aggregated_file_path: str
 
 
-class EncodeRequest(PreprocessingRequest):
+class EncodeRequest(BaseFileRequest):
     """
     Encode request
     """

@@ -173,3 +173,14 @@ class BinarizeInvalidRequestError(DataBinarizationError):
 
     def __init__(self, message: str = "Invalid request structure"):
         super().__init__(message, 614)
+
+
+class DataEncodingError(Exception):
+    """
+    Base exception for data encoding errors
+    """
+
+    def __init__(self, message: str = "Error while encoding items names"):
+        self.message = message
+        # self.error_code = error_code
+        super().__init__(self.message, 615)

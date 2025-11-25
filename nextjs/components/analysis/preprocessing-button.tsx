@@ -246,12 +246,11 @@ const PreprocessingProgressModal = ({
 						AGGREGATE_STEPS,
 						visibleChecks.aggregate
 					)}
-					{dataType === "transactionnel" &&
-						renderBlock(
-							"Binarisation du dataset",
-							ENCODE_STEPS,
-							visibleChecks.encode
-						)}
+					{renderBlock(
+						"Binarisation du dataset",
+						ENCODE_STEPS,
+						visibleChecks.encode
+					)}
 				</div>
 			</div>
 		</div>
@@ -297,6 +296,10 @@ const PreprocessingButton = ({
 			) : progress === "aggregate" ? (
 				<Button disabled className="bg-slate-100/10 cursor-not-allowed">
 					{"Agrégation en cours..."}
+				</Button>
+			) : progress === "encode" ? (
+				<Button disabled className="bg-slate-100/10 cursor-not-allowed">
+					{"Encodage en cours..."}
 				</Button>
 			) : preprocessingStatus === "DONE" || progress === "done" ? (
 				<></>

@@ -12,8 +12,8 @@ import {
 import { Card } from "@/components/ui/card";
 import { X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { Button } from "@/components/ui/button";
 import { DatasetHeader } from "@/app/types/dataset";
+import { Badge } from "../ui/badge";
 
 interface DatasetCardProps {
 	dataset: DatasetHeader;
@@ -65,6 +65,10 @@ export function DatasetCard({ dataset, onDelete }: DatasetCardProps) {
 						<h2 className="font-semibold leading-tight break-all">
 							{dataset.name}
 						</h2>
+						<div className="flex gap-x-2">
+							<Badge>{dataset.data_type}</Badge>
+							<Badge>{dataset.file_type}</Badge>
+						</div>
 					</div>
 					<div className="flex items-center gap-4 text-xs text-muted-foreground">
 						<span>Importé le {formatDate(dataset.createdAt)}</span>

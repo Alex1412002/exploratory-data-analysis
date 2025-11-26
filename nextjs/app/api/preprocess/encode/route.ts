@@ -56,7 +56,7 @@ export async function POST(req: Request) {
 		);
 	}
 
-	const response = await fetch(`${FAST_API_URL}/preprocessing/binarize`, {
+	const response = await fetch(`${FAST_API_URL}/preprocessing/encode`, {
 		method: "POST",
 		headers: {
 			"Content-Type": "application/json",
@@ -64,18 +64,17 @@ export async function POST(req: Request) {
 		body: JSON.stringify({
 			bucket_name: "eda",
 			file_path: aggregated_file_path,
-			data_type: "transactional",
+			data_type:
+				header.data_type == "sequentiel" ? "sequential" : "transactional",
 			file_type: "json",
-			transaction_column: header.group_by_columns,
-			item_columns: [item_column],
 		}),
 	});
 
 	if (!response.ok) {
-		console.error("Failed to binarize:", response.statusText);
+		console.error("Failed to encode:", response.statusText);
 		return NextResponse.json(
-			{ error: `Failed to binarize: ${response.statusText}` },
-			{ status: 500 }
+			{ error: `Failed to encode: ${response.statusText}` },
+			{ status: response.status }
 		);
 	}
 	const data = await response.json();

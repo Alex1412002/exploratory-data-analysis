@@ -22,7 +22,7 @@ export default function LoginPage() {
 		<main className="mx-auto max-w-sm p-8 space-y-8">
 			{/* Formulaire */}
 			<img
-				src="/logo2.png"
+				src="/logo.png"
 				alt="Logo"
 				className="mx-auto my-6"
 				style={{ width: "60%" }}

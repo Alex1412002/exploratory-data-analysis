@@ -28,7 +28,7 @@ const CLEAN_STEPS = [
 
 const AGGREGATE_STEPS = ["Réalisation du regroupement"];
 
-const BINARIZE_STEPS = ["Réalisation du regroupement"];
+const ENCODE_STEPS = ["Encodage des variables"];
 
 const process = async (
 	header: DatasetHeader,
@@ -41,19 +41,25 @@ const process = async (
 	>
 ) => {
 	try {
-		setProgress("clean");
-		const data_clean = await prettyFetch("/api/preprocess/clean", {
-			method: "POST",
-			headers: {
-				"Content-Type": "application/json",
-			},
-			body: { id: header.id },
-		});
-		if (data_clean.error) {
-			console.error("Preprocessing error:", data_clean.error);
-			setProgress("default");
-			return;
+		console.log(header);
+		let cleaned_file_path = header.s3Key;
+		if (header.file_type != "spmf") {
+			setProgress("clean");
+			const data_clean = await prettyFetch("/api/preprocess/clean", {
+				method: "POST",
+				headers: {
+					"Content-Type": "application/json",
+				},
+				body: { id: header.id },
+			});
+			if (data_clean.error) {
+				console.error("Preprocessing error:", data_clean.error);
+				setProgress("default");
+				return;
+			}
+			cleaned_file_path = data_clean.cleaned_file_path;
 		}
+		
 
 		setProgress("aggregate");
 		const data_aggregate = await prettyFetch("/api/preprocess/aggregate", {
@@ -61,7 +67,7 @@ const process = async (
 			headers: {
 				"Content-Type": "application/json",
 			},
-			body: { id: header.id, cleaned_file_path: data_clean.cleaned_file_path },
+			body: { id: header.id, cleaned_file_path: cleaned_file_path },
 		});
 		if (data_aggregate.error) {
 			console.error("Preprocessing error:", data_aggregate.error);
@@ -69,25 +75,25 @@ const process = async (
 			return;
 		}
 
-		if (header.data_type === "transactionnel") {
-			setProgress("binarize");
-			const data_binarize = await prettyFetch("/api/preprocess/binarize", {
-				method: "POST",
-				headers: {
-					"Content-Type": "application/json",
-				},
-				body: {
-					id: header.id,
-					aggregated_file_path: data_aggregate.aggregated_file_path,
-				},
-			});
+		
+		setProgress("encode");
+		const data_encode = await prettyFetch("/api/preprocess/encode", {
+			method: "POST",
+			headers: {
+				"Content-Type": "application/json",
+			},
+			body: {
+				id: header.id,
+				aggregated_file_path: data_aggregate.aggregated_file_path,
+			},
+		});
 
-			if (data_binarize.error) {
-				console.error("Preprocessing error:", data_binarize.error);
-				setProgress("default");
-				return;
-			}
+		if (data_encode.error) {
+			console.error("Preprocessing error:", data_encode.error);
+			setProgress("default");
+			return;
 		}
+			
 		editHeader.mutate({
 			...header,
 			preprocessing: "DONE",
@@ -103,18 +109,20 @@ const process = async (
 interface ProgressModalProps {
 	progress: string;
 	dataType: DatasetHeader["data_type"];
+	fileType: DatasetHeader["file_type"];
 	setPanel: (panel: "mining" | "content") => void;
 }
 
 const PreprocessingProgressModal = ({
 	progress,
 	dataType,
+	fileType,
 	setPanel,
 }: ProgressModalProps) => {
 	const [visibleChecks, setVisibleChecks] = useState({
 		clean: 0,
 		aggregate: 0,
-		binarize: 0,
+		encode: 0,
 	});
 	const router = useRouter();
 
@@ -125,7 +133,7 @@ const PreprocessingProgressModal = ({
 			setVisibleChecks({
 				clean: 0,
 				aggregate: 0,
-				binarize: 0,
+				encode: 0,
 			});
 
 			interval = window.setInterval(() => {
@@ -155,34 +163,18 @@ const PreprocessingProgressModal = ({
 					return { ...prev, aggregate: prev.aggregate + 1 };
 				});
 			}, 500);
-		} else if (progress === "binarize" && dataType === "transactionnel") {
-			setVisibleChecks({
-				clean: CLEAN_STEPS.length,
-				aggregate: AGGREGATE_STEPS.length,
-				binarize: 0,
-			});
-
-			interval = window.setInterval(() => {
-				setVisibleChecks((prev) => {
-					const max = BINARIZE_STEPS.length;
-					if (prev.binarize >= max) {
-						if (interval) window.clearInterval(interval);
-						return prev;
-					}
-					return { ...prev, binarize: prev.binarize + 1 };
-				});
-			}, 500);
 		} else if (progress === "done") {
 			setVisibleChecks({
 				clean: CLEAN_STEPS.length,
 				aggregate: AGGREGATE_STEPS.length,
-				binarize: BINARIZE_STEPS.length,
+				encode: ENCODE_STEPS.length,
+
 			});
 		} else if (progress === "default") {
 			setVisibleChecks({
 				clean: 0,
 				aggregate: 0,
-				binarize: 0,
+				encode: 0,
 			});
 		}
 
@@ -252,7 +244,7 @@ const PreprocessingProgressModal = ({
 					vos données.
 				</p>
 				<div className="space-y-3">
-					{renderBlock(
+					{fileType != "spmf" && renderBlock(
 						"Nettoyage du dataset",
 						CLEAN_STEPS,
 						visibleChecks.clean
@@ -262,12 +254,11 @@ const PreprocessingProgressModal = ({
 						AGGREGATE_STEPS,
 						visibleChecks.aggregate
 					)}
-					{dataType === "transactionnel" &&
-						renderBlock(
-							"Binarisation du dataset",
-							BINARIZE_STEPS,
-							visibleChecks.binarize
-						)}
+					{renderBlock(
+						"Binarisation du dataset",
+						ENCODE_STEPS,
+						visibleChecks.encode
+					)}
 				</div>
 			</div>
 		</div>
@@ -289,9 +280,11 @@ const PreprocessingButton = ({
 			header.group_by_columns === "none" ||
 			(header.data_type === "sequentiel" && header.group_by_columns === "none")
 		) {
-			setSettingsTab("preprocessing");
-			setSettingsOpen(true);
-			return;
+			if (header.file_type != "spmf") {
+				setSettingsTab("preprocessing");
+				setSettingsOpen(true);
+				return;
+			}
 		}
 		process(header, setProgress, editHeader);
 	};
@@ -303,6 +296,7 @@ const PreprocessingButton = ({
 				progress={progress}
 				dataType={header.data_type}
 				setPanel={setPanel}
+				fileType={header.file_type}
 			/>
 
 			{/* Bouton principal */}
@@ -314,9 +308,9 @@ const PreprocessingButton = ({
 				<Button disabled className="bg-slate-100/10 cursor-not-allowed">
 					{"Agrégation en cours..."}
 				</Button>
-			) : progress === "binarize" ? (
+			) : progress === "encode" ? (
 				<Button disabled className="bg-slate-100/10 cursor-not-allowed">
-					{"Binarisation en cours..."}
+					{"Encodage en cours..."}
 				</Button>
 			) : preprocessingStatus === "DONE" || progress === "done" ? (
 				<></>

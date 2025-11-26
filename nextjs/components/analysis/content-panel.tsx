@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Button } from "../ui/button";
-import { CSVReader } from "./csv-reader";
+import DataViewer from "./data-reader";
 import { Download } from "lucide-react";
 import { DatasetData, DatasetHeader } from "@/app/types/dataset";
 import ContentPanelSkeleton from "./content-panel-skeleton";
@@ -120,7 +120,7 @@ export function ContentPanel({ dataset, header, setPanel }: ContentPanelProps) {
 				/>
 			</div>
 
-			<CSVReader content={dataset.content} datasetHeader={header} />
+			<DataViewer content={dataset.content} datasetHeader={header} />
 		</div>
 	);
 }

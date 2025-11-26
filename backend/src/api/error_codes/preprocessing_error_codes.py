@@ -119,6 +119,15 @@ class AggregateInvalidRequestError(DataAggregationError):
         super().__init__(message, 609)
 
 
+class AggregateInvalidFileTypeError(DataAggregationError):
+    """
+    Raised when file type is invalid
+    """
+
+    def __init__(self, message: str = "Invalid file type"):
+        super().__init__(message, 615)
+
+
 class DataBinarizationError(Exception):
     """
     Base exception for data binarization errors

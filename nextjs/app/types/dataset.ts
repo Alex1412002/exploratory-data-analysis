@@ -23,6 +23,7 @@ export type DatasetHeader = {
 	item_column: string;
 	order_by_column: string;
 	max_sequence_length: number;
+	file_type: "csv" | "spmf";
 };
 
 export type PreprocessingSettings = {

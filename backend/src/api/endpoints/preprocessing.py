@@ -117,8 +117,9 @@ async def aggregate_endpoint(request: AggregateRequest):
     try:
         print(request)
         minio_client = MinioClient()
-
+        print("avant crash")
         dataframe = get_file(minio_client, request)
+        print("apres crash")
 
         transformer = DataTransformer()
 
@@ -150,6 +151,7 @@ async def aggregate_endpoint(request: AggregateRequest):
         raise HTTPException(
             status_code=500, detail=f"Error while aggregating: {str(e)}"
         )
+
 
 
 @router.post("/encode", response_model=EncodeResponse)

@@ -23,6 +23,7 @@ type EditDatasetHeaderInput = {
 	item_column: string;
 	order_by_column: string;
 	max_sequence_length: number;
+	file_type?: string;
 };
 
 export type { EditDatasetHeaderInput };
@@ -55,6 +56,7 @@ export function useEditDatasetHeader() {
 						item_column: input.item_column,
 						order_by_column: input.order_by_column,
 						max_sequence_length: input.max_sequence_length,
+						file_type: input.file_type,
 					},
 				}
 			);

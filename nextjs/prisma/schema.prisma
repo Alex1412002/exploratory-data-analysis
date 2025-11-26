@@ -54,6 +54,7 @@ model DatasetHeader {
   ownerId     String
   owner       User     @relation(fields: [ownerId], references: [id])
   data_type   String?
+  file_type   String?
   preprocessing PreprocessingStatus @default(NONE)
 
   isPPsettedup Boolean @default(false)

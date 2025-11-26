@@ -73,6 +73,7 @@ export async function PUT(req: Request) {
 		item_column,
 		order_by_column,
 		max_sequence_length,
+		file_type,
 	}: {
 		id?: string;
 		name?: string;
@@ -90,6 +91,7 @@ export async function PUT(req: Request) {
 		item_column?: string;
 		order_by_column?: string;
 		max_sequence_length?: number;
+		file_type?: string;
 	} = body;
 
 	if (!id) {
@@ -141,6 +143,7 @@ export async function PUT(req: Request) {
 			item_column,
 			order_by_column,
 			max_sequence_length,
+			file_type,
 			// si name est undefined, on ne touche pas
 			...(typeof name !== "undefined" ? { name } : {}),
 			...(typeof data_type !== "undefined" ? { data_type } : {}),

@@ -1,533 +1,964 @@
+import math
+
+import pandas as pd
 import pytest
-from src.mining.sequential.spade import SPADEMiner
-from src.mining.sequential.sequential_pattern import SequentialPattern
-from src.api.error_codes.mining_error_codes import (
+from src.api.error_codes import (
     SequentialInvalidDataFrameError,
     SequentialInvalidMinSupportError,
 )
+from src.mining import SequentialPattern, SPADEMiner
 
 
-class TestSPADEMiner:
+class TestSPADEBasicFunctionality:
     """
-    SPADEMiner tests.
+    Tests for basic SPADE functionality with simple datasets.
     """
 
     @pytest.fixture
-    def simple_sequences(self):
+    def basic_sequences(self):
         """
-        Simple sequences for tests.
-        Format: [(eid, item), ...]
+        Simple sequences for basic tests.
         """
-        return [
-            ("a", "b", "c"),
-            ("a", "b", "d"),
-            ("a", "c", "d"),
-            ("b", "c", "d"),
-        ]
+        return pd.DataFrame(
+            {
+                "sequence_id": [0, 1, 2, 3],
+                "item": [
+                    ("a", "b", "c"),
+                    ("a", "b", "c"),
+                    ("a", "c", "d"),
+                    ("b", "c", "d"),
+                ],
+            }
+        )
 
-    @pytest.fixture
-    def web_sequences(self):
+    def test_fit_returns_patterns(self, basic_sequences):
         """
-        Web navigation sequences with timestamps.
-        """
-        return [
-            [(1, "home"), (2, "products"), (3, "cart"), (4, "checkout")],
-            [(1, "home"), (2, "products"), (3, "cart")],
-            [(1, "home"), (2, "search"), (3, "products"), (4, "cart")],
-            [(1, "home"), (2, "products"), (3, "details"), (4, "cart")],
-            [(1, "home"), (2, "products"), (3, "cart"), (4, "checkout")],
-        ]
-
-    @pytest.fixture
-    def sequences_with_repetitions(self):
-        """
-        Sequences with repeated items at different times.
-        """
-        return [
-            [(10, "a"), (20, "a"), (30, "b"), (40, "c")],
-            [(10, "a"), (20, "b"), (30, "b"), (40, "c")],
-            [(10, "a"), (20, "b"), (30, "c"), (40, "c")],
-        ]
-
-    @pytest.fixture
-    def example_database(self):
-        """
-        Database from SPADE paper.
-        """
-        return [
-            [(10, "D"), (15, "A"), (20, "B"), (20, "F"), (25, "D")],
-            [(15, "A"), (20, "B"), (20, "F"), (25, "E")],
-            [(10, "B"), (15, "F"), (20, "A"), (20, "D"), (25, "B")],
-            [(10, "D"), (15, "A"), (20, "F"), (25, "C")],
-        ]
-
-    @pytest.fixture
-    def sequences_with_events(self):
-        """
-        Sequences with multiple items per event (itemsets).
-        """
-        return [
-            [(10, ["a", "b"]), (20, "c"), (30, "d")],
-            [(10, ["a", "b"]), (20, "c"), (30, "e")],
-            [(10, "a"), (20, ["b", "c"]), (30, "d")],
-            [(10, ["a", "b"]), (20, "d")],
-        ]
-
-    def test_fit_basic(self, simple_sequences):
-        """
-        Test basic extraction.
+        Test that fit returns a list of patterns.
         """
         miner = SPADEMiner(min_support=0.5)
-        patterns = miner.fit(simple_sequences)
+        patterns = miner.fit(basic_sequences)
 
+        assert isinstance(patterns, list)
         assert len(patterns) > 0
         assert all(isinstance(p, SequentialPattern) for p in patterns)
 
-    def test_find_frequent_items(self, simple_sequences):
+    def test_single_item_patterns_found(self, basic_sequences):
         """
-        Test frequent 1-sequences discovery.
-        """
-        miner = SPADEMiner(min_support=0.5)
-        patterns = miner.fit(simple_sequences)
-
-        # Frequent individual items
-        one_patterns = [p for p in patterns if len(p.sequence) == 1]
-        assert len(one_patterns) > 0
-
-        # 'a', 'b', 'c', 'd' should appear in >= 50% of sequences
-        items = {p.sequence[0] for p in one_patterns}
-        assert "a" in items
-        assert "b" in items
-        assert "c" in items
-        assert "d" in items
-
-    def test_temporal_order_preserved(self, simple_sequences):
-        """
-        Test that temporal order is preserved in patterns.
+        Test that all frequent single items are found.
         """
         miner = SPADEMiner(min_support=0.5)
-        patterns = miner.fit(simple_sequences)
+        patterns = miner.fit(basic_sequences)
 
-        # Verify that patterns are ordered tuples
-        for pattern in patterns:
-            assert isinstance(pattern.sequence, tuple)
+        single_item_patterns = [p for p in patterns if len(p.sequence) == 1]
+        items = {p.sequence[0] for p in single_item_patterns}
 
-    def test_support_calculation(self, simple_sequences):
+        # a, b, c, d all appear in at least 2/4 sequences (50%)
+        assert "a" in items  # appears in 3 sequences
+        assert "b" in items  # appears in 3 sequences
+        assert "c" in items  # appears in 4 sequences
+        assert "d" in items  # appears in 2 sequences
+
+    def test_multi_item_patterns_preserve_order(self, basic_sequences):
         """
-        Test support calculation.
+        Test that multi-item patterns preserve sequential order.
+        """
+        miner = SPADEMiner(min_support=0.5)
+        patterns = miner.fit(basic_sequences)
+
+        # find pattern (c, d) which appears in sequences 2 and 3
+        cd_patterns = [p for p in patterns if p.sequence == ("c", "d")]
+        assert len(cd_patterns) > 0
+        assert cd_patterns[0].support >= 2
+
+    def test_patterns_have_correct_support(self, basic_sequences):
+        """
+        Test that patterns have correct support counts.
         """
         miner = SPADEMiner(min_support=0.25)
-        patterns = miner.fit(simple_sequences)
+        patterns = miner.fit(basic_sequences)
 
-        # 'a' appears in 3/4 sequences
+        # pattern ("a",) appears in sequences 0, 1, 2 = 3 times
         a_pattern = next((p for p in patterns if p.sequence == ("a",)), None)
         assert a_pattern is not None
         assert a_pattern.support == 3
 
-    def test_2_sequences(self, simple_sequences):
-        """
-        Test 2-sequence discovery.
-        """
-        miner = SPADEMiner(min_support=0.5)
-        patterns = miner.fit(simple_sequences)
+        # pattern ("c",) appears in all 4 sequences
+        c_pattern = next((p for p in patterns if p.sequence == ("c",)), None)
+        assert c_pattern is not None
+        assert c_pattern.support == 4
 
-        # Find 2-sequences
-        two_patterns = [p for p in patterns if len(p.sequence) == 2]
-        assert len(two_patterns) > 0
-
-    def test_temporal_relationship(self, web_sequences):
+    def test_patterns_store_transaction_ids(self, basic_sequences):
         """
-        Test that temporal relationships are correctly identified.
-        """
-        miner = SPADEMiner(min_support=0.6)
-        patterns = miner.fit(web_sequences)
-
-        # ('home', 'products', 'cart') should be frequent
-        target = ("home", "products", "cart")
-        matching = [p for p in patterns if p.sequence == target]
-
-        if matching:
-            assert matching[0].support >= 3  # 60% of 5
-
-    def test_handles_repetitions(self, sequences_with_repetitions):
-        """
-        Test that repeated items at different times are handled.
-        """
-        miner = SPADEMiner(min_support=0.33)
-        patterns = miner.fit(sequences_with_repetitions)
-
-        # Should find patterns with repeated items
-        assert len(patterns) > 0
-
-    def test_min_support_absolute(self, simple_sequences):
-        """
-        Test with absolute support count.
-        """
-        miner = SPADEMiner(min_support=2)
-        patterns = miner.fit(simple_sequences)
-
-        assert all(p.support >= 2 for p in patterns)
-
-    def test_min_support_ratio(self, simple_sequences):
-        """
-        Test with support as ratio.
+        Test that patterns store the IDs of sequences they appear in.
         """
         miner = SPADEMiner(min_support=0.5)
-        patterns = miner.fit(simple_sequences)
-
-        min_count = 0.5 * len(simple_sequences)
-        assert all(p.support >= min_count for p in patterns)
-
-    def test_max_length_parameter(self, web_sequences):
-        """
-        Test length limitation.
-        """
-        miner = SPADEMiner(min_support=0.4, max_length=2)
-        patterns = miner.fit(web_sequences)
-
-        # All patterns should have length <= 2
-        assert all(len(p.sequence) <= 2 for p in patterns)
-
-    def test_max_length_1(self, simple_sequences):
-        """
-        Test with max length of 1.
-        """
-        miner = SPADEMiner(min_support=0.5, max_length=1)
-        patterns = miner.fit(simple_sequences)
-
-        assert all(len(p.sequence) == 1 for p in patterns)
-
-    def test_id_list_join(self):
-        """
-        Test temporal id-list join operation.
-        """
-        miner = SPADEMiner(min_support=0.5)
-
-        id_list1 = [(1, 10), (1, 20), (2, 15)]
-        id_list2 = [(1, 25), (1, 30), (2, 10)]
-
-        result = miner._temporal_join(id_list1, id_list2)
-
-        # For sid 1: items at 10,20 followed by items at 25,30
-        # For sid 2: item at 15 cannot be followed by item at 10 (10 < 15)
-        assert len(result) > 0
-        assert all(sid in [1, 2] for sid, _ in result)
-
-    def test_example_from_paper(self, example_database):
-        """
-        Test with the example from SPADE paper.
-        """
-        miner = SPADEMiner(min_support=0.5)  # 50% = 2 sequences
-        patterns = miner.fit(example_database)
-
-        # Should find frequent items A, B, D, F
-        items = {p.sequence[0] for p in patterns if len(p.sequence) == 1}
-        assert "A" in items
-        assert "B" in items
-        assert "D" in items
-        assert "F" in items
-
-    def test_handles_itemsets(self, sequences_with_events):
-        """
-        Test handling of multiple items per event (itemsets).
-        """
-        miner = SPADEMiner(min_support=0.5)
-        patterns = miner.fit(sequences_with_events)
-
-        # Should handle both single items and lists of items
-        assert len(patterns) > 0
-
-    def test_get_statistics(self, web_sequences):
-        """
-        Test statistics generation.
-        """
-        miner = SPADEMiner(min_support=0.4)
-        miner.fit(web_sequences)
-
-        stats = miner.get_statistics()
-
-        assert "total_patterns" in stats
-        assert "number_sequences" in stats
-        assert "algorithm" in stats
-        assert stats["algorithm"] == "SPADE"
-        assert stats["number_sequences"] == 5
-        assert stats["data_type"] == "sequential"
-
-    def test_empty_sequences(self):
-        """
-        Test with empty sequence list.
-        """
-        miner = SPADEMiner(min_support=0.5)
-        patterns = miner.fit([])
-
-        assert len(patterns) == 0
-
-    def test_single_sequence(self):
-        """
-        Test with only one sequence.
-        """
-        miner = SPADEMiner(min_support=0.5)
-        patterns = miner.fit([[(10, "a"), (20, "b"), (30, "c")]])
-
-        # All sub-patterns should be frequent
-        assert len(patterns) > 0
-
-    def test_all_sequences_unique(self):
-        """
-        Test when each sequence is unique.
-        """
-        sequences = [[(10, "a")], [(10, "b")], [(10, "c")]]
-        miner = SPADEMiner(min_support=0.5)
-        patterns = miner.fit(sequences)
-
-        # No frequent pattern at 50%
-        assert len(patterns) == 0
-
-    def test_all_sequences_identical(self):
-        """
-        Test with all identical sequences.
-        """
-        sequences = [
-            [(10, "a"), (20, "b"), (30, "c")],
-            [(10, "a"), (20, "b"), (30, "c")],
-            [(10, "a"), (20, "b"), (30, "c")],
-        ]
-        miner = SPADEMiner(min_support=0.5)
-        patterns = miner.fit(sequences)
-
-        # All subsequences should be frequent
-        assert len(patterns) > 0
-        # Should include the complete sequence
-        assert any(p.sequence == ("a", "b", "c") for p in patterns)
-
-    # TODO: takes too long to execute (check complexity)
-    # def test_support_zero(self):
-    #     """
-    #     Test with support of 0.
-    #     """
-    #     sequences = [[(10, "a")], [(10, "b")]]
-    #     miner = SPADEMiner(min_support=0.0)
-    #     patterns = miner.fit(sequences)
-    #
-    #     # All items should be frequent
-    #     assert len(patterns) >= 2
-
-    def test_very_low_support(self, web_sequences):
-        """
-        Test with very low support.
-        """
-        miner = SPADEMiner(min_support=0.01)
-        patterns = miner.fit(web_sequences)
-
-        # Should find many patterns
-        assert len(patterns) > 5
-
-    def test_very_high_support(self, web_sequences):
-        """
-        Test with very high support.
-        """
-        miner = SPADEMiner(min_support=0.99)
-        patterns = miner.fit(web_sequences)
-
-        # Only patterns in all sequences
-        assert all(p.support == len(web_sequences) for p in patterns)
-
-    def test_single_item_sequences(self):
-        """
-        Test with single-item sequences.
-        """
-        sequences = [[(10, "a")], [(10, "a")], [(10, "b")], [(10, "a")]]
-        miner = SPADEMiner(min_support=0.5)
-        patterns = miner.fit(sequences)
-
-        # Only 'a' should be frequent (3/4)
-        assert len(patterns) == 1
-        assert patterns[0].sequence == ("a",)
-
-    def test_pattern_has_transaction_ids(self, simple_sequences):
-        """
-        Test that patterns store sequence IDs.
-        """
-        miner = SPADEMiner(min_support=0.5)
-        patterns = miner.fit(simple_sequences)
+        patterns = miner.fit(basic_sequences)
 
         for pattern in patterns:
-            assert pattern.transactions is not None
+            assert hasattr(pattern, "transactions")
             assert isinstance(pattern.transactions, set)
             assert len(pattern.transactions) >= miner.min_support_count
+            # all transaction IDs should be valid
+            assert all(0 <= tid < len(basic_sequences) for tid in pattern.transactions)
+
+
+class TestSPADESupport:
+    """
+    Tests for different support configurations.
+    """
+
+    @pytest.fixture
+    def test_sequences(self):
+        """
+        Test sequences for support testing.
+        """
+        return pd.DataFrame(
+            {
+                "sequence_id": [0, 1, 2, 3, 4],
+                "item": [
+                    ("a", "b"),
+                    ("a", "c"),
+                    ("a", "b"),
+                    ("b", "c"),
+                    ("a", "b"),
+                ],
+            }
+        )
+
+    def test_absolute_support_integer(self, test_sequences):
+        """
+        Test with absolute support as integer.
+        """
+        miner = SPADEMiner(min_support=3)
+        patterns = miner.fit(test_sequences)
+
+        # all patterns must have support >= 3
+        assert all(p.support >= 3 for p in patterns)
+
+        # pattern ("a",) has support 4
+        a_pattern = next((p for p in patterns if p.sequence == ("a",)), None)
+        assert a_pattern is not None
+        assert a_pattern.support == 4
+
+    def test_relative_support_float(self, test_sequences):
+        """
+        Test with relative support as float (percentage).
+        """
+        miner = SPADEMiner(min_support=0.6)
+        patterns = miner.fit(test_sequences)
+
+        # min_support = 0.6 * 5 = 3
+        min_count = math.ceil(0.6 * len(test_sequences))
+        assert all(p.support >= min_count for p in patterns)
+
+    def test_low_support_finds_many_patterns(self):
+        """
+        Test that low support finds more patterns.
+        """
+        sequences = pd.DataFrame(
+            {"sequence_id": [0, 1, 2], "item": [("a", "b"), ("a", "c"), ("b", "c")]}
+        )
+
+        miner_high = SPADEMiner(min_support=0.9)
+        patterns_high = miner_high.fit(sequences)
+
+        miner_low = SPADEMiner(min_support=0.3)
+        patterns_low = miner_low.fit(sequences)
+
+        assert len(patterns_low) >= len(patterns_high)
+
+    def test_support_threshold_finds_universal_patterns(self):
+        """
+        Test that high support finds only patterns in all sequences.
+        """
+        sequences = pd.DataFrame(
+            {
+                "sequence_id": [0, 1, 2],
+                "item": [
+                    ("a", "b", "c"),
+                    ("a", "b", "d"),
+                    ("a", "b", "e"),
+                ],
+            }
+        )
+
+        # use integer 3 to find patterns in all sequences
+        miner = SPADEMiner(min_support=3)
+        patterns = miner.fit(sequences)
+
+        # all patterns must appear in all sequences
+        assert all(p.support == len(sequences) for p in patterns)
+
+        # ("a", "b") should be present (in all sequences)
+        ab_pattern = [p for p in patterns if p.sequence == ("a", "b")]
+        assert len(ab_pattern) > 0
+
+
+class TestSPADEMaxLength:
+    """
+    Tests for max_length parameter.
+    """
+
+    @pytest.fixture
+    def long_sequences(self):
+        """
+        Sequences with varying lengths.
+        """
+        return pd.DataFrame(
+            {
+                "sequence_id": [0, 1, 2],
+                "item": [
+                    ("a", "b", "c", "d", "e"),
+                    ("a", "b", "c", "d", "f"),
+                    ("a", "b", "c", "e", "f"),
+                ],
+            }
+        )
+
+    def test_max_length_limits_pattern_size(self, long_sequences):
+        """
+        Test that max_length limits the size of patterns.
+        """
+        miner = SPADEMiner(min_support=0.6, max_length=2)
+        patterns = miner.fit(long_sequences)
+
+        assert all(len(p.sequence) <= 2 for p in patterns)
+
+    def test_max_length_1_returns_only_single_items(self, long_sequences):
+        """
+        Test that max_length=1 returns only single-item patterns.
+        """
+        miner = SPADEMiner(min_support=0.6, max_length=1)
+        patterns = miner.fit(long_sequences)
+
+        assert all(len(p.sequence) == 1 for p in patterns)
+        # should still find frequent single items
+        assert len(patterns) > 0
+
+    def test_no_max_length_finds_longer_patterns(self, long_sequences):
+        """
+        Test that no max_length restriction finds longer patterns.
+        """
+        miner = SPADEMiner(min_support=0.6, max_length=None)
+        patterns = miner.fit(long_sequences)
+
+        pattern_lengths = set(len(p.sequence) for p in patterns)
+        # should have patterns of various lengths
+        assert len(pattern_lengths) > 1
+        # should have some patterns longer than 2
+        assert any(length > 2 for length in pattern_lengths)
+
+
+class TestSPADETemporalOrdering:
+    """
+    Tests for temporal ordering and subsequence detection.
+    """
+
+    def test_temporal_order_preserved(self):
+        """
+        Test that SPADE respects temporal order of events.
+        """
+        sequences = pd.DataFrame(
+            {
+                "sequence_id": [0, 1, 2],
+                "item": [
+                    ("a", "b", "c"),
+                    ("a", "b", "c"),
+                    ("c", "b", "a"),  # reversed order
+                ],
+            }
+        )
+
+        miner = SPADEMiner(min_support=0.6)
+        patterns = miner.fit(sequences)
+
+        # ("a", "b", "c") should be found in sequences 0, 1 (support=2)
+        abc_pattern = [p for p in patterns if p.sequence == ("a", "b", "c")]
+        assert len(abc_pattern) > 0
+        assert abc_pattern[0].support == 2
+
+        # ("c", "b", "a") should be found only in sequence 2 (support=1, below threshold)
+        cba_pattern = [p for p in patterns if p.sequence == ("c", "b", "a")]
+        assert len(cba_pattern) == 0  # below min_support
+
+    def test_gaps_in_sequences_are_allowed(self):
+        """
+        Test that SPADE finds patterns with gaps in sequences.
+        """
+        sequences = pd.DataFrame(
+            {
+                "sequence_id": [0, 1, 2],
+                "item": [
+                    ("a", "x", "b", "y", "c"),
+                    ("a", "p", "q", "b", "r", "c"),
+                    ("a", "m", "b", "n", "c"),
+                ],
+            }
+        )
+
+        miner = SPADEMiner(min_support=0.9)
+        patterns = miner.fit(sequences)
+
+        # pattern ("a", "b", "c") should be found despite gaps
+        abc_pattern = [p for p in patterns if p.sequence == ("a", "b", "c")]
+        assert len(abc_pattern) > 0
+        assert abc_pattern[0].support == 3
+
+    def test_order_matters_in_patterns(self):
+        """
+        Test that order is important for pattern matching.
+        """
+        sequences = pd.DataFrame(
+            {
+                "sequence_id": [0, 1, 2],
+                "item": [
+                    ("a", "b", "c"),
+                    ("a", "b", "c"),
+                    ("b", "a", "c"),  # different order
+                ],
+            }
+        )
+
+        miner = SPADEMiner(min_support=0.6)
+        patterns = miner.fit(sequences)
+
+        # ("a", "b") should appear in sequences 0, 1 (support=2)
+        # in sequence 2, "b" comes before "a", so the pattern a-> is NOT present
+        ab_pattern = [p for p in patterns if p.sequence == ("a", "b")]
+        assert len(ab_pattern) > 0
+        assert ab_pattern[0].support == 2
+
+
+class TestSPADEWithRepeatedItems:
+    """
+    Tests for handling repeated items in sequences.
+    """
+
+    def test_repeated_items_in_sequence(self):
+        """
+        Test sequences where items repeat.
+        """
+        sequences = pd.DataFrame(
+            {
+                "sequence_id": [0, 1, 2],
+                "item": [
+                    ("login", "view", "logout", "login", "purchase"),
+                    ("login", "view", "login", "purchase"),
+                    ("login", "purchase"),
+                ],
+            }
+        )
+
+        miner = SPADEMiner(min_support=0.9)
+        patterns = miner.fit(sequences)
+
+        # ("login", "purchase") should be found in all sequences
+        lp_pattern = [p for p in patterns if p.sequence == ("login", "purchase")]
+        assert len(lp_pattern) > 0
+        assert lp_pattern[0].support == 3
+
+    def test_consecutive_vs_non_consecutive_items(self):
+        """
+        Test difference between consecutive and non-consecutive patterns.
+        """
+        sequences = pd.DataFrame(
+            {
+                "sequence_id": [0, 1],
+                "item": [
+                    ("a", "b", "a", "b"),
+                    ("a", "b", "a", "b"),
+                ],
+            }
+        )
+
+        miner = SPADEMiner(min_support=2)
+        patterns = miner.fit(sequences)
+
+        # both ("a", "b") and potentially ("a", "a") should be found
+        ab_patterns = [p for p in patterns if p.sequence == ("a", "b")]
+        assert len(ab_patterns) > 0
+
+
+class TestSPADEDifferentDataTypes:
+    """
+    Tests with different data types (numeric, mixed, etc.).
+    """
 
     def test_numeric_items(self):
         """
         Test with numeric items.
         """
-        sequences = [
-            [(10, 1), (20, 2), (30, 3)],
-            [(10, 1), (20, 2), (30, 4)],
-            [(10, 1), (20, 3), (30, 4)],
-        ]
-        miner = SPADEMiner(min_support=0.5)
+        sequences = pd.DataFrame(
+            {
+                "sequence_id": [0, 1, 2],
+                "item": [
+                    (1, 2, 3),
+                    (1, 2, 4),
+                    (1, 3, 4),
+                ],
+            }
+        )
+
+        miner = SPADEMiner(min_support=0.6)
         patterns = miner.fit(sequences)
 
         assert len(patterns) > 0
-        # Item 1 should be frequent
-        assert any(1 in p.sequence for p in patterns)
-
-    # TODO: does not work because can't compare 'str' with 'int'
-    # def test_mixed_types(self):
-    #     """
-    #     Test with mixed item types.
-    #     """
-    #     sequences = [
-    #         [(10, "a"), (20, 1), (30, "b")],
-    #         [(10, "a"), (20, 1), (30, "c")],
-    #         [(10, "a"), (20, 1)],
-    #     ]
-    #     miner = SPADEMiner(min_support=0.5)
-    #     patterns = miner.fit(sequences)
-    #
-    #     assert len(patterns) > 0
-    #     # ('a', 1) should be frequent
-    #     assert any(p.sequence == ("a", 1) for p in patterns)
-
-    def test_temporal_order_matters(self):
-        """
-        Test that temporal order is significant.
-        """
-        sequences = [
-            [(10, "a"), (20, "b"), (30, "c")],
-            [(10, "c"), (20, "b"), (30, "a")],  # Reverse order
-            [(10, "a"), (20, "b"), (30, "c")],
-        ]
-        miner = SPADEMiner(min_support=0.5)
-        patterns = miner.fit(sequences)
-
-        # ('a', 'b', 'c') should be frequent (2/3)
-        abc_pattern = [p for p in patterns if p.sequence == ("a", "b", "c")]
-        assert len(abc_pattern) > 0
-
-        # ('c', 'b', 'a') should not be frequent (1/3)
-        cba_pattern = [p for p in patterns if p.sequence == ("c", "b", "a")]
-        assert len(cba_pattern) == 0
-
-    def test_gap_constraint(self):
-        """
-        Test patterns with gaps between items.
-        """
-        sequences = [
-            [(10, "a"), (50, "b"), (100, "c")],  # Large gaps
-            [(10, "a"), (20, "b"), (30, "c")],  # Small gaps
-            [(10, "a"), (70, "b"), (90, "c")],  # Medium gaps
-        ]
-        miner = SPADEMiner(min_support=0.66)
-        patterns = miner.fit(sequences)
-
-        # ('a', 'b', 'c') should be found regardless of gaps
-        abc_pattern = [p for p in patterns if p.sequence == ("a", "b", "c")]
-        assert len(abc_pattern) > 0
-
-    def test_no_max_length(self, web_sequences):
-        """
-        Test without length limitation.
-        """
-        miner = SPADEMiner(min_support=0.4, max_length=None)
-        patterns = miner.fit(web_sequences)
-
-        # Should find patterns of various lengths
-        lengths = set(len(p.sequence) for p in patterns)
-        assert len(lengths) > 1
-
-    def test_equivalence_class_decomposition(self, example_database):
-        """
-        Test that equivalence class decomposition works correctly.
-        """
-        miner = SPADEMiner(min_support=0.5)
-        patterns = miner.fit(example_database)
-
-        # Should find patterns with common prefixes
-        # e.g., patterns starting with 'D', patterns starting with 'A', etc.
-        prefixes = set(p.sequence[0] for p in patterns if len(p.sequence) >= 2)
-        assert len(prefixes) > 0
-
-    def test_different_timestamp_granularities(self):
-        """
-        Test with different timestamp scales.
-        """
-        sequences = [
-            [(1, "a"), (2, "b"), (3, "c")],  # Small numbers
-            [(1000, "a"), (2000, "b"), (3000, "c")],  # Large numbers
-            [(1, "a"), (5, "b"), (10, "c")],  # Mixed spacing
-        ]
-        miner = SPADEMiner(min_support=0.66)
-        patterns = miner.fit(sequences)
-
-        # Should work regardless of timestamp scale
-        assert len(patterns) > 0
-
-    def test_concurrent_events_same_timestamp(self):
-        """
-        Test handling of concurrent events (same timestamp).
-        """
-        sequences = [
-            [(10, "a"), (10, "b"), (20, "c")],  # a and b at same time
-            [(10, "a"), (20, "b"), (20, "c")],  # b and c at same time
-        ]
-        miner = SPADEMiner(min_support=0.5)
-        patterns = miner.fit(sequences)
-
-        # Should handle concurrent events
-        assert len(patterns) > 0
-
-    def test_long_sequences(self):
-        """
-        Test with long sequences.
-        """
-        sequences = [
-            [(i * 10, f"item_{i}") for i in range(20)],
-            [(i * 10, f"item_{i}") for i in range(10, 30)],
-            [(i * 10, f"item_{i}") for i in range(15, 35)],
-        ]
-        miner = SPADEMiner(min_support=0.33, max_length=3)
-        patterns = miner.fit(sequences)
-
-        assert len(patterns) > 0
-
-    def test_get_top_patterns_by_support(self, web_sequences):
-        """
-        Test getting top patterns by support.
-        """
-        miner = SPADEMiner(min_support=0.4)
-        miner.fit(web_sequences)
-
-        top_3 = miner.get_top_patterns(n=3, by="support")
-
-        assert len(top_3) <= 3
-        # Verify descending order
-        supports = [p.support for p in top_3]
-        assert supports == sorted(supports, reverse=True)
-
-    def test_get_top_patterns_by_length(self, web_sequences):
-        """
-        Test getting top patterns by length.
-        """
-        miner = SPADEMiner(min_support=0.4)
-        miner.fit(web_sequences)
-
-        top_3 = miner.get_top_patterns(n=3, by="length")
-
-        lengths = [len(p.sequence) for p in top_3]
-        assert lengths == sorted(lengths, reverse=True)
+        # pattern (1,) should be frequent (appears in all 3)
+        one_pattern = [p for p in patterns if p.sequence == (1,)]
+        assert len(one_pattern) > 0
+        assert one_pattern[0].support == 3
 
     def test_string_items(self):
         """
-        Test with string items of various formats.
+        Test with string items.
         """
-        sequences = [
-            [(10, "page_home"), (20, "page_about"), (30, "page_contact")],
-            [(10, "page_home"), (20, "page_products"), (30, "page_contact")],
-            [(10, "page_home"), (20, "page_about"), (30, "page_products")],
-        ]
-        miner = SPADEMiner(min_support=0.66)
+        sequences = pd.DataFrame(
+            {
+                "sequence_id": [0, 1, 2],
+                "item": [
+                    ("apple", "banana", "cherry"),
+                    ("apple", "banana", "date"),
+                    ("apple", "cherry", "date"),
+                ],
+            }
+        )
+
+        miner = SPADEMiner(min_support=0.6)
         patterns = miner.fit(sequences)
 
-        # 'page_home' should be in many patterns
-        assert any("page_home" in p.sequence for p in patterns)
+        assert len(patterns) > 0
+        # "apple" should be in all sequences
+        apple_pattern = [p for p in patterns if p.sequence == ("apple",)]
+        assert len(apple_pattern) > 0
+        assert apple_pattern[0].support == 3
+
+
+class TestSPADEEdgeCases:
+    """
+    Tests for edge cases and boundary conditions.
+    """
+
+    def test_single_sequence(self):
+        """
+        Test with only one sequence.
+        """
+        miner = SPADEMiner(min_support=1)
+        sequence = pd.DataFrame({"sequence_id": [0], "item": [("a", "b", "c")]})
+        patterns = miner.fit(sequence)
+
+        # all subsequences should be frequent
+        assert len(patterns) > 0
+        sequences_found = {p.sequence for p in patterns}
+        assert ("a",) in sequences_found
+        assert ("b",) in sequences_found
+        assert ("c",) in sequences_found
+
+    def test_single_item_sequences(self):
+        """
+        Test with sequences containing only single items.
+        """
+        sequences = pd.DataFrame(
+            {"sequence_id": [0, 1, 2, 3], "item": [("a",), ("a",), ("b",), ("a",)]}
+        )
+        miner = SPADEMiner(min_support=0.5)
+        patterns = miner.fit(sequences)
+
+        # only "a" should be frequent (3/4 = 75%)
+        assert len(patterns) == 1
+        assert patterns[0].sequence == ("a",)
+        assert patterns[0].support == 3
+
+    def test_all_sequences_identical(self):
+        """
+        Test when all sequences are identical.
+        """
+        sequences = pd.DataFrame(
+            {
+                "sequence_id": [0, 1, 2],
+                "item": [
+                    ("a", "b", "c"),
+                    ("a", "b", "c"),
+                    ("a", "b", "c"),
+                ],
+            }
+        )
+
+        miner = SPADEMiner(min_support=0.5)
+        patterns = miner.fit(sequences)
+
+        # all subsequences should be found with support 3
+        assert len(patterns) > 0
+        # the complete sequence should be found
+        abc_pattern = [p for p in patterns if p.sequence == ("a", "b", "c")]
+        assert len(abc_pattern) > 0
+        assert abc_pattern[0].support == 3
+
+    def test_all_sequences_unique(self):
+        """
+        Test when all sequences are completely different.
+        """
+        sequences = pd.DataFrame(
+            {"sequence_id": [0, 1, 2, 3], "item": [("a",), ("b",), ("c",), ("d",)]}
+        )
+
+        miner = SPADEMiner(min_support=0.5)
+        patterns = miner.fit(sequences)
+
+        # no pattern should be frequent at 50% (need 2/4)
+        assert len(patterns) == 0
+
+    def test_sequences_with_varying_lengths(self):
+        """
+        Test handling of sequences with different lengths.
+        """
+        sequences = pd.DataFrame(
+            {
+                "sequence_id": [0, 1, 2, 3],
+                "item": [
+                    ("a", "b", "c"),
+                    ("a",),
+                    ("a", "b"),
+                    ("a", "b", "c", "d"),
+                ],
+            }
+        )
+
+        miner = SPADEMiner(min_support=0.5)
+        patterns = miner.fit(sequences)
+
+        # pattern ("a",) appears in all 4
+        a_pattern = [p for p in patterns if p.sequence == ("a",)]
+        assert len(a_pattern) > 0
+        assert a_pattern[0].support == 4
+
+
+class TestSPADEErrorHandling:
+    """
+    Tests for error handling and validation.
+    """
+
+    @pytest.fixture
+    def basic_sequences(self):
+        """
+        Simple sequences for basic tests.
+        """
+        return pd.DataFrame(
+            {
+                "sequence_id": [0, 1, 2, 3],
+                "item": [
+                    ("a", "b", "c"),
+                    ("a", "b", "c"),
+                    ("a", "c", "d"),
+                    ("b", "c", "d"),
+                ],
+            }
+        )
+
+    def test_invalid_min_support_zero(self, basic_sequences):
+        """
+        Test that min_support of 0 raises error.
+        """
+        miner = SPADEMiner(min_support=0)
+
+        with pytest.raises(SequentialInvalidMinSupportError) as exc_info:
+            miner.fit(basic_sequences)
+
+        assert exc_info.value.error_code == 705
+        assert "must be greater than 0" in str(exc_info.value)
+
+    def test_invalid_min_support_negative(self, basic_sequences):
+        """
+        Test that negative min_support raises error.
+        """
+        miner = SPADEMiner(min_support=-0.5)
+
+        with pytest.raises(SequentialInvalidMinSupportError) as exc_info:
+            miner.fit(basic_sequences)
+
+        assert exc_info.value.error_code == 705
+
+    def test_invalid_min_support_float_greater_than_one(self, basic_sequences):
+        """
+        Test that float min_support >= 1 must be integer.
+        """
+        miner = SPADEMiner(min_support=2.5)
+
+        with pytest.raises(SequentialInvalidMinSupportError) as exc_info:
+            miner.fit(basic_sequences)
+
+        assert exc_info.value.error_code == 705
+        assert "must be an integer" in str(exc_info.value)
+
+    def test_valid_min_support_as_integer_greater_than_one(self, basic_sequences):
+        """
+        Test that integer min_support >= 1 is valid.
+        """
+        miner = SPADEMiner(min_support=2)
+        patterns = miner.fit(basic_sequences)
+
+        # should work without errors
+        assert len(patterns) > 0
+
+    def test_empty_sequences_raises_error(self):
+        """
+        Test that empty sequences raise error.
+        """
+        miner = SPADEMiner(min_support=0.5)
+        empty_sequences = pd.DataFrame({"sequence_id": [], "item": []})
+
+        with pytest.raises(SequentialInvalidDataFrameError) as exc_info:
+            miner.fit(empty_sequences)
+
+        assert exc_info.value.error_code == 701
+
+    def test_none_sequences_raises_error(self):
+        """
+        Test that None as input raises error.
+        """
+        miner = SPADEMiner(min_support=0.5)
+
+        with pytest.raises(SequentialInvalidDataFrameError) as exc_info:
+            miner.fit(None)
+
+        assert exc_info.value.error_code == 701
+
+
+class TestSPADERealWorldScenarios:
+    """
+    Tests with real-world-like datasets.
+    """
+
+    @pytest.fixture
+    def web_navigation_sequences(self):
+        """
+        Web navigation patterns.
+        """
+        return pd.DataFrame(
+            {
+                "sequence_id": [0, 1, 2, 3, 4],
+                "item": [
+                    ("home", "products", "cart", "checkout"),
+                    ("home", "products", "details", "cart", "checkout"),
+                    ("home", "search", "products", "cart"),
+                    ("home", "products", "cart"),
+                    ("home", "products", "details", "cart", "checkout"),
+                ],
+            }
+        )
+
+    @pytest.fixture
+    def customer_journey_sequences(self):
+        """
+        Customer journey patterns.
+        """
+        return pd.DataFrame(
+            {
+                "sequence_id": [0, 1, 2, 3, 4],
+                "item": [
+                    ("visit", "browse", "add_to_cart", "purchase"),
+                    ("visit", "browse", "add_to_cart", "abandon"),
+                    ("visit", "search", "browse", "add_to_cart", "purchase"),
+                    ("visit", "browse", "purchase"),
+                    ("visit", "browse", "add_to_cart", "purchase"),
+                ],
+            }
+        )
+
+    @pytest.fixture
+    def spmf_easy_dataset(self):
+        """
+        Dataset easy from SPMF website.
+        """
+        return pd.DataFrame(
+            {
+                "sequence_id": [0, 1, 2, 3, 4],
+                "item": [
+                    (364, 109, 281),
+                    (101, 208),
+                    (508, 454, 257),
+                    (1005, 1563, 59, 101, 257),
+                    (1005, 112, 280, 41, 146, 674, 13, 61),
+                ],
+            }
+        )
+
+    @pytest.fixture
+    def spmf_hard_dataset(self):
+        """
+        Dataset hard from SPMF website.
+        """
+        return pd.DataFrame(
+            {
+                "sequence_id": [0, 1, 2, 3, 4],
+                "item": [
+                    (
+                        364,
+                        109,
+                        456,
+                        1172,
+                        6,
+                        7,
+                        788,
+                        181,
+                        7,
+                        156,
+                        26,
+                        1558,
+                        10,
+                        259,
+                        281,
+                    ),
+                    (
+                        101,
+                        554,
+                        169,
+                        7,
+                        131,
+                        360,
+                        59,
+                        167,
+                        190,
+                        260,
+                        518,
+                        6,
+                        101,
+                        103,
+                        101,
+                        81,
+                        15,
+                        586,
+                        34,
+                        41,
+                        515,
+                        26,
+                        1559,
+                        706,
+                        127,
+                        112,
+                        17,
+                        677,
+                        13,
+                        17,
+                        1560,
+                        13,
+                        1,
+                        2,
+                        91,
+                        127,
+                        1561,
+                        1562,
+                        208,
+                    ),
+                    (508, 454, 257),
+                    (
+                        1005,
+                        1563,
+                        59,
+                        101,
+                        124,
+                        1564,
+                        41,
+                        1561,
+                        297,
+                        10,
+                        1560,
+                        15,
+                        454,
+                        257,
+                    ),
+                    (
+                        1005,
+                        112,
+                        280,
+                        41,
+                        146,
+                        674,
+                        13,
+                        86,
+                        13,
+                        1018,
+                        59,
+                        101,
+                        1314,
+                        168,
+                        26,
+                        284,
+                        61,
+                    ),
+                ],
+            }
+        )
+
+    def test_web_navigation_patterns(self, web_navigation_sequences):
+        """
+        Test mining patterns from web navigation data.
+        """
+        miner = SPADEMiner(min_support=0.6)
+        patterns = miner.fit(web_navigation_sequences)
+
+        # "home" -> "products" should be very common
+        sequences_found = {p.sequence for p in patterns}
+        assert ("home", "products") in sequences_found
+
+        # "products" -> "cart" should be frequent
+        assert ("products", "cart") in sequences_found
+
+    def test_customer_journey_high_frequency(self, customer_journey_sequences):
+        """
+        Test customer journey with high support threshold.
+        """
+        miner = SPADEMiner(min_support=0.8)
+        patterns = miner.fit(customer_journey_sequences)
+
+        # "visit" and "browse" should be in almost all journeys
+        visit_pattern = [p for p in patterns if p.sequence == ("visit",)]
+        assert len(visit_pattern) > 0
+        assert visit_pattern[0].support >= 4
+
+    def test_customer_journey_conversion_funnel(self, customer_journey_sequences):
+        """
+        Test identification of conversion funnel patterns.
+        """
+        miner = SPADEMiner(min_support=0.5)
+        patterns = miner.fit(customer_journey_sequences)
+
+        sequences_found = {p.sequence for p in patterns}
+
+        # purchase funnel should be identified
+        assert ("visit", "browse") in sequences_found
+        assert ("browse", "add_to_cart") in sequences_found
+
+    def test_spmf_easy_dataset_05(self, spmf_easy_dataset):
+        """
+        Test with SPMF dataset.
+        """
+        miner = SPADEMiner(min_support=0.5)
+        patterns = miner.fit(spmf_easy_dataset)
+
+        sequences_found = {p.sequence for p in patterns}
+
+        assert len(sequences_found) == 0
+
+    def test_spmf_easy_dataset_04(self, spmf_easy_dataset):
+        """
+        Test with SPMF dataset.
+        """
+        miner = SPADEMiner(min_support=0.4)
+        patterns = miner.fit(spmf_easy_dataset)
+
+        sequences_found = {p for p in patterns}
+        sequences_found = list(sequences_found)
+
+        assert len(sequences_found) == 3
+        assert sequences_found[0].support == 2
+        assert sequences_found[1].support == 2
+        assert sequences_found[2].support == 2
+
+    def test_spmf_easy_dataset_02(self, spmf_easy_dataset):
+        """
+        Test with SPMF dataset.
+        """
+        miner = SPADEMiner(min_support=0.2)
+        patterns = miner.fit(spmf_easy_dataset)
+
+        sequences_found = {p for p in patterns}
+        sequences_found = list(sequences_found)
+
+        assert len(sequences_found) == 300
+
+    def test_spmf_hard_dataset_07(self, spmf_hard_dataset):
+        """
+        Test with SPMF dataset.
+        """
+        miner = SPADEMiner(min_support=0.7)
+        patterns = miner.fit(spmf_hard_dataset)
+
+        sequences_found = {p.sequence for p in patterns}
+
+        assert len(sequences_found) == 0
+
+    def test_spmf_hard_dataset_06(self, spmf_hard_dataset):
+        """
+        Test with SPMF dataset.
+        """
+        miner = SPADEMiner(min_support=0.6)
+        patterns = miner.fit(spmf_hard_dataset)
+
+        sequences_found = {p for p in patterns}
+        sequences_found = list(sequences_found)
+
+        assert len(sequences_found) == 5
+        assert sequences_found[0].support == 3
+        assert sequences_found[1].support == 3
+        assert sequences_found[2].support == 3
+        assert sequences_found[3].support == 3
+        assert sequences_found[4].support == 3
+
+    def test_spmf_hard_dataset_04(self, spmf_hard_dataset):
+        """
+        Test with SPMF dataset.
+        """
+        miner = SPADEMiner(min_support=0.4)
+        patterns = miner.fit(spmf_hard_dataset)
+
+        sequences_found = {p for p in patterns}
+
+        assert len(sequences_found) == 52
+
+
+class TestSPADEStatistics:
+    """
+    Tests for statistics reporting.
+    """
+
+    def test_get_statistics(self):
+        """
+        Test that get_statistics returns correct information.
+        """
+        sequences = pd.DataFrame(
+            {
+                "sequence_id": [0, 1, 2],
+                "item": [
+                    ("a", "b", "c"),
+                    ("a", "b", "d"),
+                    ("a", "c", "d"),
+                ],
+            }
+        )
+
+        miner = SPADEMiner(min_support=0.6)
+        patterns = miner.fit(sequences)
+        stats = miner.get_statistics()
+
+        assert "total_patterns" in stats
+        assert stats["total_patterns"] == len(patterns)
+        assert "number_sequences" in stats
+        assert stats["number_sequences"] == 3
+        assert "min_support_count" in stats
+        assert "data_type" in stats
+        assert stats["data_type"] == "sequential"
+
+    def test_statistics_includes_pattern_lengths(self):
+        """
+        Test that statistics include pattern length information.
+        """
+        sequences = pd.DataFrame(
+            {
+                "sequence_id": [0, 1, 2],
+                "item": [
+                    ("a", "b", "c", "d"),
+                    ("a", "b", "c", "e"),
+                    ("a", "b", "d", "e"),
+                ],
+            }
+        )
+
+        miner = SPADEMiner(min_support=0.6)
+        patterns = miner.fit(sequences)
+        stats = miner.get_statistics()
+
+        if patterns:
+            assert "max_pattern_length" in stats
+            assert "avg_pattern_length" in stats
+            assert stats["max_pattern_length"] >= 1
+            assert stats["avg_pattern_length"] >= 1

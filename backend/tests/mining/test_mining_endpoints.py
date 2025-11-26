@@ -117,40 +117,40 @@ class TestMiningEndpointsIntegration:
             # verify that file was saved
             mock_instance.put_file.assert_called_once()
 
-    # def test_sequential_mining_spade_success(
-    #     self, client, mock_minio_with_sequential_data
-    # ):
-    #     """
-    #     Test successful sequential mining with SPADE algorithm.
-    #     """
-    #     mock_minio_class, mock_instance = mock_minio_with_sequential_data()
+    def test_sequential_mining_spade_success(
+        self, client, mock_minio_with_sequential_data
+    ):
+        """
+        Test successful sequential mining with SPADE algorithm.
+        """
+        mock_minio_class, mock_instance = mock_minio_with_sequential_data()
 
-    #     with (
-    #         patch("src.api.endpoints.mining.MinioClient", mock_minio_class),
-    #         patch("src.api.utils.utils.MinioClient", mock_minio_class),
-    #     ):
-    #         request_data = {
-    #             "bucket_name": "eda",
-    #             "file_path": "aggregated/sequences_aggregated.csv",
-    #             "data_type": "sequential",
-    #             "file_type": "csv",
-    #             "algorithm_to_use": "spade",
-    #             "min_support": 0.3,
-    #         }
+        with (
+            patch("src.api.endpoints.mining.MinioClient", mock_minio_class),
+            patch("src.api.utils.utils.MinioClient", mock_minio_class),
+        ):
+            request_data = {
+                "bucket_name": "eda",
+                "file_path": "aggregated/sequences_aggregated.csv",
+                "data_type": "sequential",
+                "file_type": "csv",
+                "algorithm_to_use": "spade",
+                "min_support": 0.3,
+            }
 
-    #         response = client.post("/mining/sequential", json=request_data)
+            response = client.post("/mining/sequential", json=request_data)
 
-    #         assert response.status_code == 200
-    #         data = response.json()
+            assert response.status_code == 200
+            data = response.json()
 
-    #         assert data["success"] is True
-    #         assert "mined_file_path" in data
-    #         assert "statistics" in data
-    #         assert "sample_data" in data
-    #         assert "spade" in data["message"].lower()
+            assert data["success"] is True
+            assert "mined_file_path" in data
+            assert "statistics" in data
+            assert "sample_data" in data
+            assert "spade" in data["message"].lower()
 
-    #         # verify that file was saved
-    #         mock_instance.put_file.assert_called_once()
+            # verify that file was saved
+            mock_instance.put_file.assert_called_once()
 
     def test_sequential_mining_file_not_found(self, client):
         """
@@ -289,33 +289,33 @@ class TestMiningEndpointsIntegration:
             assert data["success"] is True
             assert "sample_data" in data
 
-    # def test_sequential_mining_with_high_support(
-    #     self, client, mock_minio_with_sequential_data
-    # ):
-    #     """
-    #     Test sequential mining with high support threshold.
-    #     Should return fewer patterns.
-    #     """
-    #     mock_minio_class, mock_instance = mock_minio_with_sequential_data()
+    def test_sequential_mining_with_high_support(
+        self, client, mock_minio_with_sequential_data
+    ):
+        """
+        Test sequential mining with high support threshold.
+        Should return fewer patterns.
+        """
+        mock_minio_class, mock_instance = mock_minio_with_sequential_data()
 
-    #     with (
-    #         patch("src.api.endpoints.mining.MinioClient", mock_minio_class),
-    #         patch("src.api.utils.utils.MinioClient", mock_minio_class),
-    #     ):
-    #         request_data = {
-    #             "bucket_name": "eda",
-    #             "file_path": "aggregated/sequences.csv",
-    #             "data_type": "sequential",
-    #             "file_type": "csv",
-    #             "algorithm_to_use": "spade",
-    #             "min_support": 0.8,  # High support
-    #         }
+        with (
+            patch("src.api.endpoints.mining.MinioClient", mock_minio_class),
+            patch("src.api.utils.utils.MinioClient", mock_minio_class),
+        ):
+            request_data = {
+                "bucket_name": "eda",
+                "file_path": "aggregated/sequences.csv",
+                "data_type": "sequential",
+                "file_type": "csv",
+                "algorithm_to_use": "spade",
+                "min_support": 0.8,  # High support
+            }
 
-    #         response = client.post("/mining/sequential", json=request_data)
+            response = client.post("/mining/sequential", json=request_data)
 
-    #         assert response.status_code == 200
-    #         data = response.json()
-    #         assert data["success"] is True
+            assert response.status_code == 200
+            data = response.json()
+            assert data["success"] is True
 
     def test_sequential_mining_statistics_present(
         self, client, mock_minio_with_sequential_data

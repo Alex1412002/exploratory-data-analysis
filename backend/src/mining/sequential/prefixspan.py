@@ -1,16 +1,10 @@
-import math
 from collections import defaultdict
 
-from ..base import SequentialPattern, FrequentPatternMiner
-
-from ...api.error_codes import (
-    SequentialInvalidDataFrameError,
-    SequentialInvalidMinSupportError,
-    SequentialMiningExecutionError,
-)
+from ...api.error_codes import SequentialMiningExecutionError
+from ..base import SequentialFrequentPatternMinerBase, SequentialPattern
 
 
-class PrefixSpanMiner(FrequentPatternMiner):
+class PrefixSpanMiner(SequentialFrequentPatternMinerBase):
     """
     PrefixSpan algorithm implementation for sequential patterns.
 
@@ -23,52 +17,6 @@ class PrefixSpanMiner(FrequentPatternMiner):
         self.max_length = max_length
         self.sequences = None
 
-    def fit(self, sequences: list[tuple]):
-        """
-        Execute PrefixSpan algorithm on sequences.
-        """
-        # Validate input sequences
-        if sequences is None or len(sequences) == 0:
-            raise SequentialInvalidDataFrameError(
-                "Input sequences cannot be None or empty"
-            )
-
-        # Validate min_support
-        if self.min_support <= 0:
-            raise SequentialInvalidMinSupportError("min_support must be greater than 0")
-
-        if self.min_support >= 1 and not isinstance(self.min_support, int):
-            raise SequentialInvalidMinSupportError(
-                "min_support >= 1 must be an integer"
-            )
-
-        try:
-            self.sequences = [
-                tuple(seq) if not isinstance(seq, tuple) else seq for seq in sequences
-            ]
-            self.transactions = self.sequences
-            self.number_transactions = len(self.sequences)
-
-            # Convert min_support into absolute count
-            if 0 < self.min_support < 1:
-                self.min_support_count = math.ceil(
-                    self.min_support * self.number_transactions
-                )
-            else:
-                self.min_support_count = int(self.min_support)
-
-            self.patterns = self._mine_patterns()
-
-            self.compute_pattern_metrics()
-
-            return self.patterns
-        except (SequentialInvalidDataFrameError, SequentialInvalidMinSupportError):
-            raise
-        except Exception as e:
-            raise SequentialMiningExecutionError(
-                f"Failed to execute PrefixSpan: {str(e)}"
-            )
-
     def _mine_patterns(self):
         """
         Main PrefixSpan mining procedure.
@@ -76,29 +24,29 @@ class PrefixSpanMiner(FrequentPatternMiner):
         try:
             all_patterns = []
 
-            # Find frequent items (1-séquences)
+            # find frequent items (1-séquences)
             frequent_items = self._find_frequent_items()
+
+            for item, support, seq_ids in frequent_items:
+                pattern = SequentialPattern(
+                    items=(item,), support=support, transactions=seq_ids
+                )
+                all_patterns.append(pattern)
+
+                # projection and recursive search
+                if self.max_length is None or 1 < self.max_length:
+                    projected_db = self._build_projected_database(item, seq_ids)
+                    all_patterns.extend(
+                        self._mine_recursive(
+                            prefix=(item,), projected_db=projected_db, depth=1
+                        )
+                    )
+
+            return all_patterns
         except Exception as e:
             raise SequentialMiningExecutionError(
                 f"Error during pattern mining: {str(e)}"
             )
-
-        for item, support, seq_ids in frequent_items:
-            pattern = SequentialPattern(
-                items=(item,), support=support, transactions=seq_ids
-            )
-            all_patterns.append(pattern)
-
-            # Projection and recursive search
-            if self.max_length is None or 1 < self.max_length:
-                projected_db = self._build_projected_database(item, seq_ids)
-                all_patterns.extend(
-                    self._mine_recursive(
-                        prefix=(item,), projected_db=projected_db, depth=1
-                    )
-                )
-
-        return all_patterns
 
     def _find_frequent_items(self):
         """
@@ -107,7 +55,7 @@ class PrefixSpanMiner(FrequentPatternMiner):
         try:
             item_sequences = defaultdict(set)
 
-            # Count in how many sequences each item appears.
+            # count in how many sequences each item appears.
             for seq_id, sequence in enumerate(self.sequences):
                 if not sequence:
                     continue
@@ -137,20 +85,21 @@ class PrefixSpanMiner(FrequentPatternMiner):
         for seq_id in seq_ids:
             sequence = self.sequences[seq_id]
 
-            # Find the first item occurence
+            # find the first item occurence
             try:
                 idx = sequence.index(item)
-                # Prend le suffixe après cet item
                 if idx + 1 < len(sequence):
                     suffix = sequence[idx + 1 :]
                     if suffix:
-                        projected.append(suffix)
+                        projected.append((seq_id, suffix))
             except ValueError:
                 continue
 
         return projected
 
-    def _mine_recursive(self, prefix: tuple, projected_db: list[tuple], depth: int):
+    def _mine_recursive(
+        self, prefix: tuple, projected_db: list[tuple[int, tuple]], depth: int
+    ):
         """
         Recursive pattern mining from a prefix.
         """
@@ -162,32 +111,37 @@ class PrefixSpanMiner(FrequentPatternMiner):
 
         patterns = []
 
-        # Find frequent items in the projected database
+        # find frequent items in the projected database
         item_sequences = defaultdict(set)
-        for seq_id, sequence in enumerate(projected_db):
-            for item in set(sequence):
+
+        for seq_id, suffix in projected_db:
+            for item in set(suffix):
                 item_sequences[item].add(seq_id)
 
-        for item, seq_ids_in_proj in item_sequences.items():
-            support = len(seq_ids_in_proj)
+        # for each frequent item, extend the pattern
+        for item, original_seq_ids in item_sequences.items():
+            support = len(original_seq_ids)
 
             if support >= self.min_support_count:
-                # Create the new pattern
+                # create the new pattern
                 new_prefix = prefix + (item,)
 
-                actual_seq_ids = self._get_actual_sequence_ids(new_prefix)
-                actual_support = len(actual_seq_ids)
+                # actual_seq_ids = self._get_actual_sequence_ids(new_prefix)
+                # actual_support = len(actual_seq_ids)
 
-                if actual_support >= self.min_support_count:
+                if support >= self.min_support_count:
+                    # create the new pattern
+                    new_prefix = prefix + (item,)
+
                     pattern = SequentialPattern(
                         items=new_prefix,
-                        support=actual_support,
-                        transactions=actual_seq_ids,
+                        support=support,
+                        transactions=original_seq_ids,
                     )
                     patterns.append(pattern)
 
-                    new_projected = self._build_projected_database_for_sequence(
-                        new_prefix, actual_seq_ids
+                    new_projected = self._build_projected_database_for_prefix(
+                        new_prefix, original_seq_ids
                     )
                     patterns.extend(
                         self._mine_recursive(new_prefix, new_projected, depth + 1)
@@ -195,17 +149,57 @@ class PrefixSpanMiner(FrequentPatternMiner):
 
         return patterns
 
-    def _get_actual_sequence_ids(self, sequence_pattern: tuple):
+    def _build_projected_database_for_prefix(self, prefix: tuple, seq_ids: set[int]):
         """
-        Find original sequences IDs containing the pattern.
+        Build projected database for a complete prefix pattern.
+
+        Returns list of (seq_id, suffix) tuples where suffix is what remains
+        after the first occurrence of prefix in the sequence.
         """
-        matching_ids = set()
+        projected = []
 
-        for seq_id, sequence in enumerate(self.sequences):
-            if self._is_subsequence(sequence_pattern, sequence):
-                matching_ids.add(seq_id)
+        for seq_id in seq_ids:
+            sequence = self.sequences[seq_id]
+            suffix = self._get_suffix_after_pattern(prefix, sequence)
+            if suffix:
+                projected.append((seq_id, suffix))
 
-        return matching_ids
+        return projected
+
+    def _get_suffix_after_pattern(self, pattern: tuple, sequence: tuple):
+        """
+        Extract sequence's suffix after the first occurrence of the pattern.
+
+        Uses a simple sequential matching algorithm to find the pattern
+        as a subsequence and return what comes after.
+        """
+        pattern_idx = 0
+        last_match_idx = -1
+
+        for seq_idx, item in enumerate(sequence):
+            if item == pattern[pattern_idx]:
+                pattern_idx += 1
+                last_match_idx = seq_idx
+                if pattern_idx == len(pattern):
+                    # Pattern found, return the suffix
+                    if last_match_idx + 1 < len(sequence):
+                        return sequence[last_match_idx + 1 :]
+                    else:
+                        return ()
+
+        return ()
+
+    # def _get_actual_sequence_ids(self, sequence_pattern: tuple):
+    #     """
+    #     Find original sequences IDs containing the pattern.
+    #     """
+    #     matching_ids = set()
+
+    #     for seq_id, sequence in enumerate(self.sequences):
+    #         if self._is_subsequence(sequence_pattern, sequence):
+    #             matching_ids.add(seq_id)
+
+    #     return matching_ids
 
     def _is_subsequence(self, pattern: tuple, sequence: tuple):
         """
@@ -223,39 +217,39 @@ class PrefixSpanMiner(FrequentPatternMiner):
 
         return False
 
-    def _build_projected_database_for_sequence(self, prefix: tuple, seq_ids: set[int]):
-        """
-        Build the projected database for a complete sequence.
-        """
-        projected = []
+    # def _build_projected_database_for_sequence(self, prefix: tuple, seq_ids: set[int]):
+    #     """
+    #     Build the projected database for a complete sequence.
+    #     """
+    #     projected = []
 
-        for seq_id in seq_ids:
-            sequence = self.sequences[seq_id]
-            suffix = self._get_suffix_after_pattern(prefix, sequence)
-            if suffix:
-                projected.append(suffix)
+    #     for seq_id in seq_ids:
+    #         sequence = self.sequences[seq_id]
+    #         suffix = self._get_suffix_after_pattern(prefix, sequence)
+    #         if suffix:
+    #             projected.append(suffix)
 
-        return projected
+    #     return projected
 
-    def _get_suffix_after_pattern(self, pattern: tuple, sequence: tuple):
-        """
-        Extract sequence's suffix after the first occurence of the pattern.
-        """
-        pattern_idx = 0
-        last_match_idx = -1
+    # def _get_suffix_after_pattern(self, pattern: tuple, sequence: tuple):
+    #     """
+    #     Extract sequence's suffix after the first occurence of the pattern.
+    #     """
+    #     pattern_idx = 0
+    #     last_match_idx = -1
 
-        for seq_idx, item in enumerate(sequence):
-            if item == pattern[pattern_idx]:
-                pattern_idx += 1
-                last_match_idx = seq_idx
-                if pattern_idx == len(pattern):
-                    # Pattern found, return the suffix
-                    if last_match_idx + 1 < len(sequence):
-                        return sequence[last_match_idx + 1 :]
-                    else:
-                        return ()
+    #     for seq_idx, item in enumerate(sequence):
+    #         if item == pattern[pattern_idx]:
+    #             pattern_idx += 1
+    #             last_match_idx = seq_idx
+    #             if pattern_idx == len(pattern):
+    #                 # Pattern found, return the suffix
+    #                 if last_match_idx + 1 < len(sequence):
+    #                     return sequence[last_match_idx + 1 :]
+    #                 else:
+    #                     return ()
 
-        return ()
+    #     return ()
 
     def get_statistics(self):
         """

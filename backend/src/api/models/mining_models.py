@@ -12,9 +12,7 @@ class MiningRequest(BaseModel):
         default="transactional",
         description="Data type: 'transactional' or 'sequential'",
     )
-    file_type: str = Field(
-        default="auto", description="File format: 'csv', 'json'"
-    )
+    file_type: str = Field(default="auto", description="File format: 'csv', 'json'")
     algorithm_to_use: str = Field(..., description="Algorithm to use for mining")
     min_support: float = Field(
         default=0.5, description="Minimum support threshold for mining"
@@ -29,6 +27,8 @@ class SequentialMiningResponse(BaseModel):
     success: bool
     message: str
     mined_file_path: str
+    statistics: dict
+    sample_data: list
 
 
 class TransactionalMiningRequest(MiningRequest):
@@ -39,3 +39,5 @@ class TransactionalMiningResponse(BaseModel):
     success: bool
     message: str
     mined_file_path: str
+    statistics: dict
+    sample_data: list

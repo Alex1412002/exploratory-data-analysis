@@ -1,236 +1,186 @@
+from collections import defaultdict
 from itertools import combinations
 
-from ...api.error_codes.mining_error_codes import (
-    TransactionalInvalidDataFrameError,
-    TransactionalInvalidMinSupportError,
-    TransactionalMiningExecutionError,
-)
-from ..base import FrequentPatternMiner, Pattern
+from ...api.error_codes import TransactionalMiningExecutionError
+from ..base import Pattern, TransactionalFrequentPatternMinerBase
 
 
-class AprioriMiner(FrequentPatternMiner):
+class AprioriMiner(TransactionalFrequentPatternMinerBase):
     """
-    Apriori algorithm implementation.
+    Apriori algorithm implementation for transactional patterns.
 
-    This algorithm generate candidates of size k+1 using frequent patterns of size k, then filters by the minimum support.
+    Apriori uses a level-wise search approach to mine frequent itemsets.
+    It generates candidate itemsets of length k from itemsets of length k-1,
+    then scans the database to count their support.
     """
 
     def __init__(self, min_support: float = 0.01, max_length: int = None):
         super().__init__(min_support)
         self.max_length = max_length
-        self.frequent_itemsets_by_level = {}
 
     def _mine_patterns(self):
+        """
+        Main Apriori mining procedure using level-wise search.
+        """
         try:
             all_patterns = []
 
-            if self.transactions is None or len(self.transactions) == 0:
-                return all_patterns
+            # Step 1: find frequent 1-itemsets
+            frequent_k = self._find_frequent_1_itemsets()
+            all_patterns.extend(frequent_k)
 
-            if self.min_support <= 0:
-                return self.transactions
+            k = 1
 
-            # Step 1: find frequent items (1-itemsets)
-            frequent_1_itemsets = self._find_frequent_1_itemsets()
-            all_patterns.extend(frequent_1_itemsets)
-            self.frequent_itemsets_by_level[1] = frequent_1_itemsets
-
-            # Step 2: generate k-itemsets for k > 1
-            k = 2
-            current_frequent = frequent_1_itemsets
-
-            while current_frequent and (
-                self.max_length is None or k <= self.max_length
-            ):
-                # generate candidates of size k
-                candidates = self._generate_candidates(current_frequent, k)
+            # Step 2: iteratively generate and test candidates
+            while frequent_k and (self.max_length is None or k < self.max_length):
+                # generate candidates of size k+1
+                candidates = self._generate_candidates(frequent_k)
 
                 if not candidates:
                     break
 
-                # filter candidates by support
-                current_frequent = self._filter_by_support(candidates)
+                # count support for candidates
+                candidate_counts = self._count_support(candidates)
 
-                if current_frequent:
-                    all_patterns.extend(current_frequent)
-                    self.frequent_itemsets_by_level[k] = current_frequent
+                # filter by minimum support
+                frequent_k = []
+                for itemset, (support, trans_ids) in candidate_counts.items():
+                    if support >= self.min_support_count:
+                        pattern = Pattern(
+                            items=itemset, support=support, transactions=trans_ids
+                        )
+                        frequent_k.append(pattern)
 
+                all_patterns.extend(frequent_k)
                 k += 1
 
             return all_patterns
         except Exception as e:
             raise TransactionalMiningExecutionError(
-                f"Error during Apriori pattern mining: {str(e)}"
+                f"Error during pattern mining: {str(e)}"
             )
 
     def _find_frequent_1_itemsets(self):
         """
-        Find all individual frequent items.
+        Find all frequent 1-itemsets (single items).
         """
         try:
-            if self.transactions is None or len(self.transactions) == 0:
-                raise TransactionalInvalidDataFrameError(
-                    "Transactions cannot be None or empty"
-                )
+            item_counts = defaultdict(lambda: {"count": 0, "transactions": set()})
 
-            if self.min_support <= 0:
-                raise TransactionalInvalidMinSupportError(
-                    "min_support must be greater than 0"
-                )
-
-            item_counts = {}
-            item_transactions = {}
-
-            # count occurences of each item
-            for tid, transaction in enumerate(self.transactions):
+            # count occurrences of each item
+            for trans_id, transaction in enumerate(self.transactions):
                 if not transaction:
                     continue
-                for item in transaction:
-                    if item not in item_counts:
-                        item_counts[item] = 0
-                        item_transactions[item] = set()
-                    item_counts[item] += 1
-                    item_transactions[item].add(tid)
+
+                for item in set(transaction):
+                    item_counts[item]["count"] += 1
+                    item_counts[item]["transactions"].add(trans_id)
 
             # filter by minimum support
             frequent = []
-            for item, count in item_counts.items():
-                if count >= self.min_support_count:
+            for item, data in item_counts.items():
+                if data["count"] >= self.min_support_count:
                     pattern = Pattern(
                         items=frozenset([item]),
-                        support=count,
-                        transactions=item_transactions[item],
+                        support=data["count"],
+                        transactions=data["transactions"],
                     )
                     frequent.append(pattern)
 
-            return frequent
-        except (
-            TransactionalInvalidDataFrameError,
-            TransactionalInvalidMinSupportError,
-        ):
-            raise
+            return sorted(frequent, key=lambda x: (len(x.items), sorted(x.items)))
         except Exception as e:
             raise TransactionalMiningExecutionError(
                 f"Error finding frequent 1-itemsets: {str(e)}"
             )
 
-    def _generate_candidates(self, frequent_prev: list[Pattern], k: int):
+    def _generate_candidates(self, frequent_k: list[Pattern]):
         """
-        Generates candidates of size k from frequent patterns of size k-1.
-        Uses the Apriori property: all subsets of a frequent itemset must be frequent.
+        Generate candidate itemsets of size k+1 from frequent k-itemsets.
+        Uses the F(k-1) x F(k-1) method with pruning.
         """
-        try:
-            candidates = []
-            n = len(frequent_prev)
+        candidates = set()
+        n = len(frequent_k)
 
-            # join step : combine patterns that differ by one item
-            for i in range(n):
-                for j in range(i + 1, n):
-                    union = frequent_prev[i].items | frequent_prev[j].items
+        # join step: combine pairs of frequent k-itemsets
+        for i in range(n):
+            for j in range(i + 1, n):
+                items_i = frequent_k[i].items
+                items_j = frequent_k[j].items
 
-                    if len(union) == k:
-                        # prune step: verify all subsets are frequent
-                        if self._has_frequent_subsets(union, frequent_prev):
-                            candidates.append(union)
+                # union of two k-itemsets
+                union = items_i | items_j
 
-            # remove duplicates
-            candidates = list(set(candidates))
+                # if union has size k+1, it's a valid candidate
+                if len(union) == len(items_i) + 1:
+                    # Prune step: check if all k-subsets are frequent
+                    if self._has_infrequent_subset(union, frequent_k):
+                        continue
 
-            return candidates
-        except Exception as e:
-            raise TransactionalMiningExecutionError(
-                f"Error generating candidates: {str(e)}"
-            )
+                    candidates.add(union)
 
-    def _has_frequent_subsets(self, candidate: frozenset, frequent_prev: list[Pattern]):
+        return candidates
+
+    def _has_infrequent_subset(self, candidate: frozenset, frequent_k: list[Pattern]):
         """
-        Check if all k-1 subsets of candidate are frequent.
+        Check if any (k-1)-subset of the candidate is not in frequent_k.
+        This is the Apriori property: all subsets of a frequent itemset must be frequent.
         """
-        k = len(candidate)
-        frequent_items = {p.items for p in frequent_prev}
+        k = len(list(frequent_k[0].items)) if frequent_k else 0
 
-        # Generate all subsets of size k-1
-        for subset in combinations(candidate, k - 1):
-            if frozenset(subset) not in frequent_items:
-                return False
+        # get all k-subsets of the candidate
+        for subset in combinations(candidate, k):
+            subset_frozen = frozenset(subset)
 
-        return True
+            # check if this subset is in frequent_k
+            found = any(p.items == subset_frozen for p in frequent_k)
 
-    def _filter_by_support(self, candidates: list[frozenset]):
+            if not found:
+                return True
+
+        return False
+
+    def _count_support(self, candidates: set[frozenset]):
         """
-        Filter candidates by the minimum support.
+        Count support for candidate itemsets by scanning transactions.
         """
-        try:
-            frequent = []
+        candidate_counts = defaultdict(lambda: {"count": 0, "transactions": set()})
 
+        # scan transactions
+        for trans_id, transaction in enumerate(self.transactions):
+            if not transaction:
+                continue
+
+            trans_set = set(transaction)
+
+            # check each candidate
             for candidate in candidates:
-                support, transactions = self._calculate_support(candidate)
+                if candidate.issubset(trans_set):
+                    candidate_counts[candidate]["count"] += 1
+                    candidate_counts[candidate]["transactions"].add(trans_id)
 
-                if support >= self.min_support_count:
-                    pattern = Pattern(
-                        items=candidate, support=support, transactions=transactions
-                    )
-                    frequent.append(pattern)
+        # convert to final format
+        result = {}
+        for itemset, data in candidate_counts.items():
+            result[itemset] = (data["count"], data["transactions"])
 
-            return frequent
-        except Exception as e:
-            raise TransactionalMiningExecutionError(
-                f"Error filtering candidates by support: {str(e)}"
-            )
-
-    def _calculate_support(self, itemset: frozenset):
-        """
-        Calculate support for an itemset.
-        """
-        supporting_transactions = set()
-
-        for tid, transaction in enumerate(self.transactions):
-            if itemset.issubset(transaction):
-                supporting_transactions.add(tid)
-
-        support = len(supporting_transactions)
-        return support, supporting_transactions
+        return result
 
     def get_statistics(self):
         """
-        Return statistics on extraction.
+        Return mining statistics.
         """
         stats = {
             "total_patterns": len(self.patterns),
-            "n_transactions": self.number_transactions,
+            "number_transactions": self.number_transactions,
             "min_support_count": self.min_support_count,
             "min_support_ratio": self.min_support,
-            "patterns_by_length": {},
+            "data_type": "transactional",
         }
 
-        for length, patterns in self.frequent_itemsets_by_level.items():
-            stats["patterns_by_length"][length] = len(patterns)
-
         if self.patterns:
-            stats["max_pattern_length"] = max(len(p) for p in self.patterns)
-            stats["avg_pattern_length"] = sum(len(p) for p in self.patterns) / len(
-                self.patterns
-            )
+            stats["max_pattern_length"] = max(len(p.items) for p in self.patterns)
+            stats["avg_pattern_length"] = sum(
+                len(p.items) for p in self.patterns
+            ) / len(self.patterns)
 
         return stats
-
-    def get_patterns_by_length(self, length: int):
-        """
-        Get patterns of a specific length.
-        """
-        return [p for p in self.patterns if len(p) == length]
-
-    def get_top_patterns(self, n: int = 10, by: str = "support"):
-        """
-        Get top N patterns sorted by a criterion.
-        """
-        if by == "support":
-            sorted_patterns = sorted(
-                self.patterns, key=lambda p: p.support, reverse=True
-            )
-        elif by == "length":
-            sorted_patterns = sorted(self.patterns, key=lambda p: len(p), reverse=True)
-        else:
-            raise ValueError(f"Unknown criterion: {by}")
-
-        return sorted_patterns[:n]

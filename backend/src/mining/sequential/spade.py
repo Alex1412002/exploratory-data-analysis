@@ -1,16 +1,10 @@
-import math
 from collections import defaultdict
 
-from ..base import SequentialPattern, FrequentPatternMiner
-
-from ...api.error_codes import (
-    SequentialInvalidDataFrameError,
-    SequentialInvalidMinSupportError,
-    SequentialMiningExecutionError,
-)
+from ...api.error_codes import SequentialMiningExecutionError
+from ..base import SequentialFrequentPatternMinerBase, SequentialPattern
 
 
-class SPADEMiner(FrequentPatternMiner):
+class SPADEMiner(SequentialFrequentPatternMinerBase):
     """
     SPADE (Sequential PAttern Discovery using Equivalence classes) algorithm implementation for sequential patterns.
 
@@ -23,51 +17,6 @@ class SPADEMiner(FrequentPatternMiner):
         self.max_length = max_length
         self.sequences = None
         self.id_lists = {}  # maps sequences to their (sid, eid) lists
-
-    def fit(self, sequences: list[list[tuple]]):
-        """
-        Execute SPADE algorithm on sequences.
-        """
-        # Validate input sequences
-        if sequences is None or len(sequences) == 0:
-            raise SequentialInvalidDataFrameError(
-                "Input sequences cannot be None or empty"
-            )
-
-        # Validate min_support
-        if self.min_support <= 0:
-            raise SequentialInvalidMinSupportError("min_support must be greater than 0")
-
-        if self.min_support >= 1 and not isinstance(self.min_support, int):
-            raise SequentialInvalidMinSupportError(
-                "min_support >= 1 must be an integer"
-            )
-
-        try:
-            # self.sequences = sequences
-            self.sequences = [
-                tuple(seq) if not isinstance(seq, tuple) else seq for seq in sequences
-            ]
-            self.transactions = sequences
-            self.number_transactions = len(sequences)
-
-            # Convert min_support to absolute count
-            if 0 < self.min_support < 1:
-                self.min_support_count = math.ceil(
-                    self.min_support * self.number_transactions
-                )
-            else:
-                self.min_support_count = int(self.min_support)
-
-            self.patterns = self._mine_patterns()
-
-            self.compute_pattern_metrics()
-
-            return self.patterns
-        except (SequentialInvalidDataFrameError, SequentialInvalidMinSupportError):
-            raise
-        except Exception as e:
-            raise SequentialMiningExecutionError(f"Failed to execute SPADE: {str(e)}")
 
     def _mine_patterns(self):
         """
@@ -114,16 +63,21 @@ class SPADEMiner(FrequentPatternMiner):
         try:
             item_id_lists = defaultdict(list)
 
-            # Build id-lists for each item
+            # build id-lists for each item
             for sid, sequence in enumerate(self.sequences):
                 if not sequence:
                     continue
-                for eid, items in sequence:
-                    # Handle both single items and item sets
-                    item_list = (
-                        items if isinstance(items, (list, tuple, set)) else [items]
-                    )
-                    for item in item_list:
+
+                for eid, item in enumerate(sequence):
+                    # handle itemsets (lists/tuples of items) vs single items
+                    if isinstance(item, (list, tuple, set)) and not isinstance(
+                        item, str
+                    ):
+                        # it's an itemset
+                        for sub_item in item:
+                            item_id_lists[sub_item].append((sid, eid))
+                    else:
+                        # single item
                         item_id_lists[item].append((sid, eid))
 
             # Filter by minimum support and get unique transaction IDs

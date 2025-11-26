@@ -3,7 +3,8 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
 import pandas as pd
-from src.api.error_codes import (
+
+from ...src.api.error_codes import (
     SequentialInvalidDataFrameError,
     SequentialInvalidMinSupportError,
     SequentialMiningExecutionError,

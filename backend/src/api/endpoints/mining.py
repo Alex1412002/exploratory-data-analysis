@@ -53,7 +53,6 @@ async def sequential_mining_endpoint(request: SequentialMiningRequest):
         transformer = DataTransformer()
         sequences = transformer.to_sequences(dataframe)
         total_sequences = len(sequences)
-        print(sequences)
 
         if total_sequences == 0:
             raise SequentialInvalidDataTypeError("Dataset contains no sequences")

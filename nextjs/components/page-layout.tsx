@@ -19,7 +19,7 @@ const Page = ({ children, currentPage, onAnalysisButtonClick }: PageProps) => {
     <QueryClientProvider client={queryClient}>
       <SessionProvider>
         <div className="h-full bg-background p-4">
-          <div className="sticky top-0 z-40 bg-background/80 backdrop-blur-sm flex items-start">
+          <div className="sticky top-0 z-40 bg-background/80 backdrop-blur-sm flex">
             <Logo />
             <TopMenu
               currentPage={currentPage}

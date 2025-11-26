@@ -78,6 +78,10 @@ export async function POST(req: Request) {
 		);
 	}
 	const data = await response.json();
+	await prisma.datasetHeader.update({
+		where: { id },
+		data: { preprocessing: "DONE" },
+	});
 
 	return NextResponse.json(data, { status: 200 });
 }

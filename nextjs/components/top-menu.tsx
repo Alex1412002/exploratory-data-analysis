@@ -53,7 +53,7 @@ const TopMenu = ({ currentPage, onAnalysisButtonClick }: TopMenuProps) => {
     router.push("auth/signin");
   };
   return (
-    <Navbar className="pt-1">
+    <Navbar className="">
       <NavItem
         selected={currentPage === "lobby"}
         onClick={() => router.push("/")}

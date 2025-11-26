@@ -124,6 +124,11 @@ export const DatasetSetup = ({
 		setFileType(ft as "csv" | "spmf");
 	};
 
+    const handleSeparatorChange = (value: string) => {
+        const val = value === "\\t" ? "\t" : value;
+        setSeparator(val);
+    }; 
+
 	// normalise le séparateur détecté
 	const initialSeparator =
 		detectedSeparator === "\\t" ? "\t" : detectedSeparator || ",";
@@ -285,14 +290,14 @@ export const DatasetSetup = ({
 								</p>
 
 								<Select onValueChange={handleFileTypeChange}>
-									<SelectTrigger>
+									<SelectTrigger className="bg-[#303034] border border-slate-100/10">
 										<SelectValue placeholder="Sélectionnez" />
 									</SelectTrigger>
-									<SelectContent>
-										<SelectItem value="transactionnel|csv">Transactionnel CSV</SelectItem>
-										<SelectItem value="transactionnel|spmf">Transactionnel SPMF</SelectItem>
-										<SelectItem value="sequentiel|csv">Séquentiel CSV</SelectItem>
-										<SelectItem value="sequentiel|spmf">Séquentiel SPMF</SelectItem>
+									<SelectContent className="bg-[#303034] border border-slate-100/10">
+										<SelectItem value="transactionnel|csv" className="hover:bg-slate-100/10">Transactionnel CSV</SelectItem>
+										<SelectItem value="transactionnel|spmf" className="hover:bg-slate-100/10">Transactionnel SPMF</SelectItem>
+										<SelectItem value="sequentiel|csv" className="hover:bg-slate-100/10">Séquentiel CSV</SelectItem>
+										<SelectItem value="sequentiel|spmf" className="hover:bg-slate-100/10">Séquentiel SPMF</SelectItem>
 									</SelectContent>
 								</Select>
 
@@ -324,20 +329,17 @@ export const DatasetSetup = ({
 
 								<div className="flex gap-2 items-center">
 									<label className="text-sm">Séparateur :</label>
-									<select
-										value={separator === "\t" ? "\\t" : separator}
-										onChange={(e) => {
-											const val =
-												e.target.value === "\\t" ? "\t" : e.target.value;
-											setSeparator(val);
-										}}
-										className="bg-[#303034] border border-slate-100/10 rounded px-2 py-1 text-sm"
-									>
-										<option value=",">, (virgule)</option>
-										<option value=";">; (point-virgule)</option>
-										<option value="\\t">Tabulation</option>
-										<option value="|">| (pipe)</option>
-									</select>
+                                    <Select onValueChange={handleSeparatorChange} defaultValue={separator}>
+                                        <SelectTrigger className="bg-[#303034] border border-slate-100/10">
+                                            <SelectValue placeholder="Sélectionnez" />
+                                        </SelectTrigger>
+                                        <SelectContent className="bg-[#303034] border border-slate-100/10">
+                                            <SelectItem value="," className="hover:bg-slate-100/10">, (virgule)</SelectItem>
+                                            <SelectItem value=";" className="hover:bg-slate-100/10">; (point-virgule)</SelectItem>
+                                            <SelectItem value="\t" className="hover:bg-slate-100/10">\t (tabulation)</SelectItem>
+                                            <SelectItem value="|" className="hover:bg-slate-100/10">| (pipe)</SelectItem>
+                                        </SelectContent>
+                                    </Select>
 								</div>
 
 								{firstLine && (

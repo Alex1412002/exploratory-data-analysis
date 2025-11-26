@@ -20,7 +20,7 @@ import { useState, useMemo } from "react";
 import { Settings } from "lucide-react";
 import { useEditDatasetHeader } from "@/hooks/use-edit-dataset-header";
 import clsx from "clsx";
-import { Select, SelectContent, SelectItem, SelectTrigger } from "../ui/select";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select";
 
 interface DatasetSettingsProps {
 	header: DatasetHeader;
@@ -51,6 +51,21 @@ const DatasetSettings = ({
 				: [],
 		[header.usefulColumns]
 	);
+
+	const [datasetType, setDatasetType] = useState(header.data_type);
+	const [fileType, setFileType] = useState(header.file_type);
+
+	const handleFileTypeChange = (value: string) => {
+		const dt = value.split("|")[0]
+		const ft = value.split("|")[1]
+		setDatasetType(dt as "transactionnel" | "sequentiel");
+		setFileType(ft as "csv" | "spmf");
+		editDatasetHeader.mutate({
+			...header,
+			data_type: dt,
+			file_type: ft,
+		});
+	};
 
 	// ---- state: Colonnes (rename) ----
 	const [renameCols, setRenameCols] = useState<string[]>(
@@ -170,7 +185,7 @@ const DatasetSettings = ({
 						</Button>
 					</PopoverTrigger>
 				</TooltipTrigger>
-				<TooltipContent className="bg-slate-800 text-slate-100 border-slate-700">
+				<TooltipContent>
 					Paramètres du dataset
 				</TooltipContent>
 			</Tooltip>
@@ -188,6 +203,16 @@ const DatasetSettings = ({
 				>
 					{/* Header avec tabs et badges */}
 					<div className="flex items-center justify-between px-6 pt-5 pb-4 border-b border-slate-100/5">
+					<div className="flex items-center gap-2">
+						<TabsList className="bg-slate-100/5 p-1 rounded-lg">
+							<TabsTrigger 
+								value="dataset"
+								className="data-[state=active]:bg-slate-100/10 data-[state=active]:text-slate-100 text-slate-400 transition-all duration-200"
+							>
+								Dataset
+							</TabsTrigger>
+						</TabsList>
+						{header.file_type != "spmf" && (
 						<TabsList className="bg-slate-100/5 p-1 rounded-lg">
 							<TabsTrigger 
 								value="columns"
@@ -201,25 +226,43 @@ const DatasetSettings = ({
 							>
 								Colonnes utiles
 							</TabsTrigger>
-							{header.file_type != "spmf" && (
+							
 							<TabsTrigger 
 								value="preprocessing"
 								className="data-[state=active]:bg-slate-100/10 data-[state=active]:text-slate-100 text-slate-400 transition-all duration-200"
 							>
 								Preprocessing
 							</TabsTrigger>
-							)}
-						</TabsList>
+							
+						</TabsList>)}
+						</div>
 						<div className="flex gap-2">
 							{badge(header.extension)} {badge(`${cols.length} cols`)}
 						</div>
 					</div>
 
+					<TabsContent value="dataset" className="px-6 pb-5 pt-4 m-0">
+						<div className="text-sm text-slate-100 font-medium mb-4">
+							Selectioner le type de dataset
+						</div>
+						<Select onValueChange={handleFileTypeChange} defaultValue={header.data_type + "|" + header.file_type}>
+							<SelectTrigger className="bg-[#303034] border border-slate-100/10">
+								<SelectValue placeholder="Sélectionnez" />
+							</SelectTrigger>
+							<SelectContent className="bg-[#303034] border border-slate-100/10">
+								<SelectItem value="transactionnel|csv" className="hover:bg-slate-100/10">Transactionnel CSV</SelectItem>
+								<SelectItem value="transactionnel|spmf" className="hover:bg-slate-100/10">Transactionnel SPMF</SelectItem>
+								<SelectItem value="sequentiel|csv" className="hover:bg-slate-100/10">Séquentiel CSV</SelectItem>
+								<SelectItem value="sequentiel|spmf" className="hover:bg-slate-100/10">Séquentiel SPMF</SelectItem>
+							</SelectContent>
+						</Select>
+					</TabsContent>
+
 					{/* ---- Colonnes: rename ---- */}
 					<TabsContent value="columns" className="px-6 pb-5 pt-4 m-0">
-						<div className="text-sm text-slate-300 mb-4 flex items-center gap-2">
+						<div className="text-sm text-slate-100/90 mb-4 flex items-center gap-2">
 							<span>Renommer les colonnes</span>
-							<span className="text-slate-500 text-xs">
+							<span className="text-slate-100/70 text-xs">
 								(appuie sur <kbd className="px-1.5 py-0.5 bg-slate-100/10 rounded text-[10px] border border-slate-100/10">Entrée</kbd> ou clique sur "Enregistrer")
 							</span>
 						</div>
@@ -227,7 +270,7 @@ const DatasetSettings = ({
 							<div className="grid grid-cols-2 gap-3">
 								{cols.map((col, idx) => (
 									<div key={idx} className="flex items-center gap-3 group">
-										<span className="w-14 shrink-0 text-xs text-slate-500 font-medium group-hover:text-slate-400 transition-colors">
+										<span className="w-14 shrink-0 text-xs text-slate-100/50 font-medium group-hover:text-slate-400 transition-colors">
 											Col {idx + 1}
 										</span>
 										<Input
@@ -263,14 +306,14 @@ const DatasetSettings = ({
 					{/* ---- Colonnes utiles: redesign ---- */}
 					<TabsContent value="useful" className="px-6 pb-5 pt-4 m-0">
 						<div className="flex items-center justify-between mb-4">
-							<div className="text-sm text-slate-300 font-medium">
+							<div className="text-sm text-slate-100 font-medium">
 								Choisis les colonnes à afficher
 							</div>
 							<div className="flex gap-2">
 								<Button
 									size="sm"
 									variant="ghost"
-									className="bg-slate-100/5 hover:bg-slate-100/10 text-slate-300 text-xs transition-all duration-200 border border-slate-100/5"
+									className="bg-slate-100/5 hover:bg-slate-100/10 text-slate-100 text-xs transition-all duration-200 border border-slate-100/5"
 									onClick={selectAll}
 								>
 									Tout cocher
@@ -278,7 +321,7 @@ const DatasetSettings = ({
 								<Button
 									size="sm"
 									variant="ghost"
-									className="bg-slate-100/5 hover:bg-slate-100/10 text-slate-300 text-xs transition-all duration-200 border border-slate-100/5"
+									className="bg-slate-100/5 hover:bg-slate-100/10 text-slate-100 text-xs transition-all duration-200 border border-slate-100/5"
 									onClick={unSelectAll}
 								>
 									Tout décocher
@@ -286,7 +329,7 @@ const DatasetSettings = ({
 								<Button
 									size="sm"
 									variant="ghost"
-									className="bg-slate-100/5 hover:bg-slate-100/10 text-slate-300 text-xs transition-all duration-200 border border-slate-100/5"
+									className="bg-slate-100/5 hover:bg-slate-100/10 text-slate-100 text-xs transition-all duration-200 border border-slate-100/5"
 									onClick={invertSelection}
 								>
 									Inverser
@@ -334,7 +377,7 @@ const DatasetSettings = ({
 									<div className="grid grid-cols-2 gap-4">
 										{/* Longueur minimale */}
 										<label className="flex items-center justify-between gap-3 group">
-											<span className="text-sm text-slate-300 group-hover:text-slate-100 transition-colors">
+											<span className="text-sm text-slate-100 group-hover:text-slate-100 transition-colors">
 												Longueur minimale
 											</span>
 											<NumberInput
@@ -352,7 +395,7 @@ const DatasetSettings = ({
 
 										{/* Supprimer doublons */}
 										<label className="flex items-center justify-between gap-3 group cursor-pointer">
-											<span className="text-sm text-slate-300 group-hover:text-slate-100 transition-colors">
+											<span className="text-sm text-slate-100 group-hover:text-slate-100 transition-colors">
 												Supprimer doublons
 											</span>
 											<Checkbox
@@ -366,7 +409,7 @@ const DatasetSettings = ({
 
 										{/* Longueur max séquence */}
 										<label className="flex items-center justify-between gap-3 group">
-											<span className="text-sm text-slate-300 group-hover:text-slate-100 transition-colors">
+											<span className="text-sm text-slate-100 group-hover:text-slate-100 transition-colors">
 												Longueur max séquence
 											</span>
 											<NumberInput
@@ -389,7 +432,7 @@ const DatasetSettings = ({
 
 										{/* Supprimer manquants */}
 										<label className="flex items-center justify-between gap-3 group cursor-pointer">
-											<span className="text-sm text-slate-300 group-hover:text-slate-100 transition-colors">
+											<span className="text-sm text-slate-100 group-hover:text-slate-100 transition-colors">
 												Supprimer manquants
 											</span>
 											<Checkbox
@@ -403,7 +446,7 @@ const DatasetSettings = ({
 
 										{/* Normaliser noms */}
 										<label className="flex items-center justify-between gap-3 group cursor-pointer">
-											<span className="text-sm text-slate-300 group-hover:text-slate-100 transition-colors">
+											<span className="text-sm text-slate-100 group-hover:text-slate-100 transition-colors">
 												Normaliser noms
 											</span>
 											<Checkbox
@@ -427,7 +470,7 @@ const DatasetSettings = ({
 									<div className="grid grid-cols-2 gap-4">
 										{/* Group By */}
 										<label className="flex items-center justify-between gap-3 group">
-											<span className="text-sm text-slate-300 group-hover:text-slate-100 transition-colors">
+											<span className="text-sm text-slate-100 group-hover:text-slate-100 transition-colors">
 												Group By
 											</span>
 											<Select

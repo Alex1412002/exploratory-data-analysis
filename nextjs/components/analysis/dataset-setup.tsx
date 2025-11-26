@@ -13,6 +13,8 @@ import { motion, AnimatePresence } from "framer-motion";
 import { useEditDatasetHeader } from "@/hooks/use-edit-dataset-header";
 import type { DatasetHeader } from "@/app/types/dataset";
 import { useRouter } from "next/navigation";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select";
+import { cn } from "@/lib/utils";
 
 interface DatasetSettingsProps {
 	header: DatasetHeader;
@@ -111,6 +113,17 @@ export const DatasetSetup = ({
 		(header.data_type as any) === "sequentiel" ? "sequentiel" : "transactionnel"
 	);
 
+	const [fileType, setFileType] = useState<
+		"csv" | "spmf"
+	>(header.file_type as any);
+
+	const handleFileTypeChange = (value: string) => {
+		const dt = value.split("|")[0]
+		const ft = value.split("|")[1]
+		setDatasetType(dt as "transactionnel" | "sequentiel");
+		setFileType(ft as "csv" | "spmf");
+	};
+
 	// normalise le séparateur détecté
 	const initialSeparator =
 		detectedSeparator === "\\t" ? "\t" : detectedSeparator || ",";
@@ -181,7 +194,10 @@ export const DatasetSetup = ({
 		});
 	};
 
-	const goNext = () => setStep((s) => (s === 4 ? 4 : ((s + 1) as Step)));
+	const goNext = () => {
+
+		setStep((s) => (s === 4 ? 4 : ((s + 1) as Step)))
+	};
 	const goPrev = () => setStep((s) => (s === 0 ? 0 : ((s - 1) as Step)));
 
 	const handleFinish = async () => {
@@ -192,7 +208,8 @@ export const DatasetSetup = ({
 			headerLine: hasHeader,
 			columns: columns.length ? columns : null,
 			usefulColumns: usefulColumns ?? [],
-			data_type: datasetType, // ✅ on enregistre le type choisi
+			data_type: datasetType,
+			file_type: fileType,
 		};
 
 		await editHeader.mutateAsync(finalHeader);
@@ -236,7 +253,7 @@ export const DatasetSetup = ({
 				</DialogHeader>
 
 				{/* steps indicator (5 steps now) */}
-				<div className="flex gap-2 mb-4">
+				<div className={cn("flex gap-2 mb-4", fileType === "spmf" && "opacity-0")}>
 					{[0, 1, 2, 3, 4].map((i) => (
 						<div
 							key={i}
@@ -267,35 +284,18 @@ export const DatasetSetup = ({
 									Choisissez le type d&apos;analyse principal.
 								</p>
 
-								<div className="flex gap-3">
-									<button
-										onClick={() => setDatasetType("transactionnel")}
-										className={`px-3 py-2 rounded text-sm border ${
-											datasetType === "transactionnel"
-												? "bg-slate-100 text-black border-slate-100"
-												: "bg-slate-100/5 text-slate-100/70 border-slate-100/10"
-										}`}
-									>
-										Transactionnel
-										<div className="text-xs opacity-70">
-											Panier, items par transaction
-										</div>
-									</button>
-
-									<button
-										onClick={() => setDatasetType("sequentiel")}
-										className={`px-3 py-2 rounded text-sm border ${
-											datasetType === "sequentiel"
-												? "bg-slate-100 text-black border-slate-100"
-												: "bg-slate-100/5 text-slate-100/70 border-slate-100/10"
-										}`}
-									>
-										Séquentiel
-										<div className="text-xs opacity-70">
-											Événements ordonnés (timestamp)
-										</div>
-									</button>
-								</div>
+								<Select onValueChange={handleFileTypeChange}>
+									<SelectTrigger>
+										<SelectValue placeholder="Sélectionnez" />
+									</SelectTrigger>
+									<SelectContent>
+										<SelectItem value="transactionnel|csv">
+											Transactionnel CSV
+										</SelectItem>
+										<SelectItem value="sequentiel|csv">Séquentiel CSV</SelectItem>
+										<SelectItem value="sequentiel|spmf">Séquentiel SPMF</SelectItem>
+									</SelectContent>
+								</Select>
 
 								<p className="text-xs text-slate-200/50">
 									Vous pourrez modifier ce choix plus tard si nécessaire.
@@ -543,7 +543,7 @@ export const DatasetSetup = ({
 						Précédent
 					</Button>
 
-					{step < 4 ? (
+					{step < 4 && fileType !== "spmf" ? (
 						<Button
 							onClick={goNext}
 							className="bg-slate-100 text-black hover:bg-slate-100/80"

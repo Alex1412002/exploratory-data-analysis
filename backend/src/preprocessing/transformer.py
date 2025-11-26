@@ -140,6 +140,8 @@ class DataTransformer:
         self, dataframe: pd.DataFrame, request: CleanRequest | AggregateRequest
     ):
         items_columns = request.items_columns if request.items_columns else []
+        if request.file_type == "spmf":
+            return None
 
         if not items_columns:
             if "item" in dataframe.columns:
@@ -326,6 +328,8 @@ class DataTransformer:
             )
 
     def _get_group_by_column(self, request: AggregateRequest):
+        if request.file_type == "spmf":
+            return None
         if request.data_type == "transactional":
             group_by_column = request.transaction_column
             if group_by_column is None:
@@ -377,8 +381,7 @@ class DataTransformer:
 
         return aggregated
 
-    def _aggregate_for_sequential(
-        self,
+    def _aggregate_for_sequential_json(self,
         dataframe: pd.DataFrame,
         group_by_column: str,
         order_by_column: str,
@@ -413,6 +416,54 @@ class DataTransformer:
 
         return aggregated
 
+    def _aggregate_for_sequential_spmf(
+        self,
+        dataframe: pd.DataFrame,
+    ):
+        sequences = []
+        for seq_id, row in enumerate(dataframe.itertuples(index=False)):
+            items = []
+            for value in row:
+                if pd.isna(value) or value == -2 or value == "-2":
+                    continue
+                items.append(value)
+
+            sequences.append(
+                {
+                    "sequence_id": seq_id,
+                    "item": items,
+                }
+            )
+        return pd.DataFrame(sequences)
+        
+        
+
+
+
+    def _aggregate_for_sequential(
+        self,
+        dataframe: pd.DataFrame,
+        group_by_column: str,
+        order_by_column: str,
+        items_columns: list[str],
+        file_type: str,
+    ):
+        if file_type == "json":
+            return self._aggregate_for_sequential_json(
+                dataframe,
+                group_by_column,
+                order_by_column,
+                items_columns,
+            )
+        elif file_type == "spmf":
+            return self._aggregate_for_sequential_spmf(
+                dataframe,
+            )
+        else:
+            raise AggregateInvalidFileTypeError(
+                f"file_type must be 'json' or 'spmf', got '{file_type}'"
+            )   
+
     def aggregate(
         self,
         dataframe: pd.DataFrame,
@@ -435,20 +486,22 @@ class DataTransformer:
         if request is None:
             raise AggregateInvalidRequestError("Request is None")
 
-        try:
-            dataframe = dataframe.copy()
-        except Exception as e:
-            raise AggregateInvalidDataFrameError(f"Failed to copy dataframe: {str(e)}")
-
         if request.data_type not in ["transactional", "sequential"]:
             raise AggregateInvalidDataTypeError(
                 f"data_type must be 'transactional' or 'sequential', got '{request.data_type}'"
             )
 
+        if request.file_type not in ["json", "spmf"]:
+            raise AggregateInvalidFileTypeError(
+                f"file_type must be 'json' or 'spmf', got '{request.file_type}'"
+            )
+            
+
         try:
             group_by_column = self._get_group_by_column(request)
             items_columns = self._get_items_columns(dataframe, request)
-            self._validate_columns(dataframe, group_by_column, items_columns)
+            if request.file_type != "spmf":
+                self._validate_columns(dataframe, group_by_column, items_columns)
 
             if request.data_type == "transactional":
                 aggregated = self._aggregate_for_transactional(
@@ -460,6 +513,7 @@ class DataTransformer:
                     group_by_column,
                     request.sequence_position_column,
                     items_columns,
+                    request.file_type,
                 )
             else:
                 raise AggregateInvalidDataTypeError(

@@ -41,19 +41,25 @@ const process = async (
 	>
 ) => {
 	try {
-		setProgress("clean");
-		const data_clean = await prettyFetch("/api/preprocess/clean", {
-			method: "POST",
-			headers: {
-				"Content-Type": "application/json",
-			},
-			body: { id: header.id },
-		});
-		if (data_clean.error) {
-			console.error("Preprocessing error:", data_clean.error);
-			setProgress("default");
-			return;
+		console.log(header);
+		let cleaned_file_path = header.s3Key;
+		if (header.file_type != "spmf") {
+			setProgress("clean");
+			const data_clean = await prettyFetch("/api/preprocess/clean", {
+				method: "POST",
+				headers: {
+					"Content-Type": "application/json",
+				},
+				body: { id: header.id },
+			});
+			if (data_clean.error) {
+				console.error("Preprocessing error:", data_clean.error);
+				setProgress("default");
+				return;
+			}
+			cleaned_file_path = data_clean.cleaned_file_path;
 		}
+		
 
 		setProgress("aggregate");
 		const data_aggregate = await prettyFetch("/api/preprocess/aggregate", {
@@ -61,7 +67,7 @@ const process = async (
 			headers: {
 				"Content-Type": "application/json",
 			},
-			body: { id: header.id, cleaned_file_path: data_clean.cleaned_file_path },
+			body: { id: header.id, cleaned_file_path: cleaned_file_path },
 		});
 		if (data_aggregate.error) {
 			console.error("Preprocessing error:", data_aggregate.error);
@@ -103,12 +109,14 @@ const process = async (
 interface ProgressModalProps {
 	progress: string;
 	dataType: DatasetHeader["data_type"];
+	fileType: DatasetHeader["file_type"];
 	setPanel: (panel: "mining" | "content") => void;
 }
 
 const PreprocessingProgressModal = ({
 	progress,
 	dataType,
+	fileType,
 	setPanel,
 }: ProgressModalProps) => {
 	const [visibleChecks, setVisibleChecks] = useState({
@@ -236,7 +244,7 @@ const PreprocessingProgressModal = ({
 					vos données.
 				</p>
 				<div className="space-y-3">
-					{renderBlock(
+					{fileType != "spmf" && renderBlock(
 						"Nettoyage du dataset",
 						CLEAN_STEPS,
 						visibleChecks.clean
@@ -272,9 +280,11 @@ const PreprocessingButton = ({
 			header.group_by_columns === "none" ||
 			(header.data_type === "sequentiel" && header.group_by_columns === "none")
 		) {
-			setSettingsTab("preprocessing");
-			setSettingsOpen(true);
-			return;
+			if (header.file_type != "spmf") {
+				setSettingsTab("preprocessing");
+				setSettingsOpen(true);
+				return;
+			}
 		}
 		process(header, setProgress, editHeader);
 	};
@@ -286,6 +296,7 @@ const PreprocessingButton = ({
 				progress={progress}
 				dataType={header.data_type}
 				setPanel={setPanel}
+				fileType={header.file_type}
 			/>
 
 			{/* Bouton principal */}

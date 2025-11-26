@@ -3,6 +3,24 @@ from pathlib import Path
 
 import pandas as pd
 
+def _load_spmf(buffer: BytesIO):
+        """
+        Load SPMF file from a BytesIO buffer.
+        
+        SPMF format: Each line represents a transaction, items separated by spaces.
+        Items are grouped by itemsets separated by -1, and transactions end with -2.
+        Example: 1 -1 2 -1 3 -1 -2
+        """
+        buffer.seek(0)
+        raw = buffer.read().decode('utf-8')
+        raw.replace('\n', '')
+        lines = raw.strip().split('-2')
+        transactions = []
+        for line in lines:
+            if line.strip():
+                items = [item.strip() for item in line.split('-1') if item.strip()]
+                transactions.append(items)
+        return pd.DataFrame(transactions)
 
 class DataLoader:
     """
@@ -16,6 +34,10 @@ class DataLoader:
     Does NOT handle transformations (cleaning, aggregation, etc.), use DataTransformer for that.
     """
 
+    
+        
+        
+
     @staticmethod
     def from_buffer(buffer: BytesIO, file_type: str = "auto"):
         """
@@ -27,6 +49,12 @@ class DataLoader:
             return pd.read_csv(buffer)
         elif file_type == "json":
             return pd.read_json(buffer)
+        elif file_type == "spmf":
+            try:
+                return _load_spmf(buffer)
+            except Exception as e:
+                print(f"Error loading SPMF file: {str(e)}")
+                raise ValueError(f"Error loading SPMF file: {str(e)}")
         else:
             raise ValueError(f"Unsupported format: {file_type}")
 

@@ -201,12 +201,14 @@ const DatasetSettings = ({
 							>
 								Colonnes utiles
 							</TabsTrigger>
+							{header.file_type != "spmf" && (
 							<TabsTrigger 
 								value="preprocessing"
 								className="data-[state=active]:bg-slate-100/10 data-[state=active]:text-slate-100 text-slate-400 transition-all duration-200"
 							>
 								Preprocessing
 							</TabsTrigger>
+							)}
 						</TabsList>
 						<div className="flex gap-2">
 							{badge(header.extension)} {badge(`${cols.length} cols`)}
@@ -321,7 +323,7 @@ const DatasetSettings = ({
 						</ScrollArea>
 					</TabsContent>
 
-					<TabsContent value="preprocessing" className="px-6 pb-5 pt-4 m-0">
+					{header.file_type != "spmf" && <TabsContent value="preprocessing" className="px-6 pb-5 pt-4 m-0">
 						<ScrollArea className="h-72 pr-3">
 							{/* Section: Options de nettoyage */}
 							<div className="space-y-4">
@@ -492,7 +494,7 @@ const DatasetSettings = ({
 								</div>
 							</div>
 						</ScrollArea>
-					</TabsContent>
+					</TabsContent>}
 				</Tabs>
 			</PopoverContent>
 		</Popover>

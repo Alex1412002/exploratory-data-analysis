@@ -50,11 +50,7 @@ class DataLoader:
         elif file_type == "json":
             return pd.read_json(buffer)
         elif file_type == "spmf":
-            try:
-                return _load_spmf(buffer)
-            except Exception as e:
-                print(f"Error loading SPMF file: {str(e)}")
-                raise ValueError(f"Error loading SPMF file: {str(e)}")
+            return _load_spmf(buffer)
         else:
             raise ValueError(f"Unsupported format: {file_type}")
 

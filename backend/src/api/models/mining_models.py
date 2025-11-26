@@ -39,3 +39,5 @@ class TransactionalMiningResponse(BaseModel):
     success: bool
     message: str
     mined_file_path: str
+    statistics: dict
+    sample_data: list

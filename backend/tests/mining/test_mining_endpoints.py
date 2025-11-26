@@ -28,16 +28,11 @@ class TestMiningEndpointsIntegration:
         """
         return pd.DataFrame(
             {
-                "transaction_id": ["T1", "T1", "T2", "T2", "T3", "T3", "T4", "T4"],
+                "transaction_id": ["T1", "T2", "T3"],
                 "item": [
-                    "bread",
-                    "milk",
-                    "bread",
-                    "butter",
-                    "milk",
-                    "cheese",
-                    "bread",
-                    "cheese",
+                    ["apple", "banana", "tomato", "letuce"],
+                    ["meat", "chicken", "bread"],
+                    ["computer", "smartphone", "headset"],
                 ],
             }
         )
@@ -70,6 +65,30 @@ class TestMiningEndpointsIntegration:
 
             csv_buffer = BytesIO()
             sequential_dataframe.to_csv(csv_buffer, index=False)
+            csv_buffer.seek(0)
+
+            mock_instance.get_file.return_value = csv_buffer
+            mock_instance.put_file.return_value = None
+
+            mock_minio_class = MagicMock()
+            mock_minio_class.return_value = mock_instance
+
+            return mock_minio_class, mock_instance
+
+        return _mock
+
+    @pytest.fixture
+    def mock_minio_with_transactional_data(self, transactional_dataframe):
+        """
+        Mock MinIO with transactional data ready for mining.
+        """
+
+        def _mock():
+            mock_instance = Mock()
+            mock_instance.file_exists.return_value = True
+
+            csv_buffer = BytesIO()
+            transactional_dataframe.to_csv(csv_buffer, index=False)
             csv_buffer.seek(0)
 
             mock_instance.get_file.return_value = csv_buffer
@@ -183,6 +202,41 @@ class TestMiningEndpointsIntegration:
             assert "statistics" in data
             assert "sample_data" in data
             assert "spam" in data["message"].lower()
+
+            # verify that file was saved
+            mock_instance.put_file.assert_called_once()
+
+    def test_transactional_mining_apriori_success(
+        self, client, mock_minio_with_transactional_data
+    ):
+        """
+        Test successful transactional mining with Apriori algorithm.
+        """
+        mock_minio_class, mock_instance = mock_minio_with_transactional_data()
+
+        with (
+            patch("src.api.endpoints.mining.MinioClient", mock_minio_class),
+            patch("src.api.utils.utils.MinioClient", mock_minio_class),
+        ):
+            request_data = {
+                "bucket_name": "eda",
+                "file_path": "aggregated/transactions_aggregated.csv",
+                "data_type": "transactional",
+                "file_type": "csv",
+                "algorithm_to_use": "apriori",
+                "min_support": 0.3,
+            }
+
+            response = client.post("/mining/transactional", json=request_data)
+
+            assert response.status_code == 200
+            data = response.json()
+
+            assert data["success"] is True
+            assert "mined_file_path" in data
+            assert "statistics" in data
+            assert "sample_data" in data
+            assert "apriori" in data["message"].lower()
 
             # verify that file was saved
             mock_instance.put_file.assert_called_once()

@@ -92,7 +92,7 @@ class FrequentPatternMiner(ABC):
         return self.patterns
 
 
-class TransactionalMinerBase(FrequentPatternMiner):
+class TransactionalFrequentPatternMinerBase(FrequentPatternMiner):
     """
     Base class for transactional miners.
     """
@@ -115,8 +115,11 @@ class TransactionalMinerBase(FrequentPatternMiner):
             )
 
         try:
-            self.transactions = transactions
+            self.transactions = transactions.iloc[:, 1]
             self.number_transactions = len(transactions)
+
+            if not all(isinstance(trans, list) for trans in self.transactions):
+                raise SequentialInvalidDataFrameError("All items must be in a list")
 
             # convert min_support to absolute count
             if 0 < self.min_support < 1:
@@ -140,7 +143,7 @@ class TransactionalMinerBase(FrequentPatternMiner):
             )
 
 
-class SequentialMinerBase(FrequentPatternMiner):
+class SequentialFrequentPatternMinerBase(FrequentPatternMiner):
     """
     Base class for sequential miners.
     """

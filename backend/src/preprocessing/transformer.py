@@ -637,24 +637,19 @@ class DataTransformer:
         self.item_mapping = id_to_item
         return encoded, id_to_item
 
-    def to_transactions(self, dataframe, as_sets=False):
+    def to_transactions(self, dataframe):
         if dataframe is None or dataframe.empty:
             raise ValueError("DataFrame is None or empty")
-        if "transaction_id" not in dataframe.columns or "item" not in dataframe.columns:
-            raise ValueError("'transaction_id' and 'item' columns are required")
 
-        if as_sets:
-            return (
-                dataframe.groupby("transaction_id")["item"]
-                .apply(lambda x: set(x))
-                .tolist()
-            )
-        else:
-            return (
-                dataframe.groupby("transaction_id")["item"]
-                .apply(lambda x: list(set(x)))
-                .tolist()
-            )
+        dataframe.iloc[:, 1] = dataframe.iloc[:, 1].apply(
+            lambda x: list(x)
+            if isinstance(x, list)
+            else list(ast.literal_eval(x))
+            if isinstance(x, str)
+            else x
+        )
+
+        return dataframe
 
     def to_sequences(
         self,

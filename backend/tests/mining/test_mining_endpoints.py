@@ -241,6 +241,41 @@ class TestMiningEndpointsIntegration:
             # verify that file was saved
             mock_instance.put_file.assert_called_once()
 
+    def test_transactional_mining_fpgrowth_success(
+        self, client, mock_minio_with_transactional_data
+    ):
+        """
+        Test successful transactional mining with FPGrowth algorithm.
+        """
+        mock_minio_class, mock_instance = mock_minio_with_transactional_data()
+
+        with (
+            patch("src.api.endpoints.mining.MinioClient", mock_minio_class),
+            patch("src.api.utils.utils.MinioClient", mock_minio_class),
+        ):
+            request_data = {
+                "bucket_name": "eda",
+                "file_path": "aggregated/transactions_aggregated.csv",
+                "data_type": "transactional",
+                "file_type": "csv",
+                "algorithm_to_use": "fpgrowth",
+                "min_support": 0.3,
+            }
+
+            response = client.post("/mining/transactional", json=request_data)
+
+            assert response.status_code == 200
+            data = response.json()
+
+            assert data["success"] is True
+            assert "mined_file_path" in data
+            assert "statistics" in data
+            assert "sample_data" in data
+            assert "fpgrowth" in data["message"].lower()
+
+            # verify that file was saved
+            mock_instance.put_file.assert_called_once()
+
     def test_sequential_mining_file_not_found(self, client):
         """
         Test sequential mining with non-existent file (404 error).

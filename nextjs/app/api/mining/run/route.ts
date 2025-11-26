@@ -66,11 +66,12 @@ export async function POST(req: Request) {
         { status: 500 }
       );
     }
-    console.log(header.s3Key)
-    const s3_raw_id = header.s3Key.split(".")[0]
-    const s3id = s3_raw_id.split("/")[1]
-    const s3_root = header.data_type === "sequentiel" ? "aggregated/" : "binary_matrices/"
-    const file_path = s3_root + s3id + (header.data_type === "sequentiel" ? ".csv_cleaned_aggregated.json" : ".csv_cleaned_aggregated_binary_matrix.json")
+    console.log(header.s3Key);
+    const s3_raw_id = header.s3Key.split(".")[0];
+    const s3id = s3_raw_id.split("/")[1];
+    // Le backend attend le fichier aggregated (avec transaction_id et item en liste)
+    const s3_root = "aggregated/";
+    const file_path = s3_root + s3id + ".csv_cleaned_aggregated.json";
     const type =
       header.data_type === "sequentiel" ? "sequential" : "transactional";
     const endpoint = type === "sequential" ? "sequential" : "transactional";

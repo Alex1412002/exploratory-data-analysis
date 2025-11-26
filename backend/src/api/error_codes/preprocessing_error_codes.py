@@ -15,7 +15,7 @@ class CleanMissingValueError(DataCleaningError):
     """
 
     def __init__(self, message: str = "Error while removing missing values"):
-        super().__init__(message, 600)
+        super().__init__(message, 422)
 
 
 class CleanNormalizationError(DataCleaningError):
@@ -24,7 +24,7 @@ class CleanNormalizationError(DataCleaningError):
     """
 
     def __init__(self, message: str = "Error while normalizing item names"):
-        super().__init__(message, 601)
+        super().__init__(message, 422)
 
 
 class CleanDuplicateRemovalError(DataCleaningError):
@@ -33,7 +33,7 @@ class CleanDuplicateRemovalError(DataCleaningError):
     """
 
     def __init__(self, message: str = "Error while removing duplicates"):
-        super().__init__(message, 602)
+        super().__init__(message, 422)
 
 
 class CleanLengthFilterError(DataCleaningError):
@@ -42,7 +42,7 @@ class CleanLengthFilterError(DataCleaningError):
     """
 
     def __init__(self, message: str = "Error while filtering by minimum length"):
-        super().__init__(message, 603)
+        super().__init__(message, 422)
 
 
 class CleanInvalidDataFrameError(DataCleaningError):
@@ -51,7 +51,7 @@ class CleanInvalidDataFrameError(DataCleaningError):
     """
 
     def __init__(self, message: str = "Invalid dataframe structure"):
-        super().__init__(message, 604)
+        super().__init__(message, 422)
 
 
 class CleanInvalidRequestError(DataCleaningError):
@@ -60,7 +60,7 @@ class CleanInvalidRequestError(DataCleaningError):
     """
 
     def __init__(self, message: str = "Invalid request structure"):
-        super().__init__(message, 605)
+        super().__init__(message, 400)
 
 
 class DataAggregationError(Exception):
@@ -80,7 +80,7 @@ class AggregateInvalidDataFrameError(DataAggregationError):
     """
 
     def __init__(self, message: str = "DataFrame is None or empty"):
-        super().__init__(message, 605)
+        super().__init__(message, 422)
 
 
 class AggregateMissingColumnError(DataAggregationError):
@@ -89,7 +89,7 @@ class AggregateMissingColumnError(DataAggregationError):
     """
 
     def __init__(self, message: str = "Required column not found in DataFrame"):
-        super().__init__(message, 606)
+        super().__init__(message, 422)
 
 
 class AggregateInvalidDataTypeError(DataAggregationError):
@@ -98,7 +98,7 @@ class AggregateInvalidDataTypeError(DataAggregationError):
     """
 
     def __init__(self, message: str = "Invalid data_type parameter"):
-        super().__init__(message, 607)
+        super().__init__(message, 400)
 
 
 class AggregateGroupingError(DataAggregationError):
@@ -107,7 +107,7 @@ class AggregateGroupingError(DataAggregationError):
     """
 
     def __init__(self, message: str = "Failed to group data"):
-        super().__init__(message, 608)
+        super().__init__(message, 500)
 
 
 class AggregateInvalidRequestError(DataAggregationError):
@@ -116,7 +116,7 @@ class AggregateInvalidRequestError(DataAggregationError):
     """
 
     def __init__(self, message: str = "Invalid request structure"):
-        super().__init__(message, 609)
+        super().__init__(message, 400)
 
 
 class AggregateInvalidFileTypeError(DataAggregationError):
@@ -125,7 +125,7 @@ class AggregateInvalidFileTypeError(DataAggregationError):
     """
 
     def __init__(self, message: str = "Invalid file type"):
-        super().__init__(message, 615)
+        super().__init__(message, 400)
 
 
 class DataBinarizationError(Exception):
@@ -145,7 +145,7 @@ class BinarizeInvalidDataFrameError(DataBinarizationError):
     """
 
     def __init__(self, message: str = "DataFrame is None or empty"):
-        super().__init__(message, 610)
+        super().__init__(message, 422)
 
 
 class BinarizeMissingColumnError(DataBinarizationError):
@@ -154,7 +154,7 @@ class BinarizeMissingColumnError(DataBinarizationError):
     """
 
     def __init__(self, message: str = "Required column not found in DataFrame"):
-        super().__init__(message, 611)
+        super().__init__(message, 422)
 
 
 class BinarizePivotError(DataBinarizationError):
@@ -163,7 +163,7 @@ class BinarizePivotError(DataBinarizationError):
     """
 
     def __init__(self, message: str = "Failed to create binary matrix"):
-        super().__init__(message, 612)
+        super().__init__(message, 500)
 
 
 class BinarizeInvalidDataTypeError(DataBinarizationError):
@@ -172,7 +172,7 @@ class BinarizeInvalidDataTypeError(DataBinarizationError):
     """
 
     def __init__(self, message: str = "Invalid data_type parameter"):
-        super().__init__(message, 613)
+        super().__init__(message, 400)
 
 
 class BinarizeInvalidRequestError(DataBinarizationError):
@@ -181,7 +181,7 @@ class BinarizeInvalidRequestError(DataBinarizationError):
     """
 
     def __init__(self, message: str = "Invalid request structure"):
-        super().__init__(message, 614)
+        super().__init__(message, 400)
 
 
 class DataEncodingError(Exception):
@@ -191,5 +191,5 @@ class DataEncodingError(Exception):
 
     def __init__(self, message: str = "Error while encoding items names"):
         self.message = message
-        self.error_code = 615
+        self.error_code = 500
         super().__init__(self.message, self.error_code)

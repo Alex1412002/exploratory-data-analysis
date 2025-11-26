@@ -38,12 +38,35 @@ class FeedbackManager:
     def adjust_scores(self, patterns: list[dict], base_scores: dict[int, float]):
         """
         Adjust patterns' scores based on feedback.
+        
+        Raises:
+            ValueError: If patterns or base_scores are empty, or if there's a mismatch.
         """
+        if not patterns:
+            raise ValueError("Cannot adjust scores: patterns list is empty")
+        
+        if not base_scores:
+            raise ValueError("Cannot adjust scores: base_scores dict is empty")
+        
+        if len(base_scores) != len(patterns):
+            raise ValueError(
+                f"Mismatch between patterns ({len(patterns)}) and scores ({len(base_scores)})"
+            )
+        
         adjusted_scores = base_scores.copy()
 
         for i, pattern in enumerate(patterns):
+            if i not in base_scores:
+                raise ValueError(f"Missing score for pattern at index {i}")
+            
+            base_score = base_scores[i]
+            if base_score is None:
+                raise ValueError(f"Score is None for pattern at index {i}")
+            if isinstance(base_score, float) and np.isnan(base_score):
+                raise ValueError(f"Score is NaN for pattern at index {i}")
+            
             adjustment = self._calculate_adjustment(pattern)
-            adjusted_scores[i] = max(0.0, min(1.0, base_scores[i] + adjustment))
+            adjusted_scores[i] = max(0.0, min(1.0, base_score + adjustment))
 
         return adjusted_scores
 

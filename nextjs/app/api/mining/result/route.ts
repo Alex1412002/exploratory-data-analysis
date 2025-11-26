@@ -86,7 +86,18 @@ export async function POST(req: Request) {
       );
     }
 
-    return NextResponse.json(result ?? {}, { status: 200 });
+    // Le backend retourne directement un tableau de motifs
+    // On le transforme au format attendu par le frontend
+    const patterns = Array.isArray(result) ? result : [];
+    const columns = patterns.length > 0 ? Object.keys(patterns[0]) : [];
+
+    const formattedResult = {
+      dataframe: patterns,
+      columns,
+      row_count: patterns.length,
+    };
+
+    return NextResponse.json(formattedResult, { status: 200 });
   } catch (error) {
     console.error("[MINING_RESULT]", error);
     return NextResponse.json(

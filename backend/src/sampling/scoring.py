@@ -56,16 +56,24 @@ class CompositeScoring(ScoringStrategy):
     def calculate_score(self, pattern_metrics: dict, all_patterns: list[dict]):
         """
         Calculate composite score.
+        
+        Raises:
+            ValueError: If pattern_metrics is empty or all_patterns is empty.
         """
+        if not pattern_metrics:
+            raise ValueError("Cannot calculate score: pattern_metrics is empty")
+        if not all_patterns:
+            raise ValueError("Cannot calculate score: all_patterns is empty")
+        
         scores = {}
 
         # 1. Support's score (normalized)
-        scores["support"] = pattern_metrics.get("support_ratio", 0.5)
+        scores["support"] = pattern_metrics.get("support_ratio") or 0.5
 
-        # 2. Lift's score (if available)
-        if "lift" in pattern_metrics:
+        # 2. Lift's score (if available and not None)
+        lift = pattern_metrics.get("lift")
+        if lift is not None:
             # Lift > 1 = positive correlation, normalize around 1
-            lift = pattern_metrics["lift"]
             scores["lift"] = min(1.0, max(0.0, (lift - 1.0) / 2.0))
         else:
             scores["lift"] = 0.5  # Neutral if no lift

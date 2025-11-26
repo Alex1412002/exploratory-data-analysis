@@ -49,33 +49,33 @@ export default function FeedbackPanel({ header }: FeedbackPanelProps) {
     setDislikes(new Set());
   }, [runId]);
 
-  // Initialize rows from data (local fallback to avoid infinite loop)
+  // Initialize rows from data
   useEffect(() => {
     if (data?.dataframe && rows.length === 0) {
       const source = (data.dataframe ?? []) as Record<string, unknown>[];
-      // Sort by support by default
-      const sortedSource = [...source].sort((a, b) => {
-        const supportA = (a.support as number) ?? 0;
-        const supportB = (b.support as number) ?? 0;
-        return supportB - supportA;
-      });
-
-      // Take top 50 and add default score if missing (using support as proxy)
-      const initialRows = sortedSource.slice(0, 50).map((row) => ({
-        ...row,
-        score: row.score ?? row.support_ratio ?? row.support ?? 0,
-      }));
-
-      setRows(initialRows);
+      // Les données viennent du backend, on les utilise telles quelles
+      setRows(source);
     }
   }, [data, rows.length]);
 
+  // Colonnes à masquer si toutes les valeurs sont null/undefined
+  const OPTIONAL_COLUMNS = ["lift", "confidence", "leverage", "conviction"];
+
   const columns = useMemo(() => {
     const baseCols = data?.columns ?? [];
-    // Always ensure score is the first column
-    const otherCols = baseCols.filter((c) => c !== "score");
-    return ["score", ...otherCols];
-  }, [data]);
+
+    // Filtrer les colonnes optionnelles si toutes leurs valeurs sont null
+    const columnsToHide = OPTIONAL_COLUMNS.filter((col) => {
+      return rows.every((row) => row[col] === null || row[col] === undefined);
+    });
+
+    const filteredCols = baseCols.filter((c) => !columnsToHide.includes(c));
+
+    // Always ensure score is the first column if present
+    const hasScore = filteredCols.includes("score");
+    const otherCols = filteredCols.filter((c) => c !== "score");
+    return hasScore ? ["score", ...otherCols] : otherCols;
+  }, [data, rows]);
 
   const handleLike = (index: number) => {
     const newLikes = new Set(likes);
@@ -109,12 +109,27 @@ export default function FeedbackPanel({ header }: FeedbackPanelProps) {
 
     try {
       // Construct feedback payload
+      // Transform patterns to have "pattern" field that backend expects
       const feedback = [];
       for (const idx of likes) {
-        feedback.push({ pattern: rows[idx], feedback: "like" });
+        const row = rows[idx];
+        feedback.push({
+          pattern: {
+            ...row,
+            pattern: row.items ?? row.pattern ?? [], // Backend expects "pattern" not "items"
+          },
+          feedback: "like",
+        });
       }
       for (const idx of dislikes) {
-        feedback.push({ pattern: rows[idx], feedback: "dislike" });
+        const row = rows[idx];
+        feedback.push({
+          pattern: {
+            ...row,
+            pattern: row.items ?? row.pattern ?? [], // Backend expects "pattern" not "items"
+          },
+          feedback: "dislike",
+        });
       }
 
       const response = await fetch("/api/mining/sample", {

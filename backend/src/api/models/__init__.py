@@ -5,6 +5,16 @@ from .mining_models import (
     TransactionalMiningRequest,
     TransactionalMiningResponse,
 )
+from .ops_models import (
+    GenericDirectPatternSamplingRequest,
+    GenericDirectPatternSamplingResponse,
+    OutputPatternSamplingRequest,
+    OutputPatternSamplingResponse,
+    TPSamplingRequest,
+    TPSamplingResponse,
+    TwoStepSamplingRequest,
+    TwoStepSamplingResponse,
+)
 from .preprocessing_models import (
     AggregateRequest,
     AggregateResponse,
@@ -36,4 +46,12 @@ __all__ = [
     "SequentialMiningResponse",
     "TransactionalMiningRequest",
     "TransactionalMiningResponse",
+    "GenericDirectPatternSamplingRequest",
+    "GenericDirectPatternSamplingResponse",
+    "OutputPatternSamplingRequest",
+    "OutputPatternSamplingResponse",
+    "TPSamplingRequest",
+    "TPSamplingResponse",
+    "TwoStepSamplingRequest",
+    "TwoStepSamplingResponse",
 ]

@@ -24,6 +24,12 @@ class OutputPatternSamplingResponse(BaseModel):
 
 
 class GenericDirectPatternSamplingRequest(OutputPatternSamplingRequest):
+    mu: int | None = Field(
+        ..., description="Maximum norm (or exact norm for u_exact_l)"
+    )
+    alpha: float | None = Field(
+        ..., description="Decay parameter for decay-based utilities"
+    )
     u_norm: str = Field(
         ...,
         description="Norm-based utility function: {u_leq_M, u_geq_mu, u_decay, u_square, u_area_decay, u_freq_area_decay, u_exact_l}",

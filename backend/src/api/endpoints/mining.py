@@ -4,6 +4,7 @@ from fastapi import APIRouter, HTTPException
 
 from ...mining import (
     AprioriMiner,
+    EclatMiner,
     FPGrowthMiner,
     PrefixSpanMiner,
     SPADEMiner,
@@ -131,14 +132,9 @@ async def transactional_mining_endpoint(request: TransactionalMiningRequest):
         elif request.algorithm_to_use == "fpgrowth":
             miner = FPGrowthMiner(min_support=request.min_support)
             patterns = miner.fit(transactions)
-        elif request.algorithm_to_use == "apriori-tid":
-            raise TransactionalAlgorithmNotImplementedError(
-                "Apriori-TID algorithm not yet implemented"
-            )
         elif request.algorithm_to_use == "eclat":
-            raise TransactionalAlgorithmNotImplementedError(
-                "Eclat algorithm not yet implemented"
-            )
+            miner = EclatMiner(min_support=request.min_support)
+            patterns = miner.fit(transactions)
         else:
             raise TransactionalInvalidAlgorithmError(
                 f"Unsupported algorithm {request.algorithm_to_use} for transactional mining"

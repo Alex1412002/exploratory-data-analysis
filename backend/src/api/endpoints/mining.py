@@ -18,7 +18,6 @@ from ..error_codes import (
     MiningTransactionalError,
     SequentialInvalidAlgorithmError,
     SequentialInvalidDataTypeError,
-    TransactionalAlgorithmNotImplementedError,
     TransactionalInvalidAlgorithmError,
     TransactionalInvalidDataTypeError,
 )

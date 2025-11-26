@@ -1,10 +1,10 @@
 from collections import defaultdict
 
 from ...api.error_codes import SequentialMiningExecutionError
-from ..base import SequentialMinerBase, SequentialPattern
+from ..base import SequentialFrequentPatternMinerBase, SequentialPattern
 
 
-class PrefixSpanMiner(SequentialMinerBase):
+class PrefixSpanMiner(SequentialFrequentPatternMinerBase):
     """
     PrefixSpan algorithm implementation for sequential patterns.
 

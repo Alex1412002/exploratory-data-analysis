@@ -1,10 +1,10 @@
 from collections import defaultdict
 
 from ...api.error_codes import SequentialMiningExecutionError
-from ..base import SequentialMinerBase, SequentialPattern
+from ..base import SequentialFrequentPatternMinerBase, SequentialPattern
 
 
-class SPADEMiner(SequentialMinerBase):
+class SPADEMiner(SequentialFrequentPatternMinerBase):
     """
     SPADE (Sequential PAttern Discovery using Equivalence classes) algorithm implementation for sequential patterns.
 

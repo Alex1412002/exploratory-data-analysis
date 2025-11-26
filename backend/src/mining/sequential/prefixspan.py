@@ -1,17 +1,10 @@
-import math
 from collections import defaultdict
 
-import pandas as pd
-
-from ...api.error_codes import (
-    SequentialInvalidDataFrameError,
-    SequentialInvalidMinSupportError,
-    SequentialMiningExecutionError,
-)
-from ..base import FrequentPatternMiner, SequentialPattern
+from ...api.error_codes import SequentialMiningExecutionError
+from ..base import SequentialMinerBase, SequentialPattern
 
 
-class PrefixSpanMiner(FrequentPatternMiner):
+class PrefixSpanMiner(SequentialMinerBase):
     """
     PrefixSpan algorithm implementation for sequential patterns.
 
@@ -23,52 +16,6 @@ class PrefixSpanMiner(FrequentPatternMiner):
         super().__init__(min_support)
         self.max_length = max_length
         self.sequences = None
-
-    def fit(self, sequences: pd.DataFrame):
-        """
-        Execute PrefixSpan algorithm on sequences.
-        """
-        # validate input sequences
-        if sequences is None or len(sequences) == 0:
-            raise SequentialInvalidDataFrameError(
-                "Input sequences cannot be None or empty"
-            )
-
-        # validate min_support
-        if self.min_support <= 0:
-            raise SequentialInvalidMinSupportError("min_support must be greater than 0")
-
-        if self.min_support >= 1 and not isinstance(self.min_support, int):
-            raise SequentialInvalidMinSupportError(
-                "min_support >= 1 must be an integer"
-            )
-
-        try:
-            self.sequences = sequences.iloc[:, 1]
-
-            if not all(isinstance(seq, tuple) for seq in self.sequences):
-                raise SequentialInvalidDataFrameError("All items must be in a tuple")
-
-            self.transactions = self.sequences
-            self.number_transactions = len(self.sequences)
-
-            # convert min_support into absolute count
-            if 0 < self.min_support < 1:
-                self.min_support_count = math.ceil(
-                    self.min_support * self.number_transactions
-                )
-            else:
-                self.min_support_count = int(self.min_support)
-
-            self.patterns = self._mine_patterns()
-
-            return self.patterns
-        except (SequentialInvalidDataFrameError, SequentialInvalidMinSupportError):
-            raise
-        except Exception as e:
-            raise SequentialMiningExecutionError(
-                f"Failed to execute PrefixSpan: {str(e)}"
-            )
 
     def _mine_patterns(self):
         """

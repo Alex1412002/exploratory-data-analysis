@@ -152,6 +152,41 @@ class TestMiningEndpointsIntegration:
             # verify that file was saved
             mock_instance.put_file.assert_called_once()
 
+    def test_sequential_mining_spam_success(
+        self, client, mock_minio_with_sequential_data
+    ):
+        """
+        Test successful sequential mining with SPAM algorithm.
+        """
+        mock_minio_class, mock_instance = mock_minio_with_sequential_data()
+
+        with (
+            patch("src.api.endpoints.mining.MinioClient", mock_minio_class),
+            patch("src.api.utils.utils.MinioClient", mock_minio_class),
+        ):
+            request_data = {
+                "bucket_name": "eda",
+                "file_path": "aggregated/sequences_aggregated.csv",
+                "data_type": "sequential",
+                "file_type": "csv",
+                "algorithm_to_use": "spam",
+                "min_support": 0.3,
+            }
+
+            response = client.post("/mining/sequential", json=request_data)
+
+            assert response.status_code == 200
+            data = response.json()
+
+            assert data["success"] is True
+            assert "mined_file_path" in data
+            assert "statistics" in data
+            assert "sample_data" in data
+            assert "spam" in data["message"].lower()
+
+            # verify that file was saved
+            mock_instance.put_file.assert_called_once()
+
     def test_sequential_mining_file_not_found(self, client):
         """
         Test sequential mining with non-existent file (404 error).
@@ -232,33 +267,6 @@ class TestMiningEndpointsIntegration:
 
             assert response.status_code == 702
             assert "unsupported algorithm" in response.json()["detail"].lower()
-
-    def test_sequential_mining_error_703_not_implemented_spam(
-        self, client, mock_minio_with_sequential_data
-    ):
-        """
-        Test error 703: SequentialAlgorithmNotImplementedError.
-        Sequential mining with SPAM algorithm (not yet implemented).
-        """
-        mock_minio_class, mock_instance = mock_minio_with_sequential_data()
-
-        with (
-            patch("src.api.endpoints.mining.MinioClient", mock_minio_class),
-            patch("src.api.utils.utils.MinioClient", mock_minio_class),
-        ):
-            request_data = {
-                "bucket_name": "eda",
-                "file_path": "aggregated/sequences.csv",
-                "data_type": "sequential",
-                "file_type": "csv",
-                "algorithm_to_use": "spam",  # Not yet implemented
-                "min_support": 0.3,
-            }
-
-            response = client.post("/mining/sequential", json=request_data)
-
-            assert response.status_code == 703
-            assert "not yet implemented" in response.json()["detail"].lower()
 
     def test_sequential_mining_with_low_support(
         self, client, mock_minio_with_sequential_data

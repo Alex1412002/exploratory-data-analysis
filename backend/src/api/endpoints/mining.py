@@ -7,6 +7,7 @@ from ...mining import (
     FPGrowthMiner,
     PrefixSpanMiner,
     SPADEMiner,
+    SPAMMiner,
     build_pattern_pool,
 )
 from ...preprocessing import DataTransformer
@@ -14,7 +15,6 @@ from ...storage.minio_client import MinioClient
 from ..error_codes import (
     MiningSequentialError,
     MiningTransactionalError,
-    SequentialAlgorithmNotImplementedError,
     SequentialInvalidAlgorithmError,
     SequentialInvalidDataTypeError,
     TransactionalAlgorithmNotImplementedError,
@@ -64,9 +64,8 @@ async def sequential_mining_endpoint(request: SequentialMiningRequest):
             miner = SPADEMiner(min_support=request.min_support)
             patterns = miner.fit(sequences)
         elif request.algorithm_to_use == "spam":
-            raise SequentialAlgorithmNotImplementedError(
-                "SPAM algorithm not yet implemented"
-            )
+            miner = SPAMMiner(min_support=request.min_support)
+            patterns = miner.fit(sequences)
         else:
             raise SequentialInvalidAlgorithmError(
                 f"Unsupported algorithm {request.algorithm_to_use} for sequential mining"

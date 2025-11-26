@@ -1,21 +1,13 @@
 from pydantic import BaseModel, Field
 
+from .base import BaseFileRequest
 
-class OutputPatternSamplingRequest(BaseModel):
+
+class OutputPatternSamplingRequest(BaseFileRequest):
     """
     Output pattern sampling request base class
     """
 
-    bucket_name: str = Field(..., description="MinIO bucket name")
-    file_path: str = Field(..., description="File path in the bucket")
-    data_type: str = Field(
-        default="transactional",
-        description="Data type: 'transactional' or 'sequential'",
-    )
-    file_type: str = Field(default="auto", description="File format: 'csv', 'json'")
-    algorithm_to_use: str = Field(
-        ..., description="Algorithm to use for the output pattern sampling"
-    )
     k: int = Field(..., description="Number of patterns to sample")
     m: int = Field(
         default=1,
@@ -26,7 +18,7 @@ class OutputPatternSamplingRequest(BaseModel):
 class OutputPatternSamplingResponse(BaseModel):
     success: bool
     message: str
-    mined_file_path: str
+    sampled_file_path: str
     statistics: dict
     sample_data: list
 

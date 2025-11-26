@@ -7,12 +7,12 @@ from fastapi import HTTPException
 
 from ...preprocessing.loader import DataLoader
 from ...storage.minio_client import MinioClient
-from ..models import BaseFileRequest, MiningRequest
+from ..models import BaseFileRequest
 
 
 def get_file(
     minio_client: MinioClient,
-    request: BaseFileRequest | MiningRequest,
+    request: BaseFileRequest,
 ):
     """
     Get DataFrame from MinIO using DataLoader.

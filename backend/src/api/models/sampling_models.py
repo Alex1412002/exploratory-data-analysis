@@ -1,21 +1,22 @@
 from pydantic import BaseModel
-from typing import List, Dict, Any, Optional
+
+from .base import BaseFileRequest
 
 
 class FeedbackItem(BaseModel):
-    pattern: Dict[str, Any]
+    pattern: dict[str]
     feedback: str  # "like" or "dislike"
 
 
-class SamplingRequest(BaseModel):
+class SamplingRequest(BaseFileRequest):
     bucket_name: str
     file_path: str
-    feedback: List[FeedbackItem]
+    feedback: list[FeedbackItem]
     k: int = 50
     strategy: str = "composite"  # scoring strategy
 
 
 class SamplingResponse(BaseModel):
     success: bool
-    patterns: List[Dict[str, Any]]
+    patterns: list[dict[str]]
     message: str

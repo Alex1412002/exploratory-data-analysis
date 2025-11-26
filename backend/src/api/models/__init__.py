@@ -1,3 +1,4 @@
+from .base import BaseFileRequest
 from .mining_models import (
     MiningRequest,
     SequentialMiningRequest,
@@ -18,7 +19,6 @@ from .ops_models import (
 from .preprocessing_models import (
     AggregateRequest,
     AggregateResponse,
-    BaseFileRequest,
     BinarizeRequest,
     BinarizeResponse,
     CleanRequest,

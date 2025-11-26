@@ -363,7 +363,8 @@ class DataTransformer:
         except Exception as e:
             raise AggregateMissingColumnError(f"Error validating columns: {str(e)}")
 
-    def _aggregate_for_transactional(
+    
+    def _aggregate_for_transactional_json(
         self, dataframe: pd.DataFrame, group_by_column: str, items_columns: list[str]
     ):
         if len(items_columns) == 1:
@@ -380,6 +381,36 @@ class DataTransformer:
             )
 
         return aggregated
+
+    def _aggregate_for_transactional_spmf(
+        self, dataframe: pd.DataFrame,
+    ):
+        sequences = []
+        for seq_id, row in enumerate(dataframe.itertuples(index=False)):
+            items = []
+            for value in row:
+                if pd.isna(value) or value == -2 or value == "-2":
+                    continue
+                items.append(value)
+
+            sequences.append(
+                {
+                    "sequence_id": seq_id,
+                    "item": items,
+                }
+            )
+        return pd.DataFrame(sequences)
+
+    def _aggregate_for_transactional(
+        self, dataframe: pd.DataFrame, group_by_column: str, items_columns: list[str], file_type: str
+    ):
+        if file_type == "json":
+            return self._aggregate_for_transactional_json(dataframe, group_by_column, items_columns)
+        else:
+            try:
+                return self._aggregate_for_transactional_spmf(dataframe, )
+            except Exception as e:
+                raise AggregateInvalidRequestError(f"Failed to aggregate: {str(e)}")
 
     def _aggregate_for_sequential_json(self,
         dataframe: pd.DataFrame,
@@ -435,10 +466,6 @@ class DataTransformer:
                 }
             )
         return pd.DataFrame(sequences)
-        
-        
-
-
 
     def _aggregate_for_sequential(
         self,
@@ -505,7 +532,7 @@ class DataTransformer:
 
             if request.data_type == "transactional":
                 aggregated = self._aggregate_for_transactional(
-                    dataframe, group_by_column, items_columns
+                    dataframe, group_by_column, items_columns, request.file_type
                 )
             elif request.data_type == "sequential":
                 aggregated = self._aggregate_for_sequential(

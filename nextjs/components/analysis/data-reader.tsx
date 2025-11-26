@@ -21,7 +21,7 @@ export default DataViewer;
 function SPMFReader({ content, datasetHeader }: CSVReaderProps) {
 	const pageSize = 100;
 	const [page, setPage] = useState(0);
-	const rows = content.split("-2").filter((r) => r.trim().length > 0);
+	const rows = content.split(datasetHeader.data_type === "sequentiel" ? "-2" : "\n").filter((r) => r.trim().length > 0);
 	const displayRows = useMemo(() => {
 		const start = page * pageSize;
 		const end = start + pageSize;

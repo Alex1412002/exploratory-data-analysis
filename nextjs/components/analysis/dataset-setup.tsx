@@ -289,9 +289,8 @@ export const DatasetSetup = ({
 										<SelectValue placeholder="Sélectionnez" />
 									</SelectTrigger>
 									<SelectContent>
-										<SelectItem value="transactionnel|csv">
-											Transactionnel CSV
-										</SelectItem>
+										<SelectItem value="transactionnel|csv">Transactionnel CSV</SelectItem>
+										<SelectItem value="transactionnel|spmf">Transactionnel SPMF</SelectItem>
 										<SelectItem value="sequentiel|csv">Séquentiel CSV</SelectItem>
 										<SelectItem value="sequentiel|spmf">Séquentiel SPMF</SelectItem>
 									</SelectContent>

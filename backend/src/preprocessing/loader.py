@@ -13,14 +13,25 @@ def _load_spmf(buffer: BytesIO):
         """
         buffer.seek(0)
         raw = buffer.read().decode('utf-8')
-        raw.replace('\n', '')
-        lines = raw.strip().split('-2')
-        transactions = []
-        for line in lines:
-            if line.strip():
-                items = [item.strip() for item in line.split('-1') if item.strip()]
-                transactions.append(items)
-        return pd.DataFrame(transactions)
+        data_type = "sequential" if '-1' in raw else "transactional"
+        if data_type == "sequential":
+            raw.replace('\n', '')
+            lines = raw.strip().split('-2')
+            transactions = []
+            for line in lines:
+                if line.strip():
+                    items = [item.strip() for item in line.split('-1') if item.strip()]
+                    transactions.append(items)
+            return pd.DataFrame(transactions)
+        elif data_type == "transactional":
+            lines = raw.strip().split('\n')
+            transactions = []
+            for line in lines:
+                if line.strip():
+                    items = [item.strip() for item in line.split(' ') if item.strip()]
+                    transactions.append(items)
+            return pd.DataFrame(transactions)
+
 
 class DataLoader:
     """

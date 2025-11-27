@@ -1,8 +1,8 @@
 import numpy as np
 import pandas as pd
 
+from ...utils import NormUtilityFactory, NormUtilityType, Pattern
 from ..base import BasePatternSampler
-from ..utils import NormUtilityFactory, NormUtilityType
 
 
 class GDPS(BasePatternSampler):
@@ -44,6 +44,7 @@ class GDPS(BasePatternSampler):
 
         self.transaction_weights = None
         self.transaction_probs = None
+        self.patterns = []
         self._preprocess()
 
     def _preprocess(self):

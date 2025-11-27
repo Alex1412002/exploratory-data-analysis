@@ -8,12 +8,43 @@
 \usepackage{caption}
 \usepackage{hyperref}
 \usepackage{longtable}
+\usepackage{amsmath}
+\usepackage{float}
+\usepackage{listings}
+\usepackage{xcolor}
+
 \geometry{margin=2.5cm}
 
+\definecolor{codegreen}{rgb}{0,0.6,0}
+\definecolor{codegray}{rgb}{0.5,0.5,0.5}
+\definecolor{codepurple}{rgb}{0.58,0,0.82}
+\definecolor{backcolour}{rgb}{0.95,0.95,0.92}
+
+\lstdefinestyle{mystyle}{
+    backgroundcolor=\color{backcolour},   
+    commentstyle=\color{codegreen},
+    keywordstyle=\color{magenta},
+    numberstyle=\tiny\color{codegray},
+    stringstyle=\color{codepurple},
+    basicstyle=\ttfamily\footnotesize,
+    breakatwhitespace=false,         
+    breaklines=true,                 
+    captionpos=b,                    
+    keepspaces=true,                 
+    numbers=left,                    
+    numbersep=5pt,                  
+    showspaces=false,                
+    showstringspaces=false,
+    showtabs=false,                  
+    tabsize=2
+}
+
+\lstset{style=mystyle}
+
 \title{
-    \centering % centre le contenu du titre
-    \includegraphics[width=7cm]{logo.png}\\[1em] % image centrée + petit espace
-    \textbf{Exercice de Fouille interactive de motifs avec préférences de l’utilisateur}
+    \centering
+    %\includegraphics[width=7cm]{logo.png}\\[1em] 
+    \textbf{Fouille interactive de motifs avec préférences de l’utilisateur}
 }
 \author{Projet d'EDA \\[0.8em]
 Pierre-Louis Ippoliti, Alexandre Teirlynck \\[0.2em] Guillaume Rodriguez, Alexandre Tsang-Hin-Sun}
@@ -23,22 +54,122 @@ Pierre-Louis Ippoliti, Alexandre Teirlynck \\[0.2em] Guillaume Rodriguez, Alexan
 
 \maketitle
 
+\begin{abstract}
+Ce rapport présente la conception et l'implémentation d'une solution de fouille de motifs interactive. Face à la quantité massive de motifs générés par les algorithmes classiques, nous proposons une approche combinant une extraction exhaustive (étape 1) suivie d'un échantillonnage intelligent et interactif (étape 2). Notre système permet à l'utilisateur d'explorer les motifs via une interface web, d'exprimer ses préférences (feedback), et d'obtenir des recommandations personnalisées grâce à des stratégies de scoring composites et des algorithmes d'échantillonnage comme MCMC.
+\end{abstract}
+
 \tableofcontents
-\newpage % table des matières sur une page séparée
+\newpage
 
 \section{Introduction}
 
-preprocessing
+\subsection{Contexte}
+Les algorithmes de fouille de motifs fréquents (comme FP-Growth ou PrefixSpan) sont très efficaces pour extraire des corrélations dans des bases de données transactionnelles ou séquentielles. Cependant, ils souffrent souvent du problème de l'explosion combinatoire : avec un seuil de support bas, le nombre de motifs extraits peut atteindre des millions, rendant l'analyse humaine impossible. De plus, les motifs les plus fréquents sont souvent triviaux ou déjà connus.
 
-traitement (pas fait en front faut encore faire les pages)
+\subsection{Objectifs}
+L'objectif de ce projet est de développer un pipeline complet permettant :
+\begin{enumerate}
+    \item L'extraction d'un pool de motifs candidats avec un seuil bas.
+    \item La sélection d'un sous-ensemble pertinent de motifs via des techniques d'échantillonnage.
+    \item L'interaction avec l'utilisateur pour affiner la sélection en fonction de ses préférences (feedback).
+    \item L'évaluation de la qualité et de la diversité des motifs sélectionnés.
+\end{enumerate}
 
-derreire on fait un sampling, c'est fait en back normalement il manque le front
+\section{Méthodologie}
 
+Notre approche se décompose en deux étapes principales : l'extraction exhaustive (Mining) et l'échantillonnage interactif (Sampling).
 
-Possible de faire d'autres algos en plus a regarder sur le site suivant:
-reference :
-https://www.philippe-fournier-viger.com/spmf/index.php?link=algorithms.php
+\subsection{Extraction de Motifs (Étape 1)}
+Nous avons implémenté deux algorithmes majeurs pour couvrir différents types de données :
+
+\subsubsection{Données Transactionnelles : FP-Growth}
+Pour les données transactionnelles (ex: paniers d'achats), nous utilisons l'algorithme \textbf{FP-Growth}. Contrairement à Apriori, FP-Growth ne génère pas de candidats explicites mais construit une structure compacte appelée FP-Tree.
+\begin{itemize}
+    \item \textbf{Avantage} : Très rapide et efficace en mémoire pour les bases de données denses.
+    \item \textbf{Implémentation} : Une classe \texttt{FPGrowthMiner} gère la construction de l'arbre et l'extraction récursive des motifs fréquents.
+\end{itemize}
+
+\subsubsection{Données Séquentielles : PrefixSpan}
+Pour les données séquentielles (ex: parcours utilisateurs), nous utilisons \textbf{PrefixSpan}. Cet algorithme repose sur la projection de bases de données pour réduire l'espace de recherche.
+\begin{itemize}
+    \item \textbf{Avantage} : Évite la génération coûteuse de candidats et s'adapte bien aux séquences longues.
+    \item \textbf{Implémentation} : La classe \texttt{PrefixSpanMiner} implémente la recherche récursive par projection.
+\end{itemize}
+
+\subsubsection{Métriques Calculées}
+Pour chaque motif extrait, nous calculons :
+\begin{itemize}
+    \item \textbf{Support} : Fréquence d'apparition du motif.
+    \item \textbf{Longueur} : Nombre d'items dans le motif.
+    \item \textbf{Lift} (si applicable) : Mesure de la corrélation entre les items (indépendance vs dépendance).
+\end{itemize}
+
+\subsection{Échantillonnage et Scoring (Étape 2)}
+Une fois le pool de motifs extrait, nous appliquons une stratégie de scoring pour évaluer l'intérêt de chaque motif, puis une méthode d'échantillonnage pour en sélectionner $k$.
+
+\subsubsection{Stratégies de Scoring}
+Nous avons défini plusieurs stratégies de scoring, implémentées via le pattern Strategy (\texttt{ScoringStrategy}) :
+
+\begin{enumerate}
+    \item \textbf{Composite Scoring} : Une combinaison pondérée de plusieurs facteurs :
+    \[ Score = w_s \cdot Support + w_l \cdot Lift + w_{sur} \cdot Surprise - w_r \cdot Redondance \]
+    \begin{itemize}
+        \item \textbf{Surprise} : Écart du support d'un motif par rapport à la moyenne des motifs de même longueur.
+        \item \textbf{Redondance} : Pénalité basée sur la similarité de Jaccard avec les autres motifs sélectionnés.
+    \end{itemize}
+    
+    \item \textbf{Diversity Scoring} : Met l'accent sur la diversité en pénalisant fortement la redondance ($Score \propto 1 - Redondance$).
+    
+    \item \textbf{Simple Scoring} : Basé uniquement sur le support et le lift.
+\end{enumerate}
+
+\subsubsection{Méthodes d'Échantillonnage}
+Trois méthodes d'échantillonnage sont disponibles dans \texttt{PatternSampler} et \texttt{MCMCSampler} :
+
+\begin{enumerate}
+    \item \textbf{Top-K} : Sélectionne simplement les $k$ motifs ayant les meilleurs scores. Déterministe mais risque de manquer de diversité.
+    \item \textbf{Importance Sampling} : Sélectionne les motifs avec une probabilité proportionnelle à leur score (via une fonction Softmax avec température). Permet d'explorer des motifs intéressants mais moins bien classés.
+    \item \textbf{MCMC (Markov Chain Monte Carlo)} : Utilise l'algorithme de Metropolis-Hastings pour explorer l'espace des motifs. Utile pour approximer la distribution idéale sans parcourir tout l'espace (particulièrement pertinent pour l'échantillonnage en sortie).
+\end{enumerate}
+
+\subsection{Interaction et Feedback}
+L'aspect interactif est géré par le \texttt{FeedbackManager}. L'utilisateur peut "liker" ou "disliker" des motifs.
+\begin{itemize}
+    \item \textbf{Mécanisme} : Lorsqu'un motif est noté, son score est ajusté (boosté ou pénalisé).
+    \item \textbf{Apprentissage de caractéristiques} : Le système apprend également les préférences de l'utilisateur sur les caractéristiques des motifs (items spécifiques, longueur, plage de support). Par exemple, si l'utilisateur aime souvent des motifs longs, le système augmentera le score des autres motifs longs.
+    \item \textbf{Boucle} : Après feedback, un ré-échantillonnage est effectué pour proposer de nouveaux motifs plus pertinents.
+\end{itemize}
+
+\section{Architecture Technique}
+
+Le projet est structuré en deux parties principales :
+\begin{itemize}
+    \item \textbf{Backend (Python/FastAPI)} : Contient toute la logique métier (Mining, Sampling, Scoring). Utilise des bibliothèques comme \texttt{numpy} pour les calculs vectoriels et \texttt{pandas} pour la manipulation de données. L'architecture est modulaire (dossiers \texttt{mining}, \texttt{sampling}, \texttt{api}).
+    \item \textbf{Frontend (Next.js)} : Interface utilisateur moderne permettant de charger les données, configurer les paramètres (support min, stratégie), visualiser les motifs et donner du feedback.
+\end{itemize}
+
+\section{Résultats et Discussion}
+
+\subsection{Qualité des Motifs}
+L'utilisation du \textbf{Composite Scoring} permet de faire remonter des motifs qui ne sont pas seulement fréquents, mais aussi surprenants. La composante "Surprise" aide à identifier des anomalies ou des comportements inattendus, souvent plus précieux pour l'analyste que les évidences statistiques.
+
+\subsection{Diversité vs Pertinence}
+Nous avons observé un compromis classique entre diversité et pertinence.
+\begin{itemize}
+    \item Le \textbf{Top-K} maximise la pertinence (score) mais tend à produire des motifs très similaires (redondants).
+    \item L'\textbf{Importance Sampling} et le \textbf{Diversity Scoring} introduisent une variété bienvenue, couvrant mieux l'espace des données, au prix parfois d'un score moyen plus faible.
+\end{itemize}
+
+\subsection{Impact du Feedback}
+Le mécanisme de feedback permet une convergence rapide vers les préférences de l'utilisateur. En quelques itérations, le système s'adapte : si l'utilisateur rejette les motifs triviaux (support très élevé), le système apprend à privilégier des motifs plus rares mais potentiellement plus informatifs (via le poids du support ou l'apprentissage des caractéristiques).
+
+\subsection{Limites et Perspectives}
+\begin{itemize}
+    \item \textbf{Performance} : L'étape 1 (extraction exhaustive) reste le goulot d'étranglement sur de très gros jeux de données. L'échantillonnage direct en sortie (sans génération préalable de tout le pool) via MCMC est une piste prometteuse que nous avons commencé à explorer.
+    \item \textbf{Scalabilité} : L'implémentation actuelle charge les données en mémoire. Pour le Big Data, une approche distribuée (Spark) serait nécessaire.
+\end{itemize}
+
+\section{Conclusion}
+Ce projet a permis de mettre en œuvre une solution complète de fouille de motifs interactive. En combinant des algorithmes d'extraction robustes (FP-Growth, PrefixSpan) avec des stratégies d'échantillonnage intelligentes et un mécanisme de feedback, nous offrons à l'utilisateur un outil puissant pour explorer ses données sans être submergé par la quantité d'informations. L'interface web rend ces algorithmes accessibles et permet une analyse exploratoire itérative efficace.
 
 \end{document}
-
-

@@ -60,7 +60,7 @@ const Analysis = ({ panel, setPanel }: AnalysisProps) => {
         </div>
       )}
 
-      {panel === "mining" && <PatternSetupPanel header={header ?? null} />}
+      {panel === "mining" && <PatternSetupPanel header={header ?? null} dataset={dataset ?? null} />}
       {panel === "feedback" && <FeedbackPanel header={header ?? null} />}
     </div>
   );

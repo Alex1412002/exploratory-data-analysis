@@ -24,7 +24,7 @@ export function useMiningResult({
 }: UseMiningResultParams) {
   const payload = runId ? { runId } : { datasetId, filePath };
   return useQuery<MiningResultPayload>({
-    queryKey: ["mining-result", datasetId, filePath, runId],
+    queryKey: ["mining-result"],
     queryFn: () =>
       prettyFetch("/api/mining/result", {
         method: "POST",

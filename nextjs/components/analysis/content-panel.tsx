@@ -10,6 +10,7 @@ import DatasetSettings from "./dataset-settings";
 import { DatasetSetup } from "./dataset-setup";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
 import PreprocessingButton from "./preprocessing-button";
+import { Badge } from "../ui/badge";
 
 type ContentPanelProps = {
 	dataset: DatasetData | null;
@@ -93,6 +94,10 @@ export function ContentPanel({ dataset, header, setPanel }: ContentPanelProps) {
 						{dataset.extension ? `.${dataset.extension}` : ""}
 					</div>
 					<div className="text-slate-100/60 pt-1">{dataset.size}</div>
+					<div className="flex gap-x-2">
+						<Badge>{header.data_type}</Badge>
+						<Badge>{header.file_type}</Badge>
+					</div>
 					<Tooltip>
 						<TooltipTrigger asChild>
 							<Button

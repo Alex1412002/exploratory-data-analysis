@@ -71,7 +71,8 @@ export async function POST(req: Request) {
     s3_id = s3_id.replace(/\.txt$/, "");
     // Le backend attend le fichier aggregated (avec transaction_id et item en liste)
     const s3_root = "aggregated/";
-    const file_path = s3_root + s3_id + "_cleaned_aggregated.json";
+    const prefix = header.file_type === "csv" ? "_cleaned" : ""
+    const file_path =  s3_root + s3_id + prefix + "_aggregated.json";
     const type =
       header.data_type === "sequentiel" ? "sequential" : "transactional";
     const endpoint = type === "sequential" ? "sequential" : "transactional";

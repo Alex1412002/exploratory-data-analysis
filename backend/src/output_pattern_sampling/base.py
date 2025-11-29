@@ -9,10 +9,7 @@ class BasePatternSampler(ABC):
     Base class for output pattern sampling algorithms.
     """
 
-    def __init__(self, df: pd.DataFrame, k: int, m: int):
-        self.df = df
-        self.transactions = df.iloc[:, 1].tolist()
-        self.transaction_ids = df.iloc[:, 0].tolist()
+    def __init__(self, k: int, m: int):
         self.k = k
         self.m = m
 
@@ -28,8 +25,14 @@ class BasePatternSampler(ABC):
         return comb(len(transaction), norm)
 
     @abstractmethod
-    def sample(self):
+    def sample(self, dataframe: pd.DataFrame):
         """
         Sample k patterns from the database.
         """
         pass
+
+    def _prepare_dataset(self, dataframe: pd.DataFrame):
+        """
+        Convert DataFrame to list of sets.
+        """
+        return dataframe["items"].apply(lambda x: set(x)).to_list()

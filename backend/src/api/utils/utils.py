@@ -10,6 +10,19 @@ from ...storage.minio_client import MinioClient
 from ..models import BaseFileRequest
 
 
+class SetEncoder(json.JSONEncoder):
+    """
+    Custom JSON encoder that converts sets to sorted lists.
+    """
+
+    def default(self, obj):
+        if isinstance(obj, set):
+            return sorted(list(obj))
+        elif isinstance(obj, frozenset):
+            return sorted(list(obj))
+        return super().default(obj)
+
+
 def get_file(
     minio_client: MinioClient,
     request: BaseFileRequest,
@@ -69,7 +82,7 @@ def put_file_json(
     """
     Save DataFrame or list of dicts as JSON file to MinIO.
     """
-    # Handle both DataFrame and list of dicts
+    # handle both DataFrame and list of dicts
     if isinstance(dataframe, pd.DataFrame):
         records = dataframe.to_dict(orient="records")
     elif isinstance(dataframe, list):
@@ -77,7 +90,7 @@ def put_file_json(
     else:
         records = []
 
-    json_string = json.dumps(records, ensure_ascii=False, indent=2)
+    json_string = json.dumps(records, ensure_ascii=False, indent=2, cls=SetEncoder)
     json_buffer = BytesIO(json_string.encode("utf-8"))
 
     original_path = Path(request.file_path)
@@ -91,3 +104,18 @@ def put_file_json(
     )
 
     return output_path
+
+
+def dataframe_to_json_records(df: pd.DataFrame) -> list[dict]:
+    """
+    Convert DataFrame to list of dicts with sets/frozensets converted to sorted lists.
+    """
+    records = df.to_dict(orient="records")
+
+    # convert sets and frozensets to sorted lists
+    for record in records:
+        for key, value in record.items():
+            if isinstance(value, (set, frozenset)):
+                record[key] = sorted(list(value))
+
+    return records

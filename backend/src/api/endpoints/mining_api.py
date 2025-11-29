@@ -9,7 +9,6 @@ from ...mining import (
     PrefixSpanMiner,
     SPADEMiner,
     SPAMMiner,
-    build_pattern_pool,
 )
 from ...preprocessing import DataTransformer
 from ...storage.minio_client import MinioClient
@@ -27,7 +26,7 @@ from ..models import (
     TransactionalMiningRequest,
     TransactionalMiningResponse,
 )
-from ..utils import get_file, put_file_json
+from ..utils import dataframe_to_json_records, get_file, put_file_json
 
 router = APIRouter(prefix="/mining", tags=["mining"])
 
@@ -53,7 +52,6 @@ async def sequential_mining_endpoint(request: SequentialMiningRequest):
         transformer = DataTransformer()
         sequences = transformer.to_sequences(dataframe)
         total_sequences = len(sequences)
-        print(sequences)
 
         if total_sequences == 0:
             raise SequentialInvalidDataTypeError("Dataset contains no sequences")
@@ -72,7 +70,7 @@ async def sequential_mining_endpoint(request: SequentialMiningRequest):
                 f"Unsupported algorithm {request.algorithm_to_use} for sequential mining"
             )
 
-        pool = build_pattern_pool(patterns, sequences, is_sequential=True)
+        pool = miner.get_patterns_dataframe()
         statistics = miner.get_statistics()
 
         output_path = put_file_json(
@@ -83,12 +81,14 @@ async def sequential_mining_endpoint(request: SequentialMiningRequest):
             "_mined.json",
         )
 
+        sample_records = dataframe_to_json_records(pool.head(10))
+
         return SequentialMiningResponse(
             success=True,
             message=f"Data succesfully mined using sequential mining ({request.algorithm_to_use})",
             mined_file_path=output_path,
             statistics=statistics,
-            sample_data=pool[:10],
+            sample_data=sample_records,
         )
 
     except HTTPException:
@@ -139,10 +139,10 @@ async def transactional_mining_endpoint(request: TransactionalMiningRequest):
                 f"Unsupported algorithm {request.algorithm_to_use} for transactional mining"
             )
 
-        pool = build_pattern_pool(patterns, transactions, is_sequential=True)
-
+        pool = miner.get_patterns_dataframe()
         statistics = miner.get_statistics()
 
+        print("pass first")
         output_path = put_file_json(
             pool,
             minio_client,
@@ -151,12 +151,15 @@ async def transactional_mining_endpoint(request: TransactionalMiningRequest):
             "_mined.json",
         )
 
+        sample_records = dataframe_to_json_records(pool.head(10))
+        print("pass second")
+
         return TransactionalMiningResponse(
             success=True,
             message=f"Data succesfully mined using transactional mining ({request.algorithm_to_use})",
             mined_file_path=output_path,
             statistics=statistics,
-            sample_data=pool[:10],
+            sample_data=sample_records,
         )
 
     except HTTPException:

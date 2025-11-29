@@ -29,7 +29,7 @@ class TestMiningEndpointsIntegration:
         return pd.DataFrame(
             {
                 "transaction_id": ["T1", "T2", "T3"],
-                "item": [
+                "items": [
                     ["apple", "banana", "tomato", "letuce"],
                     ["meat", "chicken", "bread"],
                     ["computer", "smartphone", "headset"],
@@ -45,7 +45,7 @@ class TestMiningEndpointsIntegration:
         return pd.DataFrame(
             {
                 "sequence_id": ["S1", "S2", "S3"],
-                "item": [
+                "items": [
                     ["login", "view_product", "logout"],
                     ["login", "purchase"],
                     ["view_product", "logout"],
@@ -110,7 +110,7 @@ class TestMiningEndpointsIntegration:
         mock_minio_class, mock_instance = mock_minio_with_sequential_data()
 
         with (
-            patch("src.api.endpoints.mining.MinioClient", mock_minio_class),
+            patch("src.api.endpoints.mining_api.MinioClient", mock_minio_class),
             patch("src.api.utils.utils.MinioClient", mock_minio_class),
         ):
             request_data = {
@@ -145,7 +145,7 @@ class TestMiningEndpointsIntegration:
         mock_minio_class, mock_instance = mock_minio_with_sequential_data()
 
         with (
-            patch("src.api.endpoints.mining.MinioClient", mock_minio_class),
+            patch("src.api.endpoints.mining_api.MinioClient", mock_minio_class),
             patch("src.api.utils.utils.MinioClient", mock_minio_class),
         ):
             request_data = {
@@ -180,7 +180,7 @@ class TestMiningEndpointsIntegration:
         mock_minio_class, mock_instance = mock_minio_with_sequential_data()
 
         with (
-            patch("src.api.endpoints.mining.MinioClient", mock_minio_class),
+            patch("src.api.endpoints.mining_api.MinioClient", mock_minio_class),
             patch("src.api.utils.utils.MinioClient", mock_minio_class),
         ):
             request_data = {
@@ -215,7 +215,7 @@ class TestMiningEndpointsIntegration:
         mock_minio_class, mock_instance = mock_minio_with_transactional_data()
 
         with (
-            patch("src.api.endpoints.mining.MinioClient", mock_minio_class),
+            patch("src.api.endpoints.mining_api.MinioClient", mock_minio_class),
             patch("src.api.utils.utils.MinioClient", mock_minio_class),
         ):
             request_data = {
@@ -250,7 +250,7 @@ class TestMiningEndpointsIntegration:
         mock_minio_class, mock_instance = mock_minio_with_transactional_data()
 
         with (
-            patch("src.api.endpoints.mining.MinioClient", mock_minio_class),
+            patch("src.api.endpoints.mining_api.MinioClient", mock_minio_class),
             patch("src.api.utils.utils.MinioClient", mock_minio_class),
         ):
             request_data = {
@@ -285,7 +285,7 @@ class TestMiningEndpointsIntegration:
         mock_minio_class, mock_instance = mock_minio_with_transactional_data()
 
         with (
-            patch("src.api.endpoints.mining.MinioClient", mock_minio_class),
+            patch("src.api.endpoints.mining_api.MinioClient", mock_minio_class),
             patch("src.api.utils.utils.MinioClient", mock_minio_class),
         ):
             request_data = {
@@ -316,7 +316,7 @@ class TestMiningEndpointsIntegration:
         Test sequential mining with non-existent file (404 error).
         """
         with (
-            patch("src.api.endpoints.mining.MinioClient") as mock_minio_class,
+            patch("src.api.endpoints.mining_api.MinioClient") as mock_minio_class,
             patch("src.api.utils.utils.MinioClient") as mock_utils_minio,
         ):
             mock_instance = Mock()
@@ -348,13 +348,13 @@ class TestMiningEndpointsIntegration:
         mock_minio_class, mock_instance = mock_minio_with_sequential_data()
 
         with (
-            patch("src.api.endpoints.mining.MinioClient", mock_minio_class),
+            patch("src.api.endpoints.mining_api.MinioClient", mock_minio_class),
             patch("src.api.utils.utils.MinioClient", mock_minio_class),
         ):
             request_data = {
                 "bucket_name": "eda",
                 "file_path": "aggregated/transactions.csv",
-                "data_type": "transactional",  # Wrong data type for sequential endpoint
+                "data_type": "transactional",  # wrong data type for sequential endpoint
                 "file_type": "csv",
                 "algorithm_to_use": "prefixspan",
                 "min_support": 0.3,
@@ -375,7 +375,7 @@ class TestMiningEndpointsIntegration:
         mock_minio_class, mock_instance = mock_minio_with_sequential_data()
 
         with (
-            patch("src.api.endpoints.mining.MinioClient", mock_minio_class),
+            patch("src.api.endpoints.mining_api.MinioClient", mock_minio_class),
             patch("src.api.utils.utils.MinioClient", mock_minio_class),
         ):
             request_data = {
@@ -383,7 +383,7 @@ class TestMiningEndpointsIntegration:
                 "file_path": "aggregated/sequences.csv",
                 "data_type": "sequential",
                 "file_type": "csv",
-                "algorithm_to_use": "invalid_algorithm",  # Invalid algorithm
+                "algorithm_to_use": "invalid_algorithm",  # invalid algorithm
                 "min_support": 0.3,
             }
 
@@ -402,7 +402,7 @@ class TestMiningEndpointsIntegration:
         mock_minio_class, mock_instance = mock_minio_with_sequential_data()
 
         with (
-            patch("src.api.endpoints.mining.MinioClient", mock_minio_class),
+            patch("src.api.endpoints.mining_api.MinioClient", mock_minio_class),
             patch("src.api.utils.utils.MinioClient", mock_minio_class),
         ):
             request_data = {
@@ -411,7 +411,7 @@ class TestMiningEndpointsIntegration:
                 "data_type": "sequential",
                 "file_type": "csv",
                 "algorithm_to_use": "prefixspan",
-                "min_support": 0.1,  # Low support
+                "min_support": 0.1,  # low support
             }
 
             response = client.post("/mining/sequential", json=request_data)
@@ -431,7 +431,7 @@ class TestMiningEndpointsIntegration:
         mock_minio_class, mock_instance = mock_minio_with_sequential_data()
 
         with (
-            patch("src.api.endpoints.mining.MinioClient", mock_minio_class),
+            patch("src.api.endpoints.mining_api.MinioClient", mock_minio_class),
             patch("src.api.utils.utils.MinioClient", mock_minio_class),
         ):
             request_data = {
@@ -458,7 +458,7 @@ class TestMiningEndpointsIntegration:
         mock_minio_class, mock_instance = mock_minio_with_sequential_data()
 
         with (
-            patch("src.api.endpoints.mining.MinioClient", mock_minio_class),
+            patch("src.api.endpoints.mining_api.MinioClient", mock_minio_class),
             patch("src.api.utils.utils.MinioClient", mock_minio_class),
         ):
             request_data = {
@@ -488,7 +488,7 @@ class TestMiningEndpointsIntegration:
         mock_minio_class, mock_instance = mock_minio_with_sequential_data()
 
         with (
-            patch("src.api.endpoints.mining.MinioClient", mock_minio_class),
+            patch("src.api.endpoints.mining_api.MinioClient", mock_minio_class),
             patch("src.api.utils.utils.MinioClient", mock_minio_class),
         ):
             request_data = {
@@ -520,7 +520,7 @@ class TestMiningEndpointsIntegration:
             ]
         }
 
-        with patch("src.api.endpoints.mining.MinioClient") as mock_minio_class:
+        with patch("src.api.endpoints.mining_api.MinioClient") as mock_minio_class:
             mock_instance = Mock()
             mock_instance.file_exists.return_value = True
 
@@ -542,7 +542,7 @@ class TestMiningEndpointsIntegration:
         """
         Test get mining result with non-existent file.
         """
-        with patch("src.api.endpoints.mining.MinioClient") as mock_minio_class:
+        with patch("src.api.endpoints.mining_api.MinioClient") as mock_minio_class:
             mock_instance = Mock()
             mock_instance.get_file.side_effect = Exception("File not found")
             mock_minio_class.return_value = mock_instance

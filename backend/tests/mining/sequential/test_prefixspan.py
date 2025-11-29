@@ -1,1218 +1,1182 @@
-import math
-
 import pandas as pd
 import pytest
 from src.api.error_codes import (
     SequentialInvalidDataFrameError,
     SequentialInvalidMinSupportError,
 )
-from src.mining import PrefixSpanMiner, SequentialPattern
+from src.mining import PrefixSpanMiner
 
 
-class TestPrefixSpanBasicFunctionality:
+class TestPrefixSpanMinerBasic:
     """
-    Tests for basic PrefixSpan functionality with simple datasets.
+    Basic functionality tests
     """
 
-    @pytest.fixture
-    def basic_sequences(self):
+    def test_simple_sequence_absolute_support(self):
         """
-        Simple sequences for basic tests.
+        Test with simple sequences using absolute support
         """
-        return pd.DataFrame(
+        df = pd.DataFrame(
+            {
+                "sequence_id": [0, 1, 2],
+                "items": [[("a",), ("b",), ("c",)], [("a",), ("b",)], [("a",), ("c",)]],
+            }
+        )
+
+        miner = PrefixSpanMiner(min_support=2)
+        patterns = miner.fit(df)
+
+        assert len(patterns) > 0
+        pattern_list = [p.pattern for p in patterns]
+        assert (("a",),) in pattern_list
+        assert (("b",),) in pattern_list
+        assert (("c",),) in pattern_list
+
+    def test_simple_sequence_relative_support(self):
+        """
+        Test with relative support (0 < support < 1)
+        """
+        df = pd.DataFrame(
             {
                 "sequence_id": [0, 1, 2, 3],
-                "item": [
-                    ("a", "b", "c"),
-                    ("a", "b", "c"),
-                    ("a", "c", "d"),
-                    ("b", "c", "d"),
+                "items": [
+                    [("a",), ("b",)],
+                    [("a",), ("b",)],
+                    [("a",), ("b",)],
+                    [("c",)],
                 ],
             }
         )
 
-    def test_fit_returns_patterns(self, basic_sequences):
+        miner = PrefixSpanMiner(min_support=0.75)  # 75% = 3 out of 4
+        patterns = miner.fit(df)
+
+        pattern_list = [p.pattern for p in patterns]
+        assert (("a",),) in pattern_list
+        assert (("b",),) in pattern_list
+        assert (("a",), ("b",)) in pattern_list
+        assert (("c",),) not in pattern_list
+
+    def test_sequential_patterns(self):
         """
-        Test that fit returns a list of patterns.
+        Test that sequential patterns are found
         """
-        miner = PrefixSpanMiner(min_support=0.5)
-        patterns = miner.fit(basic_sequences)
-
-        assert isinstance(patterns, list)
-        assert len(patterns) > 0
-        assert all(isinstance(p, SequentialPattern) for p in patterns)
-
-    def test_single_item_patterns_found(self, basic_sequences):
-        """
-        Test that all frequent single items are found.
-        """
-        miner = PrefixSpanMiner(min_support=0.5)
-        patterns = miner.fit(basic_sequences)
-
-        single_item_patterns = [p for p in patterns if len(p.sequence) == 1]
-        items = {p.sequence[0] for p in single_item_patterns}
-
-        # a, b, c, d all appear in at least 3/4 sequences
-        assert "a" in items  # appears in 3 sequences
-        assert "b" in items  # appears in 3 sequences
-        assert "c" in items  # appears in 3 sequences
-        assert "d" in items  # appears in 3 sequences
-
-    def test_multi_item_patterns_preserve_order(self, basic_sequences):
-        """
-        Test that multi-item patterns preserve sequential order.
-        """
-        miner = PrefixSpanMiner(min_support=0.5)
-        patterns = miner.fit(basic_sequences)
-
-        # Find pattern (c, d) which appears in 3 sequences
-        cd_patterns = [p for p in patterns if p.sequence == ("c", "d")]
-        assert len(cd_patterns) > 0
-        assert cd_patterns[0].support >= 2
-
-    def test_patterns_have_correct_support(self, basic_sequences):
-        """
-        Test that patterns have correct support counts.
-        """
-        miner = PrefixSpanMiner(min_support=0.25)
-        patterns = miner.fit(basic_sequences)
-
-        # Pattern ("a",) appears in sequences 0, 1, 2 = 3 times
-        a_pattern = next((p for p in patterns if p.sequence == ("a",)), None)
-        assert a_pattern is not None
-        assert a_pattern.support == 3
-
-        # Pattern ("b",) appears in sequences 0, 1, 3 = 3 times
-        b_pattern = next((p for p in patterns if p.sequence == ("b",)), None)
-        assert b_pattern is not None
-        assert b_pattern.support == 3
-
-    def test_patterns_store_transaction_ids(self, basic_sequences):
-        """
-        Test that patterns store the IDs of sequences they appear in.
-        """
-        miner = PrefixSpanMiner(min_support=0.5)
-        patterns = miner.fit(basic_sequences)
-
-        for pattern in patterns:
-            assert hasattr(pattern, "transactions")
-            assert isinstance(pattern.transactions, set)
-            assert len(pattern.transactions) >= miner.min_support_count
-            # All transaction IDs should be valid
-            assert all(0 <= tid < len(basic_sequences) for tid in pattern.transactions)
-
-
-class TestPrefixSpanSupport:
-    """
-    Tests for different support configurations.
-    """
-
-    @pytest.fixture
-    def test_sequences(self):
-        """
-        Test sequences for support testing.
-        """
-        return pd.DataFrame(
+        df = pd.DataFrame(
             {
-                "sequence_id": [0, 1, 2, 3, 4],
-                "item": [
-                    ("a", "b"),
-                    ("a", "c"),
-                    ("a", "b"),
-                    ("b", "c"),
-                    ("a", "b"),
+                "sequence_id": [0, 1, 2],
+                "items": [
+                    [("a",), ("b",), ("c",)],
+                    [("a",), ("b",), ("c",)],
+                    [("a",), ("d",)],
                 ],
             }
         )
 
-    def test_absolute_support_integer(self, test_sequences):
+        miner = PrefixSpanMiner(min_support=2)
+        patterns = miner.fit(df)
+
+        pattern_list = [p.pattern for p in patterns]
+        assert (("a",), ("b",)) in pattern_list
+        assert (("a",), ("b",), ("c",)) in pattern_list
+        assert (("b",), ("c",)) in pattern_list
+
+
+class TestPrefixSpanMinerItemsets:
+    """
+    Test handling of itemsets (multiple items in same position)
+    """
+
+    def test_single_itemset(self):
         """
-        Test with absolute support as integer.
+        Test patterns with single itemset containing multiple items
         """
+        df = pd.DataFrame(
+            {
+                "sequence_id": [0, 1, 2],
+                "items": [[("a", "b"), ("c",)], [("a", "b"), ("d",)], [("a", "b")]],
+            }
+        )
+
         miner = PrefixSpanMiner(min_support=3)
-        patterns = miner.fit(test_sequences)
+        patterns = miner.fit(df)
 
-        # All patterns must have support >= 3
-        assert all(p.support >= 3 for p in patterns)
-
-        # Pattern ("a",) has support 4
-        a_pattern = next((p for p in patterns if p.sequence == ("a",)), None)
-        assert a_pattern is not None
-        assert a_pattern.support == 4
-
-    def test_relative_support_float(self, test_sequences):
-        """
-        Test with relative support as float (percentage).
-        """
-        miner = PrefixSpanMiner(min_support=0.6)
-        patterns = miner.fit(test_sequences)
-
-        # min_support = 0.6 * 5 = 3
-        min_count = math.ceil(0.6 * len(test_sequences))
-        assert all(p.support >= min_count for p in patterns)
-
-    def test_low_support_finds_many_patterns(self):
-        """
-        Test that low support finds more patterns.
-        """
-        sequences = pd.DataFrame(
-            {"sequence_id": [0, 1, 2], "item": [("a", "b"), ("a", "c"), ("b", "c")]}
+        pattern_list = [p.pattern for p in patterns]
+        assert (("a",),) in pattern_list
+        assert (("b",),) in pattern_list
+        # should find pattern with both a and b in same itemset
+        ab_pattern_found = any(
+            len(p.pattern) == 1
+            and len(p.pattern[0]) >= 2
+            and "a" in p.pattern[0]
+            and "b" in p.pattern[0]
+            for p in patterns
+        )
+        assert ab_pattern_found, (
+            f"Pattern with 'a' and 'b' in same itemset not found. Patterns: {pattern_list}"
         )
 
-        miner_high = PrefixSpanMiner(min_support=0.9)
-        patterns_high = miner_high.fit(sequences)
-
-        miner_low = PrefixSpanMiner(min_support=0.3)
-        patterns_low = miner_low.fit(sequences)
-
-        assert len(patterns_low) >= len(patterns_high)
-
-    def test_support_1_0_finds_universal_patterns(self):
+    def test_itemset_extension(self):
         """
-        Test that support=1.0 finds only patterns in all sequences.
+        Test extending patterns with itemsets
         """
-        sequences = pd.DataFrame(
-            {
-                "sequence_id": [0, 1, 2],
-                "item": [
-                    ("a", "b", "c"),
-                    ("a", "b", "d"),
-                    ("a", "b", "e"),
-                ],
-            }
-        )
-
-        # use integer 3 instead of float 1.0
-        miner = PrefixSpanMiner(min_support=3)
-        patterns = miner.fit(sequences)
-
-        # all patterns must appear in all sequences
-        assert all(p.support == len(sequences) for p in patterns)
-
-        # ("a", "b") should be present (in all sequences)
-        ab_pattern = [p for p in patterns if p.sequence == ("a", "b")]
-        assert len(ab_pattern) > 0
-
-
-class TestPrefixSpanMaxLength:
-    """
-    Tests for max_length parameter.
-    """
-
-    @pytest.fixture
-    def long_sequences(self):
-        """
-        Sequences with varying lengths.
-        """
-        return pd.DataFrame(
-            {
-                "sequence_id": [0, 1, 2],
-                "item": [
-                    ("a", "b", "c", "d", "e"),
-                    ("a", "b", "c", "d", "f"),
-                    ("a", "b", "c", "e", "f"),
-                ],
-            }
-        )
-
-    def test_max_length_limits_pattern_size(self, long_sequences):
-        """
-        Test that max_length limits the size of patterns.
-        """
-        miner = PrefixSpanMiner(min_support=0.6, max_length=2)
-        patterns = miner.fit(long_sequences)
-
-        assert all(len(p.sequence) <= 2 for p in patterns)
-
-    def test_max_length_1_returns_only_single_items(self, long_sequences):
-        """
-        Test that max_length=1 returns only single-item patterns.
-        """
-        miner = PrefixSpanMiner(min_support=0.6, max_length=1)
-        patterns = miner.fit(long_sequences)
-
-        assert all(len(p.sequence) == 1 for p in patterns)
-        # should still find frequent single items
-        assert len(patterns) > 0
-
-    def test_no_max_length_finds_longer_patterns(self, long_sequences):
-        """
-        Test that no max_length restriction finds longer patterns.
-        """
-        miner = PrefixSpanMiner(min_support=0.6, max_length=None)
-        patterns = miner.fit(long_sequences)
-
-        pattern_lengths = set(len(p.sequence) for p in patterns)
-        # should have patterns of various lengths
-        assert len(pattern_lengths) > 1
-        # should have some patterns longer than 2
-        assert any(length > 2 for length in pattern_lengths)
-
-
-class TestPrefixSpanSubsequenceDetection:
-    """
-    Tests for subsequence matching logic.
-    """
-
-    def test_is_subsequence_exact_match(self):
-        """
-        Test exact sequence match.
-        """
-        miner = PrefixSpanMiner(min_support=0.5)
-
-        assert miner._is_subsequence(("a", "b", "c"), ("a", "b", "c"))
-
-    def test_is_subsequence_with_gaps(self):
-        """
-        Test subsequence detection with gaps.
-        """
-        miner = PrefixSpanMiner(min_support=0.5)
-
-        # pattern can have gaps
-        assert miner._is_subsequence(("a", "c"), ("a", "b", "c"))
-        assert miner._is_subsequence(("a", "d"), ("a", "b", "c", "d"))
-        assert miner._is_subsequence(("b", "d"), ("a", "b", "c", "d"))
-
-    def test_is_subsequence_order_matters(self):
-        """
-        Test that order is important for subsequence matching.
-        """
-        miner = PrefixSpanMiner(min_support=0.5)
-
-        # wrong order should not match
-        assert not miner._is_subsequence(("c", "a"), ("a", "b", "c"))
-        assert not miner._is_subsequence(("b", "a"), ("a", "b", "c"))
-
-    def test_is_subsequence_empty_pattern(self):
-        """
-        Test that empty pattern is subsequence of any sequence.
-        """
-        miner = PrefixSpanMiner(min_support=0.5)
-
-        assert miner._is_subsequence((), ("a", "b", "c"))
-        assert miner._is_subsequence((), ())
-
-    def test_is_subsequence_pattern_longer_than_sequence(self):
-        """
-        Test that longer pattern cannot be subsequence of shorter sequence.
-        """
-        miner = PrefixSpanMiner(min_support=0.5)
-
-        assert not miner._is_subsequence(("a", "b", "c", "d"), ("a", "b"))
-
-    def test_gaps_in_discovered_patterns(self):
-        """
-        Test that algorithm finds patterns with gaps in sequences.
-        """
-        sequences = pd.DataFrame(
-            {
-                "sequence_id": [0, 1, 2],
-                "item": [
-                    ("a", "x", "b", "y", "c"),
-                    ("a", "p", "q", "b", "r", "c"),
-                    ("a", "m", "b", "n", "c"),
-                ],
-            }
-        )
-        miner = PrefixSpanMiner(min_support=0.9)
-        patterns = miner.fit(sequences)
-
-        # pattern ("a", "b", "c") should be found despite gaps
-        abc_pattern = [p for p in patterns if p.sequence == ("a", "b", "c")]
-        assert len(abc_pattern) > 0
-        assert abc_pattern[0].support == 3
-
-
-class TestPrefixSpanWithRepeatedItems:
-    """
-    Tests for handling repeated items in sequences.
-    """
-
-    def test_repeated_items_in_pattern(self):
-        """
-        Test that repeated items in patterns are handled correctly.
-        """
-        sequences = pd.DataFrame(
-            {
-                "sequence_id": [0, 1, 2],
-                "item": [
-                    ("a", "a", "b"),
-                    ("a", "a", "b"),
-                    ("a", "b"),
-                ],
-            }
-        )
-
-        miner = PrefixSpanMiner(min_support=0.6)
-        patterns = miner.fit(sequences)
-
-        # pattern ("a", "a") should be found with support 2
-        aa_pattern = [p for p in patterns if p.sequence == ("a", "a")]
-        # may or may not find ("a", "a") depending on implementation
-
-        # pattern ("a", "b") should definitely be found with support 3
-        ab_pattern = [p for p in patterns if p.sequence == ("a", "b")]
-        assert len(ab_pattern) > 0
-        assert ab_pattern[0].support == 3
-
-    def test_consecutive_vs_non_consecutive_items(self):
-        """
-        Test difference between consecutive and non-consecutive patterns.
-        """
-        sequences = pd.DataFrame(
+        df = pd.DataFrame(
             {
                 "sequence_id": [0, 1],
-                "item": [
-                    ("a", "b", "a", "b"),
-                    ("a", "b", "a", "b"),
-                ],
+                "items": [[("a",), ("b", "c")], [("a",), ("b", "c")]],
             }
         )
 
-        # use integer 2 instead of float 1.0
         miner = PrefixSpanMiner(min_support=2)
-        patterns = miner.fit(sequences)
+        patterns = miner.fit(df)
 
-        # both ("a", "b") and ("a", "a") should be found
-        ab_patterns = [p for p in patterns if p.sequence == ("a", "b")]
-        assert len(ab_patterns) > 0
+        pattern_list = [p.pattern for p in patterns]
+        assert (("a",),) in pattern_list
+        assert (("b",),) in pattern_list or (("c",),) in pattern_list
+        # should find sequential patterns
+        assert any(len(p.pattern) == 2 and "a" in p.pattern[0] for p in patterns)
 
-    def test_item_appears_multiple_times_in_sequence(self):
+
+class TestPrefixSpanMinerMaxLength:
+    """
+    Test max_length parameter
+    """
+
+    def test_max_length_1(self):
         """
-        Test sequences where items repeat.
+        Test that max_length=1 only returns 1-patterns
         """
-        sequences = pd.DataFrame(
+        df = pd.DataFrame(
             {
-                "sequence_id": [0, 1, 2],
-                "item": [
-                    ("login", "view", "logout", "login", "purchase"),
-                    ("login", "view", "login", "purchase"),
-                    ("login", "purchase"),
+                "sequence_id": [0, 1],
+                "items": [[("a",), ("b",), ("c",)], [("a",), ("b",), ("c",)]],
+            }
+        )
+
+        miner = PrefixSpanMiner(min_support=2, max_length=1)
+        patterns = miner.fit(df)
+
+        assert all(len(p.pattern) == 1 for p in patterns)
+
+    def test_max_length_2(self):
+        """
+        Test that max_length=2 limits pattern length
+        """
+        df = pd.DataFrame(
+            {
+                "sequence_id": [0, 1],
+                "items": [
+                    [("a",), ("b",), ("c",), ("d",)],
+                    [("a",), ("b",), ("c",), ("d",)],
                 ],
             }
         )
 
-        miner = PrefixSpanMiner(min_support=0.9)
-        patterns = miner.fit(sequences)
+        miner = PrefixSpanMiner(min_support=2, max_length=2)
+        patterns = miner.fit(df)
 
-        # ("login", "purchase") should be found in all sequences
-        lp_pattern = [p for p in patterns if p.sequence == ("login", "purchase")]
-        assert len(lp_pattern) > 0
-        assert lp_pattern[0].support == 3
+        assert all(len(p.pattern) <= 2 for p in patterns)
+        assert any(len(p.pattern) == 2 for p in patterns)
 
-
-class TestPrefixSpanDifferentDataTypes:
-    """
-    Tests with different data types (numeric, mixed, etc.).
-    """
-
-    def test_numeric_items(self):
+    def test_max_length_none(self):
         """
-        Test with numeric items.
+        Test that max_length=None finds all patterns
         """
-        sequences = pd.DataFrame(
+        df = pd.DataFrame(
             {
-                "sequence_id": [0, 1, 2],
-                "item": [
-                    (1, 2, 3),
-                    (1, 2, 4),
-                    (1, 3, 4),
-                ],
+                "sequence_id": [0, 1],
+                "items": [[("a",), ("b",), ("c",)], [("a",), ("b",), ("c",)]],
             }
         )
 
-        miner = PrefixSpanMiner(min_support=0.6)
-        patterns = miner.fit(sequences)
+        miner = PrefixSpanMiner(min_support=2, max_length=None)
+        patterns = miner.fit(df)
 
-        assert len(patterns) > 0
-        # pattern (1,) should be frequent (appears in all 3)
-        one_pattern = [p for p in patterns if p.sequence == (1,)]
-        assert len(one_pattern) > 0
-
-    def test_mixed_type_items(self):
-        """
-        Test with mixed type items (strings and numbers).
-        """
-        sequences = pd.DataFrame(
-            {
-                "sequence_id": [0, 1, 2],
-                "item": [
-                    ("a", 1, "b"),
-                    ("a", 1, "c"),
-                    ("a", 1, "b"),
-                ],
-            }
-        )
-
-        miner = PrefixSpanMiner(min_support=0.6)
-        patterns = miner.fit(sequences)
-
-        assert len(patterns) > 0
-        # pattern ("a", 1) should be frequent
-        a1_pattern = [p for p in patterns if p.sequence == ("a", 1)]
-        assert len(a1_pattern) > 0
+        pattern_list = [p.pattern for p in patterns]
+        assert (("a",), ("b",), ("c",)) in pattern_list
 
 
-class TestPrefixSpanEdgeCases:
+class TestPrefixSpanMinerEdgeCases:
     """
-    Tests for edge cases and boundary conditions.
+    Test edge cases and boundary conditions
     """
 
-    @pytest.fixture
-    def basic_sequences(self):
+    def test_empty_dataframe(self):
         """
-        Simple sequences for basic tests.
+        Test with empty DataFrame
         """
-        return pd.DataFrame(
-            {
-                "sequence_id": [0, 1, 2, 3],
-                "item": [
-                    ["a", "b", "c"],
-                    ["a", "b", "c"],
-                    ["a", "c", "d"],
-                    ["b", "c", "d"],
-                ],
-            }
-        )
+        df = pd.DataFrame({"sequence_id": [], "items": []})
 
-    def test_empty_sequences_list(self, basic_sequences):
-        """
-        Test with empty list of sequences.
-        """
-        miner = PrefixSpanMiner(min_support=0.5)
+        miner = PrefixSpanMiner(min_support=1)
+        with pytest.raises(SequentialInvalidDataFrameError):
+            miner.fit(df)
 
-        with pytest.raises(SequentialInvalidDataFrameError) as exc_info:
-            miner.fit(basic_sequences)
-
-        assert exc_info.value.error_code == 701
-        assert "All items must be in a tuple" in str(exc_info.value)
-
-    def test_none_sequences(self):
+    def test_none_dataframe(self):
         """
-        Test with None as input.
+        Test with None DataFrame
         """
-        miner = PrefixSpanMiner(min_support=0.5)
-
-        with pytest.raises(SequentialInvalidDataFrameError) as exc_info:
+        miner = PrefixSpanMiner(min_support=1)
+        with pytest.raises(SequentialInvalidDataFrameError):
             miner.fit(None)
-
-        assert exc_info.value.error_code == 701
 
     def test_single_sequence(self):
         """
-        Test with only one sequence.
+        Test with single sequence
         """
-        # use integer 1 instead of float 1.0
+        df = pd.DataFrame({"sequence_id": [0], "items": [[("a",), ("b",), ("c",)]]})
+
         miner = PrefixSpanMiner(min_support=1)
-        sequence = pd.DataFrame({"sequence_id": [0], "item": [("a", "b", "c")]})
-        patterns = miner.fit(sequence)
+        patterns = miner.fit(df)
 
-        # all subsequences should be frequent
         assert len(patterns) > 0
-        sequences_found = {p.sequence for p in patterns}
-        assert ("a",) in sequences_found
-        assert ("b",) in sequences_found
-        assert ("c",) in sequences_found
 
-    def test_single_item_sequences(self):
+    def test_no_frequent_patterns(self):
         """
-        Test with sequences containing only single items.
+        Test when min_support is too high
         """
-        sequences = pd.DataFrame(
-            {"sequence_id": [0, 1, 2, 3], "item": [("a",), ("a",), ("b",), ("a",)]}
-        )
-        miner = PrefixSpanMiner(min_support=0.5)
-        patterns = miner.fit(sequences)
-
-        # only "a" should be frequent (3/4 = 75%)
-        assert len(patterns) == 1
-        assert patterns[0].sequence == ("a",)
-        assert patterns[0].support == 3
-
-    def test_all_sequences_identical(self):
-        """
-        Test when all sequences are identical.
-        """
-        sequences = pd.DataFrame(
-            {
-                "sequence_id": [0, 1, 2],
-                "item": [
-                    ("a", "b", "c"),
-                    ("a", "b", "c"),
-                    ("a", "b", "c"),
-                ],
-            }
+        df = pd.DataFrame(
+            {"sequence_id": [0, 1, 2], "items": [[("a",)], [("b",)], [("c",)]]}
         )
 
-        miner = PrefixSpanMiner(min_support=0.5)
-        patterns = miner.fit(sequences)
+        miner = PrefixSpanMiner(min_support=2)
+        patterns = miner.fit(df)
 
-        # all subsequences should be found with support 3
-        assert len(patterns) > 0
-        # the complete sequence should be found
-        abc_pattern = [p for p in patterns if p.sequence == ("a", "b", "c")]
-        assert len(abc_pattern) > 0
-        assert abc_pattern[0].support == 3
-
-    def test_all_sequences_unique(self):
-        """
-        Test when all sequences are completely different.
-        """
-        sequences = pd.DataFrame(
-            {"sequence_id": [0, 1, 2, 3], "item": [("a",), ("b",), ("c",), ("d",)]}
-        )
-
-        miner = PrefixSpanMiner(min_support=0.5)
-        patterns = miner.fit(sequences)
-
-        # no pattern should be frequent at 50% (need 2/4)
         assert len(patterns) == 0
 
-    def test_sequences_with_empty_tuples(self):
+    def test_all_identical_sequences(self):
         """
-        Test handling of sequences with different lengths including very short.
+        Test with all identical sequences
         """
-        sequences = pd.DataFrame(
+        df = pd.DataFrame(
             {
                 "sequence_id": [0, 1, 2, 3],
-                "item": [
-                    ("a", "b", "c"),
-                    ("a",),
-                    ("a", "b"),
-                    ("a", "b", "c", "d"),
+                "items": [
+                    [("a",), ("b",), ("c",)],
+                    [("a",), ("b",), ("c",)],
+                    [("a",), ("b",), ("c",)],
+                    [("a",), ("b",), ("c",)],
                 ],
             }
         )
 
-        miner = PrefixSpanMiner(min_support=0.5)
-        patterns = miner.fit(sequences)
+        miner = PrefixSpanMiner(min_support=4)
+        patterns = miner.fit(df)
 
-        # pattern ("a",) appears in all 4
-        a_pattern = [p for p in patterns if p.sequence == ("a",)]
-        assert len(a_pattern) > 0
-        assert a_pattern[0].support == 4
+        pattern_list = [p.pattern for p in patterns]
+        assert (("a",), ("b",), ("c",)) in pattern_list
 
 
-class TestPrefixSpanErrorHandling:
+class TestPrefixSpanMinerValidation:
     """
-    Tests for error handling and validation.
+    Test input validation
     """
 
-    @pytest.fixture
-    def basic_sequences(self):
+    def test_negative_min_support(self):
         """
-        Simple sequences for basic tests.
+        Test that negative min_support raises error
         """
-        return pd.DataFrame(
-            {
-                "sequence_id": [0, 1, 2, 3],
-                "item": [
-                    ("a", "b", "c"),
-                    ("a", "b", "c"),
-                    ("a", "c", "d"),
-                    ("b", "c", "d"),
-                ],
-            }
-        )
+        df = pd.DataFrame({"sequence_id": [0], "items": [[("a",)]]})
 
-    def test_invalid_min_support_zero(self, basic_sequences):
+        miner = PrefixSpanMiner(min_support=-1)
+        with pytest.raises(SequentialInvalidMinSupportError):
+            miner.fit(df)
+
+    def test_zero_min_support(self):
         """
-        Test that min_support of 0 raises error.
+        Test that zero min_support raises error
         """
+        df = pd.DataFrame({"sequence_id": [0], "items": [[("a",)]]})
+
         miner = PrefixSpanMiner(min_support=0)
+        with pytest.raises(SequentialInvalidMinSupportError):
+            miner.fit(df)
 
-        with pytest.raises(SequentialInvalidMinSupportError) as exc_info:
-            miner.fit(basic_sequences)
-
-        assert exc_info.value.error_code == 705
-        assert "must be greater than 0" in str(exc_info.value)
-
-    def test_invalid_min_support_negative(self, basic_sequences):
+    def test_float_absolute_support(self):
         """
-        Test that negative min_support raises error.
+        Test that float >= 1 raises error
         """
-        miner = PrefixSpanMiner(min_support=-0.5)
+        df = pd.DataFrame({"sequence_id": [0, 1], "items": [[("a",)], [("b",)]]})
 
-        with pytest.raises(SequentialInvalidMinSupportError) as exc_info:
-            miner.fit(basic_sequences)
-
-        assert exc_info.value.error_code == 705
-
-    def test_invalid_min_support_float_greater_than_one(self, basic_sequences):
-        """
-        Test that float min_support >= 1 must be integer.
-        """
         miner = PrefixSpanMiner(min_support=2.5)
+        with pytest.raises(SequentialInvalidMinSupportError):
+            miner.fit(df)
 
-        with pytest.raises(SequentialInvalidMinSupportError) as exc_info:
-            miner.fit(basic_sequences)
-
-        assert exc_info.value.error_code == 705
-        assert "must be an integer" in str(exc_info.value)
-
-    def test_valid_min_support_as_integer_greater_than_one(self, basic_sequences):
+    def test_valid_integer_support(self):
         """
-        Test that integer min_support >= 1 is valid.
+        Test that integer support works correctly
         """
+        df = pd.DataFrame(
+            {"sequence_id": [0, 1, 2], "items": [[("a",)], [("a",)], [("b",)]]}
+        )
+
         miner = PrefixSpanMiner(min_support=2)
-        patterns = miner.fit(basic_sequences)
+        patterns = miner.fit(df)
 
-        # should work without errors
         assert len(patterns) > 0
 
 
-class TestPrefixSpanRealWorldScenarios:
+class TestPrefixSpanMinerPatternMetrics:
     """
-    Tests with real-world-like datasets.
-    """
-
-    @pytest.fixture
-    def web_navigation_sequences(self):
-        """
-        Web navigation patterns.
-        """
-        return pd.DataFrame(
-            {
-                "sequence_id": [0, 1, 2, 3, 4],
-                "item": [
-                    ("home", "products", "cart", "checkout"),
-                    ("home", "products", "details", "cart", "checkout"),
-                    ("home", "search", "products", "cart"),
-                    ("home", "products", "cart"),
-                    ("home", "products", "details", "cart", "checkout"),
-                ],
-            }
-        )
-
-    @pytest.fixture
-    def customer_journey_sequences(self):
-        """
-        Customer journey patterns.
-        """
-        return pd.DataFrame(
-            {
-                "sequence_id": [0, 1, 2, 3, 4],
-                "item": [
-                    ("visit", "browse", "add_to_cart", "purchase"),
-                    ("visit", "browse", "add_to_cart", "abandon"),
-                    ("visit", "search", "browse", "add_to_cart", "purchase"),
-                    ("visit", "browse", "purchase"),
-                    ("visit", "browse", "add_to_cart", "purchase"),
-                ],
-            }
-        )
-
-    @pytest.fixture
-    def strange_sequences(self):
-        """
-        Dataset used in SPMF application
-        """
-        return pd.DataFrame(
-            {
-                "sequence_id": [0, 1, 2, 3, 4],
-                "item": [
-                    ("364", "109", "281"),
-                    ("101", "208"),
-                    ("508", "454", "257"),
-                    ("1005", "1563", "59", "101", "257"),
-                    ("1005", "112", "280", "41", "146", "674", "13", "61"),
-                ],
-            }
-        )
-
-    def test_web_navigation_patterns(self, web_navigation_sequences):
-        """
-        Test finding common web navigation patterns.
-        """
-        miner = PrefixSpanMiner(min_support=0.6)
-        patterns = miner.fit(web_navigation_sequences)
-
-        # Common path: home -> products -> cart
-        hpc_pattern = [
-            p for p in patterns if p.sequence == ("home", "products", "cart")
-        ]
-        assert len(hpc_pattern) > 0
-        # Appears in 4 out of 5 sequences
-        assert hpc_pattern[0].support >= 3
-
-    def test_customer_journey_high_frequency(self, customer_journey_sequences):
-        """
-        Test finding high-frequency customer journey patterns.
-        """
-        miner = PrefixSpanMiner(min_support=0.8)
-        patterns = miner.fit(customer_journey_sequences)
-
-        # All sequences start with "visit", "browse"
-        vb_pattern = [p for p in patterns if p.sequence == ("visit", "browse")]
-        assert len(vb_pattern) > 0
-        assert vb_pattern[0].support >= 4
-
-    def test_customer_journey_conversion_funnel(self, customer_journey_sequences):
-        """
-        Test finding conversion funnel patterns.
-        """
-        miner = PrefixSpanMiner(min_support=0.4)
-        patterns = miner.fit(customer_journey_sequences)
-
-        # Look for purchase patterns
-        purchase_patterns = [p for p in patterns if "purchase" in p.sequence]
-        assert len(purchase_patterns) > 0
-
-        # Pattern (visit, browse, purchase) should exist
-        vbp_pattern = [
-            p for p in patterns if p.sequence == ("visit", "browse", "purchase")
-        ]
-        assert len(vbp_pattern) > 0
-
-    def test_strange_sequences_with_support_04(self, strange_sequences):
-        miner = PrefixSpanMiner(min_support=0.4)
-        patterns = miner.fit(strange_sequences)
-
-        assert len(patterns) == 3
-        assert patterns[0].support == 2
-        assert patterns[1].support == 2
-        assert patterns[2].support == 2
-
-    def test_strange_sequences_with_support_03(self, strange_sequences):
-        miner = PrefixSpanMiner(min_support=0.3)
-        patterns = miner.fit(strange_sequences)
-
-        assert len(patterns) == 3
-        assert patterns[0].support == 2
-        assert patterns[1].support == 2
-        assert patterns[2].support == 2
-
-    def test_strange_sequences_with_support_02(self, strange_sequences):
-        miner = PrefixSpanMiner(min_support=0.2)
-        patterns = miner.fit(strange_sequences)
-
-        assert len(patterns) == 300
-
-
-# class TestPrefixSpanUtilityMethods:
-#     """
-#     Tests for utility methods like get_top_patterns and get_statistics.
-#     """
-
-#     @pytest.fixture
-#     def test_sequences(self):
-#         """
-#         Test sequences for utility methods.
-#         """
-#         return pd.DataFrame(
-#             {
-#                 "sequence_id": [0, 1, 2, 3],
-#                 "item": [
-#                     ("a", "b", "c", "d"),
-#                     ("a", "b", "c"),
-#                     ("a", "b", "d"),
-#                     ("a", "c", "d"),
-#                 ],
-#             }
-#         )
-
-#     def test_get_top_patterns_by_support(self, test_sequences):
-#         """
-#         Test getting top patterns sorted by support.
-#         """
-#         miner = PrefixSpanMiner(min_support=0.5)
-#         miner.fit(test_sequences)
-
-#         top_3 = miner.get_top_patterns(n=3, by="support")
-
-#         assert len(top_3) <= 3
-#         # Verify descending order by support
-#         supports = [p.support for p in top_3]
-#         assert supports == sorted(supports, reverse=True)
-
-#     def test_get_top_patterns_by_length(self, test_sequences):
-#         """
-#         Test getting top patterns sorted by length.
-#         """
-#         miner = PrefixSpanMiner(min_support=0.5)
-#         miner.fit(test_sequences)
-
-#         top_3 = miner.get_top_patterns(n=3, by="length")
-
-#         assert len(top_3) <= 3
-#         # Verify descending order by length
-#         lengths = [len(p.sequence) for p in top_3]
-#         assert lengths == sorted(lengths, reverse=True)
-
-#     def test_get_statistics(self, test_sequences):
-#         """
-#         Test getting mining statistics.
-#         """
-#         miner = PrefixSpanMiner(min_support=0.5)
-#         miner.fit(test_sequences)
-
-#         stats = miner.get_statistics()
-
-#         assert isinstance(stats, dict)
-#         assert "total_patterns" in stats
-#         assert "number_sequences" in stats
-#         assert "min_support_count" in stats
-#         assert "min_support_ratio" in stats
-#         assert "data_type" in stats
-#         assert stats["data_type"] == "sequential"
-#         assert stats["number_sequences"] == 4
-
-#     def test_statistics_include_pattern_lengths(self, test_sequences):
-#         """
-#         Test that statistics include pattern length information.
-#         """
-#         miner = PrefixSpanMiner(min_support=0.5)
-#         miner.fit(test_sequences)
-
-#         stats = miner.get_statistics()
-
-#         assert "max_pattern_length" in stats
-#         assert "avg_pattern_length" in stats
-#         assert stats["max_pattern_length"] >= 1
-#         assert stats["avg_pattern_length"] >= 1.0
-
-
-class TestPrefixSpanOrderPreservation:
-    """
-    Tests specifically for order preservation in sequential patterns.
+    Test pattern metrics and DataFrame output
     """
 
-    def test_order_matters_in_patterns(self):
+    def test_get_patterns_dataframe(self):
         """
-        Test that pattern (a,b,c) is different from (c,b,a).
+        Test getting patterns as DataFrame
         """
-        sequences = pd.DataFrame(
+        df = pd.DataFrame(
             {
                 "sequence_id": [0, 1, 2],
-                "item": [
-                    ("a", "b", "c"),
-                    ("c", "b", "a"),
-                    ("a", "b", "c"),
-                ],
+                "items": [[("a",), ("b",)], [("a",), ("b",)], [("a",), ("c",)]],
             }
         )
 
-        miner = PrefixSpanMiner(min_support=0.6)
-        patterns = miner.fit(sequences)
+        miner = PrefixSpanMiner(min_support=2)
+        miner.fit(df)
 
-        # (a, b, c) appears in 2/3 sequences
-        abc_pattern = [p for p in patterns if p.sequence == ("a", "b", "c")]
-        assert len(abc_pattern) > 0
+        patterns_df = miner.get_patterns_dataframe()
 
-        # (c, b, a) appears in only 1/3 sequences
-        cba_pattern = [p for p in patterns if p.sequence == ("c", "b", "a")]
-        assert len(cba_pattern) == 0
+        assert isinstance(patterns_df, pd.DataFrame)
+        assert "pattern" in patterns_df.columns
+        assert "support_absolute" in patterns_df.columns
+        assert "support_relative" in patterns_df.columns
+        assert "length" in patterns_df.columns
+        assert len(patterns_df) > 0
 
-    def test_partial_order_preserved(self):
+    def test_pattern_support_values(self):
         """
-        Test that partial orders are correctly identified.
+        Test that support values are correct
         """
-        sequences = pd.DataFrame(
+        df = pd.DataFrame(
             {
-                "sequence_id": [0, 1, 2],
-                "item": [
-                    ("a", "b", "x", "c"),
-                    ("a", "y", "b", "z", "c"),
-                    ("a", "b", "c"),
+                "sequence_id": [0, 1, 2, 3],
+                "items": [
+                    [("a",), ("b",)],
+                    [("a",), ("b",)],
+                    [("a",), ("b",)],
+                    [("c",)],
                 ],
             }
         )
 
-        miner = PrefixSpanMiner(min_support=0.9)
-        patterns = miner.fit(sequences)
+        miner = PrefixSpanMiner(min_support=3)
+        patterns = miner.fit(df)
 
-        # (a, b, c) should be found as a pattern (with gaps allowed)
-        abc_pattern = [p for p in patterns if p.sequence == ("a", "b", "c")]
-        assert len(abc_pattern) > 0
-        assert abc_pattern[0].support == 3
+        for pattern in patterns:
+            assert pattern.support_absolute() >= 3
+            assert 0 <= pattern.support_relative() <= 1
 
-    def test_sequence_vs_itemset_difference(self):
+    def test_pattern_length(self):
         """
-        Test that sequences differ from itemsets (order matters).
+        Test pattern length metric
         """
-        sequences = pd.DataFrame(
+        df = pd.DataFrame(
             {
                 "sequence_id": [0, 1],
-                "item": [
-                    ("a", "b"),
-                    ("b", "a"),
-                ],
+                "items": [[("a",), ("b",), ("c",)], [("a",), ("b",), ("c",)]],
             }
         )
 
-        miner = PrefixSpanMiner(min_support=0.5)
-        patterns = miner.fit(sequences)
+        miner = PrefixSpanMiner(min_support=2)
+        patterns = miner.fit(df)
 
-        # both individual items are frequent
-        a_pattern = [p for p in patterns if p.sequence == ("a",)]
-        b_pattern = [p for p in patterns if p.sequence == ("b",)]
-        assert len(a_pattern) > 0
-        assert len(b_pattern) > 0
-
-        # but neither ("a", "b") nor ("b", "a") is frequent at 50%
-        # each appears in only 1/2 sequences
+        for pattern in patterns:
+            assert pattern.length() == len(pattern.pattern)
 
 
-class TestPrefixSpanComplexScenarios:
+class TestPrefixSpanMinerComplexPatterns:
     """
-    Tests for complex scenarios and stress testing.
+    Test complex pattern scenarios
     """
 
-    def test_long_sequences_with_many_items(self):
+    def test_overlapping_patterns(self):
         """
-        Test with longer sequences (10+ items).
+        Test sequences with overlapping patterns
         """
-        sequences = pd.DataFrame(
+        df = pd.DataFrame(
             {
                 "sequence_id": [0, 1, 2],
-                "item": [
-                    tuple(f"item_{i}" for i in range(15)),
-                    tuple(f"item_{i}" for i in range(5, 20)),
-                    tuple(f"item_{i}" for i in range(10, 25)),
+                "items": [
+                    [("a",), ("b",), ("a",), ("b",)],
+                    [("a",), ("b",), ("a",)],
+                    [("a",), ("b",)],
                 ],
             }
         )
 
-        miner = PrefixSpanMiner(min_support=0.6, max_length=3)
-        patterns = miner.fit(sequences)
+        miner = PrefixSpanMiner(min_support=3)
+        patterns = miner.fit(df)
 
-        # should find some patterns in common ranges
+        pattern_list = [p.pattern for p in patterns]
+        assert (("a",),) in pattern_list
+        assert (("b",),) in pattern_list
+        assert (("a",), ("b",)) in pattern_list
+
+    def test_long_sequences(self):
+        """
+        Test with longer sequences
+        """
+        df = pd.DataFrame(
+            {
+                "sequence_id": [0, 1],
+                "items": [
+                    [("a",), ("b",), ("c",), ("d",), ("e",)],
+                    [("a",), ("b",), ("c",), ("d",), ("e",)],
+                ],
+            }
+        )
+
+        miner = PrefixSpanMiner(min_support=2)
+        patterns = miner.fit(df)
+
+        # should find various length patterns
+        lengths = [len(p.pattern) for p in patterns]
+        assert min(lengths) == 1
+        assert max(lengths) > 1
+
+    def test_multiple_items_per_itemset(self):
+        """
+        Test sequences with multiple items in itemsets
+        """
+        df = pd.DataFrame(
+            {
+                "sequence_id": [0, 1, 2],
+                "items": [
+                    [("a", "b", "c"), ("d",)],
+                    [("a", "b"), ("d",)],
+                    [("a",), ("d",)],
+                ],
+            }
+        )
+
+        miner = PrefixSpanMiner(min_support=3)
+        patterns = miner.fit(df)
+
         assert len(patterns) > 0
-        # common items like item_10, item_11, etc. should be found
-        common_items = [p for p in patterns if len(p.sequence) == 1]
-        assert len(common_items) > 0
+        pattern_list = [p.pattern for p in patterns]
+        assert (("a",),) in pattern_list
+        assert (("d",),) in pattern_list
 
-    def test_sparse_common_patterns(self):
+    def test_gaps_in_sequences(self):
         """
-        Test finding patterns that rarely appear together.
+        Test that patterns can have gaps
         """
-        sequences = pd.DataFrame(
+        df = pd.DataFrame(
+            {
+                "sequence_id": [0, 1, 2],
+                "items": [
+                    [("a",), ("x",), ("b",)],
+                    [("a",), ("y",), ("z",), ("b",)],
+                    [("a",), ("b",)],
+                ],
+            }
+        )
+
+        miner = PrefixSpanMiner(min_support=3)
+        patterns = miner.fit(df)
+
+        pattern_list = [p.pattern for p in patterns]
+        # pattern (a, b) should be found even with gaps
+        assert (("a",), ("b",)) in pattern_list
+
+
+class TestPrefixSpanMinerRealWorldScenarios:
+    """
+    Test real-world-like scenarios
+    """
+
+    def test_shopping_basket_scenario(self):
+        """
+        Test with shopping basket-like sequences
+        """
+        df = pd.DataFrame(
             {
                 "sequence_id": [0, 1, 2, 3],
-                "item": [
-                    ("a", "x1", "x2", "b"),
-                    ("a", "y1", "y2", "y3", "b"),
-                    ("a", "z1", "z2", "z3", "z4", "b"),
-                    ("c", "d", "e"),
+                "items": [
+                    [("bread",), ("milk",), ("butter",)],
+                    [("bread",), ("milk",)],
+                    [("bread",), ("butter",)],
+                    [("milk",), ("butter",)],
+                ],
+            }
+        )
+
+        miner = PrefixSpanMiner(min_support=2)
+        patterns = miner.fit(df)
+
+        assert len(patterns) > 0
+        pattern_list = [p.pattern for p in patterns]
+        assert (("bread",),) in pattern_list
+        assert (("milk",),) in pattern_list
+
+    def test_web_clickstream_scenario(self):
+        """
+        Test with web clickstream-like sequences
+        """
+        df = pd.DataFrame(
+            {
+                "sequence_id": [0, 1, 2],
+                "items": [
+                    [("home",), ("products",), ("cart",), ("checkout",)],
+                    [("home",), ("products",), ("cart",)],
+                    [("home",), ("products",), ("search",), ("products",)],
+                ],
+            }
+        )
+
+        miner = PrefixSpanMiner(min_support=2)
+        patterns = miner.fit(df)
+
+        pattern_list = [p.pattern for p in patterns]
+        assert (("home",), ("products",)) in pattern_list
+
+    def test_spmf_scenario(self):
+        """
+        Test using SPMF sequential dataset
+        """
+        df = pd.DataFrame(
+            {
+                "sequence_id": [0, 1, 2, 3],
+                "items": [
+                    [(1,), (1, 2, 3), (1, 3), (4,), (3, 6)],
+                    [(1, 4), (3,), (2, 3), (1, 5)],
+                    [(5, 6), (1, 2), (4, 6), (3,), (2,)],
+                    [(5,), (7,), (1, 6), (3,), (2,), (3,)],
                 ],
             }
         )
 
         miner = PrefixSpanMiner(min_support=0.6)
-        patterns = miner.fit(sequences)
+        patterns = miner.fit(df)
 
-        # pattern ("a", "b") should be found (appears in 3/4)
-        ab_pattern = [p for p in patterns if p.sequence == ("a", "b")]
-        assert len(ab_pattern) > 0
-        assert ab_pattern[0].support >= 2
+        assert len(patterns) == 14
+
+        pattern_list = [p.pattern for p in patterns]
+        assert ((1,),) in pattern_list
+        assert ((1,), (2,)) in pattern_list
+        assert ((1,), (3,)) in pattern_list
+        assert ((1,), (3,), (2,)) in pattern_list
+        assert ((1,), (3,), (3,)) in pattern_list
+        assert ((2,),) in pattern_list
+        assert ((2,), (3,)) in pattern_list
+        assert ((3,),) in pattern_list
+        assert ((3,), (2,)) in pattern_list
+        assert ((3,), (3,)) in pattern_list
+        assert ((4,),) in pattern_list
+        assert ((4,), (3,)) in pattern_list
+        assert ((5,),) in pattern_list
+        assert ((6,),) in pattern_list
 
 
-# class TestPrefixSpanMetrics:
-#     """
-#     Tests for metrics computation on mined patterns.
-#     """
+class TestPrefixSpanMinerGetPatterns:
+    """
+    Test get_patterns method
+    """
 
-#     @pytest.fixture
-#     def sequences_for_metrics(self):
-#         """
-#         Sequences for metrics testing.
-#         """
-#         return [
-#             ("a", "b", "c"),
-#             ("a", "b", "d"),
-#             ("a", "c", "d"),
-#             ("b", "c", "d"),
-#         ]
+    def test_get_patterns_returns_list(self):
+        """
+        Test that get_patterns returns a list
+        """
+        df = pd.DataFrame({"sequence_id": [0, 1], "items": [[("a",)], [("a",)]]})
 
-#     def test_support_ratio_computed(self, sequences_for_metrics):
-#         """
-#         Test that support_ratio is computed for all patterns.
-#         """
-#         miner = PrefixSpanMiner(min_support=0.5)
-#         patterns = miner.fit(sequences_for_metrics)
+        miner = PrefixSpanMiner(min_support=2)
+        miner.fit(df)
+        patterns = miner.get_patterns()
 
-#         assert all(p.support_ratio is not None for p in patterns)
-#         assert all(0 <= p.support_ratio <= 1 for p in patterns)
+        assert isinstance(patterns, list)
+        assert len(patterns) > 0
 
-#     def test_support_ratio_values(self, sequences_for_metrics):
-#         """
-#         Test that support_ratio values are correct.
-#         """
-#         miner = PrefixSpanMiner(min_support=0.5)
-#         patterns = miner.fit(sequences_for_metrics)
+    def test_get_patterns_before_fit(self):
+        """
+        Test that get_patterns works before fit (returns empty list)
+        """
+        miner = PrefixSpanMiner(min_support=2)
+        patterns = miner.get_patterns()
 
-#         # Find pattern ("a",) - appears in 3 out of 4 sequences
-#         a_pattern = [p for p in patterns if p.sequence == ("a",)]
-#         assert len(a_pattern) > 0
-#         assert a_pattern[0].support_ratio == 0.75
+        assert isinstance(patterns, list)
+        assert len(patterns) == 0
 
-#         # Find pattern ("b",) - appears in 3 out of 4 sequences
-#         b_pattern = [p for p in patterns if p.sequence == ("b",)]
-#         assert len(b_pattern) > 0
-#         assert b_pattern[0].support_ratio == 0.75
 
-#     def test_support_ratio_for_longer_patterns(self, sequences_for_metrics):
-#         """
-#         Test support_ratio for patterns with multiple items.
-#         """
-#         miner = PrefixSpanMiner(min_support=0.5)
-#         patterns = miner.fit(sequences_for_metrics)
+class TestPrefixSpanMinerAllMetrics:
+    """
+    Comprehensive tests for all metrics returned by PrefixSpan mining.
+    Tests all 11 metrics: pattern, length, total_items, support_absolute,
+    support_relative, occurences, gap_min, gap_max, gap_average, density, dispersion.
+    """
 
-#         # Find 2-item patterns
-#         two_item_patterns = [p for p in patterns if len(p.sequence) == 2]
-#         assert len(two_item_patterns) > 0
+    def test_all_metrics_in_dataframe(self):
+        """
+        Test that all metrics are present in patterns DataFrame
+        """
+        df = pd.DataFrame(
+            {
+                "sequence_id": [0, 1, 2],
+                "items": [
+                    [("a",), ("b",), ("c",)],
+                    [("a",), ("b",), ("c",)],
+                    [("a",), ("x",), ("b",)],
+                ],
+            }
+        )
 
-#         for pattern in two_item_patterns:
-#             assert pattern.support_ratio is not None
-#             expected_ratio = pattern.support / len(sequences_for_metrics)
-#             assert abs(pattern.support_ratio - expected_ratio) < 0.001
+        miner = PrefixSpanMiner(min_support=2)
+        miner.fit(df)
+        patterns_df = miner.get_patterns_dataframe()
 
-#     def test_metrics_with_different_support_thresholds(self):
-#         """
-#         Test metrics computation with different min_support values.
-#         """
-#         sequences = [
-#             ("a", "b"),
-#             ("a", "c"),
-#             ("a", "b"),
-#             ("a", "c"),
-#         ]
+        # check all expected columns are present
+        expected_columns = [
+            "pattern",
+            "length",
+            "total_items",
+            "support_absolute",
+            "support_relative",
+            "occurences",
+            "gap_min",
+            "gap_max",
+            "gap_average",
+            "density",
+            "dispersion",
+        ]
 
-#         # Low support threshold
-#         miner = PrefixSpanMiner(min_support=0.25)
-#         patterns = miner.fit(sequences)
+        for column in expected_columns:
+            assert column in patterns_df.columns, f"Missing column: {column}"
 
-#         assert all(p.support_ratio is not None for p in patterns)
-#         assert all(p.support_ratio >= 0.25 for p in patterns)
+    def test_support_absolute_metric(self):
+        """
+        Test support_absolute metric returns correct values
+        """
+        df = pd.DataFrame(
+            {
+                "sequence_id": [0, 1, 2, 3],
+                "items": [
+                    [("a",), ("b",)],
+                    [("a",), ("b",)],
+                    [("a",), ("b",)],
+                    [("c",)],
+                ],
+            }
+        )
 
-#         # High support threshold
-#         miner = PrefixSpanMiner(min_support=0.75)
-#         patterns = miner.fit(sequences)
+        miner = PrefixSpanMiner(min_support=2)
+        patterns = miner.fit(df)
 
-#         assert all(p.support_ratio is not None for p in patterns)
-#         assert all(p.support_ratio >= 0.75 for p in patterns)
+        # find pattern (a, b)
+        ab_pattern = next((p for p in patterns if p.pattern == (("a",), ("b",))), None)
+        assert ab_pattern is not None
+        assert ab_pattern.support_absolute() == 3
 
-#     def test_metrics_for_single_sequence(self):
-#         """
-#         Test metrics when there is only one sequence.
-#         """
-#         sequences = [("a", "b", "c")]
+        # find pattern (a,)
+        a_pattern = next((p for p in patterns if p.pattern == (("a",),)), None)
+        assert a_pattern is not None
+        assert a_pattern.support_absolute() == 3
 
-#         miner = PrefixSpanMiner(min_support=1)
-#         patterns = miner.fit(sequences)
+    def test_support_relative_metric(self):
+        """
+        Test support_relative metric returns correct values
+        """
+        df = pd.DataFrame(
+            {
+                "sequence_id": [0, 1, 2, 3],
+                "items": [
+                    [("a",), ("b",)],
+                    [("a",), ("b",)],
+                    [("a",), ("b",)],
+                    [("c",)],
+                ],
+            }
+        )
 
-#         # All patterns should have support_ratio = 1.0
-#         assert all(p.support_ratio == 1.0 for p in patterns)
+        miner = PrefixSpanMiner(min_support=2)
+        patterns = miner.fit(df)
 
-#     def test_metrics_for_identical_sequences(self):
-#         """
-#         Test metrics when all sequences are identical.
-#         """
-#         sequences = [("a", "b", "c")] * 5
+        # find pattern (a, b)
+        ab_pattern = next((p for p in patterns if p.pattern == (("a",), ("b",))), None)
+        assert ab_pattern is not None
+        assert ab_pattern.support_relative() == 0.75  # 3 out of 4
 
-#         miner = PrefixSpanMiner(min_support=0.8)
-#         patterns = miner.fit(sequences)
+        # all patterns should have relative support between 0 and 1
+        for pattern in patterns:
+            assert 0 <= pattern.support_relative() <= 1
 
-#         # All patterns should have support_ratio = 1.0
-#         assert all(p.support_ratio == 1.0 for p in patterns)
+    def test_length_metric(self):
+        """
+        Test length metric returns correct pattern length (number of itemsets)
+        """
+        df = pd.DataFrame(
+            {
+                "sequence_id": [0, 1],
+                "items": [
+                    [("a",), ("b",), ("c",), ("d",)],
+                    [("a",), ("b",), ("c",), ("d",)],
+                ],
+            }
+        )
 
-#     def test_support_count_vs_support_ratio(self):
-#         """
-#         Test that support_ratio equals support_count / total_sequences.
-#         """
-#         sequences = [
-#             ("a", "b"),
-#             ("a", "c"),
-#             ("b", "c"),
-#             ("a", "b"),
-#             ("a", "c"),
-#         ]
+        miner = PrefixSpanMiner(min_support=2)
+        patterns = miner.fit(df)
 
-#         miner = PrefixSpanMiner(min_support=0.4)
-#         patterns = miner.fit(sequences)
+        # check that length equals number of itemsets
+        for pattern in patterns:
+            assert pattern.length() == len(pattern.pattern)
 
-#         for pattern in patterns:
-#             expected_ratio = pattern.support / len(sequences)
-#             assert abs(pattern.support_ratio - expected_ratio) < 0.001
+        # find specific patterns and check their lengths
+        a_pattern = next((p for p in patterns if p.pattern == (("a",),)), None)
+        assert a_pattern is not None
+        assert a_pattern.length() == 1
 
-#     def test_metrics_with_max_length(self):
-#         """
-#         Test that metrics are computed correctly with max_length constraint.
-#         """
-#         sequences = [
-#             ("a", "b", "c", "d"),
-#             ("a", "b", "c", "e"),
-#             ("a", "b", "c", "f"),
-#         ]
+        ab_pattern = next((p for p in patterns if p.pattern == (("a",), ("b",))), None)
+        assert ab_pattern is not None
+        assert ab_pattern.length() == 2
 
-#         miner = PrefixSpanMiner(min_support=0.6, max_length=2)
-#         patterns = miner.fit(sequences)
+        abc_pattern = next(
+            (p for p in patterns if p.pattern == (("a",), ("b",), ("c",))), None
+        )
+        assert abc_pattern is not None
+        assert abc_pattern.length() == 3
 
-#         # All patterns should have length <= 2
-#         assert all(len(p.sequence) <= 2 for p in patterns)
+    def test_total_items_metric(self):
+        """
+        Test total_items metric returns total count of items in pattern
+        """
+        df = pd.DataFrame(
+            {
+                "sequence_id": [0, 1],
+                "items": [
+                    [("a",), ("b", "c"), ("d",)],
+                    [("a",), ("b", "c"), ("d",)],
+                ],
+            }
+        )
 
-#         # All should have metrics computed
-#         assert all(p.support_ratio is not None for p in patterns)
+        miner = PrefixSpanMiner(min_support=2)
+        patterns = miner.fit(df)
 
-#     def test_metrics_with_numeric_items(self):
-#         """
-#         Test metrics computation with numeric sequence items.
-#         """
-#         sequences = [
-#             (1, 2, 3),
-#             (1, 2, 4),
-#             (1, 3, 4),
-#             (2, 3, 4),
-#         ]
+        # find pattern (a,)
+        a_pattern = next((p for p in patterns if p.pattern == (("a",),)), None)
+        assert a_pattern is not None
+        assert a_pattern.total_items() == 1
 
-#         miner = PrefixSpanMiner(min_support=0.5)
-#         patterns = miner.fit(sequences)
+        # for all patterns, total_items should equal sum of itemset lengths
+        for pattern in patterns:
+            expected_total = sum(len(itemset) for itemset in pattern.pattern)
+            assert pattern.total_items() == expected_total
 
-#         assert all(p.support_ratio is not None for p in patterns)
+    def test_occurences_metric(self):
+        """
+        Test occurences metric counts all occurrences including multiple in same sequence
+        """
+        df = pd.DataFrame(
+            {
+                "sequence_id": [0, 1, 2],
+                "items": [
+                    [("a",), ("b",), ("a",), ("b",)],  # pattern (a, b) occurs twice
+                    [("a",), ("b",)],  # pattern (a, b) occurs once
+                    [("a",), ("x",), ("b",)],  # pattern (a, b) occurs once
+                ],
+            }
+        )
 
-#         # Find pattern (1,) - appears in 3 out of 4
-#         one_pattern = [p for p in patterns if p.sequence == (1,)]
-#         if one_pattern:
-#             assert one_pattern[0].support_ratio == 0.75
+        miner = PrefixSpanMiner(min_support=3)
+        patterns = miner.fit(df)
 
-#     def test_confidence_not_computed_for_sequential(self):
-#         """
-#         Test that confidence is not computed for sequential patterns.
-#         Sequential patterns don't use association rule metrics.
-#         """
-#         sequences = [
-#             ("a", "b", "c"),
-#             ("a", "b", "d"),
-#         ]
+        # find pattern (a, b)
+        ab_pattern = next((p for p in patterns if p.pattern == (("a",), ("b",))), None)
+        assert ab_pattern is not None
+        # should be at least 3 (support), but 4 due to multiple occurrences in sequence 0
+        assert ab_pattern.occurences() >= ab_pattern.support_absolute()
 
-#         miner = PrefixSpanMiner(min_support=0.5)
-#         patterns = miner.fit(sequences)
+    def test_gap_min_metric(self):
+        """
+        Test gap_min metric returns minimum gap between itemsets
+        """
+        df = pd.DataFrame(
+            {
+                "sequence_id": [0, 1, 2],
+                "items": [
+                    [("a",), ("b",)],  # gap = 0 (consecutive)
+                    [("a",), ("x",), ("b",)],  # gap = 1 (one item between)
+                    [("a",), ("x",), ("y",), ("b",)],  # gap = 2 (two items between)
+                ],
+            }
+        )
 
-#         # Sequential patterns may or may not have confidence computed
-#         # This depends on the base implementation
-#         # Just verify support_ratio is present
-#         assert all(p.support_ratio is not None for p in patterns)
+        miner = PrefixSpanMiner(min_support=3)
+        patterns = miner.fit(df)
 
-#     def test_all_patterns_have_consistent_metrics(self):
-#         """
-#         Test that all patterns have consistent metric values.
-#         """
-#         sequences = [
-#             ("x", "y", "z"),
-#             ("x", "y"),
-#             ("y", "z"),
-#             ("x", "z"),
-#         ]
+        # find pattern (a, b)
+        ab_pattern = next((p for p in patterns if p.pattern == (("a",), ("b",))), None)
+        assert ab_pattern is not None
+        assert ab_pattern.gap_min() == 0  # minimum gap is 0 (from first sequence)
 
-#         miner = PrefixSpanMiner(min_support=0.5)
-#         patterns = miner.fit(sequences)
+    def test_gap_max_metric(self):
+        """
+        Test gap_max metric returns maximum gap between itemsets
+        """
+        df = pd.DataFrame(
+            {
+                "sequence_id": [0, 1, 2],
+                "items": [
+                    [("a",), ("b",)],  # gap = 0
+                    [("a",), ("x",), ("b",)],  # gap = 1
+                    [("a",), ("x",), ("y",), ("b",)],  # gap = 2
+                ],
+            }
+        )
 
-#         for pattern in patterns:
-#             # support_ratio should equal support / total
-#             assert pattern.support_ratio == pattern.support / len(sequences)
+        miner = PrefixSpanMiner(min_support=3)
+        patterns = miner.fit(df)
 
-#             # support_ratio should be within valid range
-#             assert 0 <= pattern.support_ratio <= 1
+        # find pattern (a, b)
+        ab_pattern = next((p for p in patterns if p.pattern == (("a",), ("b",))), None)
+        assert ab_pattern is not None
+        assert ab_pattern.gap_max() == 2  # maximum gap is 2 (from third sequence)
 
-#             # support should be at least min_support_count
-#             assert pattern.support >= miner.min_support_count
+    def test_gap_average_metric(self):
+        """
+        Test gap_average metric returns average gap between itemsets
+        """
+        df = pd.DataFrame(
+            {
+                "sequence_id": [0, 1, 2],
+                "items": [
+                    [("a",), ("b",)],  # gap = 0
+                    [("a",), ("x",), ("b",)],  # gap = 1
+                    [("a",), ("x",), ("y",), ("b",)],  # gap = 2
+                ],
+            }
+        )
+
+        miner = PrefixSpanMiner(min_support=3)
+        patterns = miner.fit(df)
+
+        # find pattern (a, b)
+        ab_pattern = next((p for p in patterns if p.pattern == (("a",), ("b",))), None)
+        assert ab_pattern is not None
+        # average gap should be (0 + 1 + 2) / 3 = 1.0
+        assert ab_pattern.gap_average() == 1.0
+
+    def test_gap_metrics_for_single_itemset_pattern(self):
+        """
+        Test that gap metrics return 0 for patterns with single itemset
+        """
+        df = pd.DataFrame(
+            {
+                "sequence_id": [0, 1, 2],
+                "items": [[("a",), ("b",)], [("a",), ("c",)], [("a",), ("d",)]],
+            }
+        )
+
+        miner = PrefixSpanMiner(min_support=3)
+        patterns = miner.fit(df)
+
+        # find pattern (a,) - single itemset
+        a_pattern = next((p for p in patterns if p.pattern == (("a",),)), None)
+        assert a_pattern is not None
+        assert a_pattern.gap_min() == 0
+        assert a_pattern.gap_max() == 0
+        assert a_pattern.gap_average() == 0.0
+
+    def test_density_metric(self):
+        """
+        Test density metric (total_items / average_span)
+        """
+        df = pd.DataFrame(
+            {
+                "sequence_id": [0, 1],
+                "items": [
+                    [("a",), ("b",), ("c",)],  # span = 3 (positions 0, 1, 2)
+                    [("a",), ("b",), ("c",)],  # span = 3
+                ],
+            }
+        )
+
+        miner = PrefixSpanMiner(min_support=2)
+        patterns = miner.fit(df)
+
+        # find pattern (a, b, c)
+        abc_pattern = next(
+            (p for p in patterns if p.pattern == (("a",), ("b",), ("c",))), None
+        )
+        assert abc_pattern is not None
+        # total_items = 3, average_span = 3, density = 3/3 = 1.0
+        assert abc_pattern.density() == 1.0
+
+        # for single itemset patterns, density should be 1.0
+        a_pattern = next((p for p in patterns if p.pattern == (("a",),)), None)
+        assert a_pattern is not None
+        assert a_pattern.density() == 1.0
+
+    def test_density_metric_with_gaps(self):
+        """
+        Test density metric with patterns that have gaps
+        """
+        df = pd.DataFrame(
+            {
+                "sequence_id": [0, 1],
+                "items": [
+                    [
+                        ("a",),
+                        ("x",),
+                        ("b",),
+                        ("y",),
+                        ("c",),
+                    ],  # pattern a,b,c has span 5
+                    [
+                        ("a",),
+                        ("x",),
+                        ("b",),
+                        ("y",),
+                        ("c",),
+                    ],  # pattern a,b,c has span 5
+                ],
+            }
+        )
+
+        miner = PrefixSpanMiner(min_support=2)
+        patterns = miner.fit(df)
+
+        # find pattern (a, b, c)
+        abc_pattern = next(
+            (p for p in patterns if p.pattern == (("a",), ("b",), ("c",))), None
+        )
+        assert abc_pattern is not None
+        # total_items = 3, average_span = 5, density = 3/5 = 0.6
+        assert abc_pattern.density() == 0.6
+
+    def test_dispersion_metric(self):
+        """
+        Test dispersion metric (standard deviation of span)
+        """
+        df = pd.DataFrame(
+            {
+                "sequence_id": [0, 1, 2],
+                "items": [
+                    [("a",), ("b",)],  # span = 2
+                    [("a",), ("b",)],  # span = 2
+                    [("a",), ("b",)],  # span = 2
+                ],
+            }
+        )
+
+        miner = PrefixSpanMiner(min_support=3)
+        patterns = miner.fit(df)
+
+        # find pattern (a, b)
+        ab_pattern = next((p for p in patterns if p.pattern == (("a",), ("b",))), None)
+        assert ab_pattern is not None
+        # all spans are the same (2), so dispersion (std dev) should be 0
+        assert ab_pattern.dispersion() == 0.0
+
+    def test_dispersion_metric_with_varying_spans(self):
+        """
+        Test dispersion metric with varying span lengths
+        """
+        df = pd.DataFrame(
+            {
+                "sequence_id": [0, 1, 2],
+                "items": [
+                    [("a",), ("b",)],  # span = 2
+                    [("a",), ("x",), ("b",)],  # span = 3
+                    [("a",), ("x",), ("y",), ("b",)],  # span = 4
+                ],
+            }
+        )
+
+        miner = PrefixSpanMiner(min_support=3)
+        patterns = miner.fit(df)
+
+        # find pattern (a, b)
+        ab_pattern = next((p for p in patterns if p.pattern == (("a",), ("b",))), None)
+        assert ab_pattern is not None
+        # spans are 2, 3, 4. Mean = 3. Variance = ((2-3)^2 + (3-3)^2 + (4-3)^2)/3 = 2/3
+        # std dev = sqrt(2/3) ≈ 0.816
+        assert ab_pattern.dispersion() > 0
+        assert abs(ab_pattern.dispersion() - 0.816496580927726) < 0.001
+
+    def test_dispersion_metric_for_single_itemset(self):
+        """
+        Test dispersion for patterns with single itemset
+        """
+        df = pd.DataFrame(
+            {
+                "sequence_id": [0, 1, 2],
+                "items": [[("a",), ("b",)], [("a",), ("c",)], [("a",), ("d",)]],
+            }
+        )
+
+        miner = PrefixSpanMiner(min_support=3)
+        patterns = miner.fit(df)
+
+        # find pattern (a,) - single itemset
+        a_pattern = next((p for p in patterns if p.pattern == (("a",),)), None)
+        assert a_pattern is not None
+        # for single itemset, span is always 1, so dispersion is 0
+        assert a_pattern.dispersion() == 0.0
+
+    def test_metrics_consistency(self):
+        """
+        Test that metrics are consistent across different access methods
+        """
+        df = pd.DataFrame(
+            {
+                "sequence_id": [0, 1, 2],
+                "items": [
+                    [("a",), ("b",), ("c",)],
+                    [("a",), ("x",), ("b",), ("c",)],
+                    [("a",), ("b",), ("y",), ("c",)],
+                ],
+            }
+        )
+
+        miner = PrefixSpanMiner(min_support=3)
+        miner.fit(df)
+
+        # get patterns both ways
+        patterns_list = miner.get_patterns()
+        patterns_df = miner.get_patterns_dataframe()
+
+        # check that DataFrame has same number of patterns
+        assert len(patterns_list) == len(patterns_df)
+
+        # check that metrics in DataFrame match pattern object methods
+        for i, pattern in enumerate(patterns_list):
+            df_row = patterns_df.iloc[i]
+
+            assert df_row["length"] == pattern.length()
+            assert df_row["total_items"] == pattern.total_items()
+            assert df_row["support_absolute"] == pattern.support_absolute()
+            assert df_row["support_relative"] == pattern.support_relative()
+            assert df_row["occurences"] == pattern.occurences()
+            assert df_row["gap_min"] == pattern.gap_min()
+            assert df_row["gap_max"] == pattern.gap_max()
+            assert df_row["gap_average"] == pattern.gap_average()
+            assert df_row["density"] == pattern.density()
+            assert df_row["dispersion"] == pattern.dispersion()
+
+    def test_metrics_with_itemset_patterns(self):
+        """
+        Test all metrics work correctly with patterns containing multi-item itemsets
+        """
+        df = pd.DataFrame(
+            {
+                "sequence_id": [0, 1, 2],
+                "items": [
+                    [("a", "b"), ("c",), ("d",)],
+                    [("a", "b"), ("c",), ("d",)],
+                    [("a", "b"), ("x",), ("c",), ("d",)],
+                ],
+            }
+        )
+
+        miner = PrefixSpanMiner(min_support=3)
+        patterns = miner.fit(df)
+
+        # find a pattern with multi-item itemset if it exists
+        multi_item_pattern = next(
+            (p for p in patterns if any(len(itemset) > 1 for itemset in p.pattern)),
+            None,
+        )
+
+        if multi_item_pattern:
+            # all metrics should be computable
+            assert multi_item_pattern.length() >= 1
+            assert multi_item_pattern.total_items() >= multi_item_pattern.length()
+            assert multi_item_pattern.support_absolute() >= 3
+            assert 0 <= multi_item_pattern.support_relative() <= 1
+            assert multi_item_pattern.occurences() >= 3
+            assert multi_item_pattern.gap_min() >= 0
+            assert multi_item_pattern.gap_max() >= multi_item_pattern.gap_min()
+            assert multi_item_pattern.gap_average() >= 0
+            assert multi_item_pattern.density() > 0
+            assert multi_item_pattern.dispersion() >= 0
+
+    def test_metrics_extreme_values(self):
+        """
+        Test metrics with extreme but valid values
+        """
+        # test with very long sequence
+        df = pd.DataFrame(
+            {
+                "sequence_id": [0, 1],
+                "items": [
+                    [
+                        ("a",),
+                        ("x1",),
+                        ("x2",),
+                        ("x3",),
+                        ("x4",),
+                        ("x5",),
+                        ("x6",),
+                        ("x7",),
+                        ("x8",),
+                        ("b",),
+                    ],
+                    [
+                        ("a",),
+                        ("y1",),
+                        ("y2",),
+                        ("y3",),
+                        ("y4",),
+                        ("y5",),
+                        ("y6",),
+                        ("y7",),
+                        ("y8",),
+                        ("b",),
+                    ],
+                ],
+            }
+        )
+
+        miner = PrefixSpanMiner(min_support=2)
+        patterns = miner.fit(df)
+
+        # find pattern (a, b) with large gap
+        ab_pattern = next((p for p in patterns if p.pattern == (("a",), ("b",))), None)
+        assert ab_pattern is not None
+        assert ab_pattern.gap_min() == 8  # 8 items between a and b
+        assert ab_pattern.gap_max() == 8
+        assert ab_pattern.gap_average() == 8.0
+
+    def test_all_metrics_dataframe_values_are_valid(self):
+        """
+        Test that all metric values in DataFrame are valid (no NaN, no infinite)
+        """
+        df = pd.DataFrame(
+            {
+                "sequence_id": [0, 1, 2, 3],
+                "items": [
+                    [("a",), ("b",), ("c",)],
+                    [("a",), ("x",), ("b",)],
+                    [("a",), ("b",), ("c",)],
+                    [("b",), ("c",)],
+                ],
+            }
+        )
+
+        miner = PrefixSpanMiner(min_support=2)
+        miner.fit(df)
+        patterns_df = miner.get_patterns_dataframe()
+
+        # check no NaN or infinite values
+        numeric_columns = [
+            "length",
+            "total_items",
+            "support_absolute",
+            "support_relative",
+            "occurences",
+            "gap_min",
+            "gap_max",
+            "gap_average",
+            "density",
+            "dispersion",
+        ]
+
+        for col in numeric_columns:
+            assert not patterns_df[col].isna().any(), (
+                f"Column {col} contains NaN values"
+            )
+            assert not (patterns_df[col] == float("inf")).any(), (
+                f"Column {col} contains infinite values"
+            )
+            assert not (patterns_df[col] == float("-inf")).any(), (
+                f"Column {col} contains negative infinite values"
+            )

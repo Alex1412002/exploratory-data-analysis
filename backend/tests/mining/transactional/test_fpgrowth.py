@@ -6,7 +6,8 @@ from src.api.error_codes import (
     TransactionalInvalidDataFrameError,
     TransactionalInvalidMinSupportError,
 )
-from src.mining import FPGrowthMiner, Pattern
+from src.mining import FPGrowthMiner
+from src.utils import Pattern
 
 
 class TestFPGrowthBasicFunctionality:
@@ -49,8 +50,8 @@ class TestFPGrowthBasicFunctionality:
         miner = FPGrowthMiner(min_support=0.5)
         patterns = miner.fit(basic_transactions)
 
-        single_item_patterns = [p for p in patterns if len(p.items) == 1]
-        items = {list(p.items)[0] for p in single_item_patterns}
+        single_item_patterns = [p for p in patterns if len(p.pattern) == 1]
+        items = {list(p.pattern)[0] for p in single_item_patterns}
 
         # a, b, c, d all appear in at least 2/4 transactions (50%)
         assert "a" in items  # appears in 3 transactions
@@ -65,11 +66,11 @@ class TestFPGrowthBasicFunctionality:
         miner = FPGrowthMiner(min_support=0.5)
         patterns = miner.fit(basic_transactions)
 
-        multi_item_patterns = [p for p in patterns if len(p.items) > 1]
+        multi_item_patterns = [p for p in patterns if len(p.pattern) > 1]
         assert len(multi_item_patterns) > 0
 
         # {b, c} appears in transactions 0, 1, 3 = 3 times
-        bc_pattern = [p for p in patterns if p.items == frozenset(["b", "c"])]
+        bc_pattern = [p for p in patterns if p.pattern == frozenset(["b", "c"])]
         assert len(bc_pattern) > 0
 
     def test_patterns_have_correct_support(self, basic_transactions):
@@ -80,25 +81,14 @@ class TestFPGrowthBasicFunctionality:
         patterns = miner.fit(basic_transactions)
 
         # pattern {a} appears in transactions 0, 1, 2 = 3 times
-        a_pattern = next((p for p in patterns if p.items == frozenset(["a"])), None)
+        a_pattern = next((p for p in patterns if p.pattern == frozenset(["a"])), None)
         assert a_pattern is not None
-        assert a_pattern.support == 3
+        assert a_pattern.support_absolute() == 3
 
         # pattern {c} appears in all 4 transactions
-        c_pattern = next((p for p in patterns if p.items == frozenset(["c"])), None)
+        c_pattern = next((p for p in patterns if p.pattern == frozenset(["c"])), None)
         assert c_pattern is not None
-        assert c_pattern.support == 4
-
-    def test_patterns_store_transaction_ids(self, basic_transactions):
-        """
-        Test that patterns store the IDs of transactions they appear in.
-        """
-        miner = FPGrowthMiner(min_support=0.5)
-        patterns = miner.fit(basic_transactions)
-
-        for pattern in patterns:
-            assert hasattr(pattern, "transactions")
-            assert isinstance(pattern.transactions, set)
+        assert c_pattern.support_absolute() == 4
 
 
 class TestFPGrowthSupport:
@@ -132,12 +122,12 @@ class TestFPGrowthSupport:
         patterns = miner.fit(test_transactions)
 
         # all patterns must have support >= 3
-        assert all(p.support >= 3 for p in patterns)
+        assert all(p.support_absolute() >= 3 for p in patterns)
 
         # pattern {a} has support 4
-        a_pattern = next((p for p in patterns if p.items == frozenset(["a"])), None)
+        a_pattern = next((p for p in patterns if p.pattern == frozenset(["a"])), None)
         assert a_pattern is not None
-        assert a_pattern.support == 4
+        assert a_pattern.support_absolute() == 4
 
     def test_relative_support_float(self, test_transactions):
         """
@@ -148,7 +138,7 @@ class TestFPGrowthSupport:
 
         # min_support = 0.6 * 5 = 3
         min_count = math.ceil(0.6 * len(test_transactions))
-        assert all(p.support >= min_count for p in patterns)
+        assert all(p.support_absolute() >= min_count for p in patterns)
 
     def test_low_support_finds_many_patterns(self):
         """
@@ -186,10 +176,10 @@ class TestFPGrowthSupport:
         patterns = miner.fit(transactions)
 
         # all patterns must appear in all transactions
-        assert all(p.support == len(transactions) for p in patterns)
+        assert all(p.support_absolute() == len(transactions) for p in patterns)
 
         # {a, b} should be present (in all transactions)
-        ab_pattern = [p for p in patterns if p.items == frozenset(["a", "b"])]
+        ab_pattern = [p for p in patterns if p.pattern == frozenset(["a", "b"])]
         assert len(ab_pattern) > 0
 
 
@@ -223,7 +213,7 @@ class TestFPGrowthMaxLength:
         patterns = miner.fit(long_transactions)
 
         # All patterns should have length <= 2
-        assert all(len(p.items) <= 2 for p in patterns)
+        assert all(len(p.pattern) <= 2 for p in patterns)
 
     def test_max_length_1_returns_only_single_items(self, long_transactions):
         """
@@ -233,7 +223,7 @@ class TestFPGrowthMaxLength:
         patterns = miner.fit(long_transactions)
 
         # All patterns should have length 1
-        assert all(len(p.items) == 1 for p in patterns)
+        assert all(len(p.pattern) == 1 for p in patterns)
 
     def test_no_max_length_finds_longer_patterns(self, long_transactions):
         """
@@ -243,7 +233,7 @@ class TestFPGrowthMaxLength:
         patterns = miner.fit(long_transactions)
 
         # Should find patterns with length > 2
-        long_patterns = [p for p in patterns if len(p.items) > 2]
+        long_patterns = [p for p in patterns if len(p.pattern) > 2]
         assert len(long_patterns) > 0
 
 
@@ -268,7 +258,7 @@ class TestFPGrowthTreeStructure:
 
         assert len(patterns) > 0
         # All combinations should be frequent
-        assert any(p.items == frozenset(["a", "b", "c"]) for p in patterns)
+        assert any(p.pattern == frozenset(["a", "b", "c"]) for p in patterns)
 
     def test_conditional_tree_building(self):
         """
@@ -290,10 +280,10 @@ class TestFPGrowthTreeStructure:
         patterns = miner.fit(transactions)
 
         # All frequent subsets should be found
-        assert any(p.items == frozenset(["a"]) for p in patterns)
-        assert any(p.items == frozenset(["b"]) for p in patterns)
-        assert any(p.items == frozenset(["c"]) for p in patterns)
-        assert any(p.items == frozenset(["d"]) for p in patterns)
+        assert any(p.pattern == frozenset(["a"]) for p in patterns)
+        assert any(p.pattern == frozenset(["b"]) for p in patterns)
+        assert any(p.pattern == frozenset(["c"]) for p in patterns)
+        assert any(p.pattern == frozenset(["d"]) for p in patterns)
 
 
 class TestFPGrowthDifferentDataTypes:
@@ -322,8 +312,8 @@ class TestFPGrowthDifferentDataTypes:
 
         assert len(patterns) > 0
         # All items should be present
-        single_items = [p for p in patterns if len(p.items) == 1]
-        items = {list(p.items)[0] for p in single_items}
+        single_items = [p for p in patterns if len(p.pattern) == 1]
+        items = {list(p.pattern)[0] for p in single_items}
         assert 1 in items or 2 in items or 3 in items or 4 in items
 
     def test_string_items(self):
@@ -346,7 +336,7 @@ class TestFPGrowthDifferentDataTypes:
 
         assert len(patterns) > 0
         # "apple" should be frequent
-        apple_pattern = [p for p in patterns if p.items == frozenset(["apple"])]
+        apple_pattern = [p for p in patterns if p.pattern == frozenset(["apple"])]
         assert len(apple_pattern) > 0
 
 
@@ -366,7 +356,7 @@ class TestFPGrowthEdgeCases:
 
         assert len(patterns) > 0
         # All items and their combinations should be frequent
-        assert any(p.items == frozenset(["a"]) for p in patterns)
+        assert any(p.pattern == frozenset(["a"]) for p in patterns)
 
     def test_single_item_transactions(self):
         """
@@ -381,7 +371,7 @@ class TestFPGrowthEdgeCases:
 
         # Only "a" should be frequent (appears 3 times)
         assert len(patterns) == 1
-        assert patterns[0].items == frozenset(["a"])
+        assert patterns[0].pattern == frozenset(["a"])
 
     def test_all_transactions_identical(self):
         """
@@ -399,7 +389,7 @@ class TestFPGrowthEdgeCases:
 
         assert len(patterns) > 0
         # All combinations should be frequent
-        assert any(p.items == frozenset(["a", "b", "c"]) for p in patterns)
+        assert any(p.pattern == frozenset(["a", "b", "c"]) for p in patterns)
 
     def test_all_transactions_unique(self):
         """
@@ -431,8 +421,8 @@ class TestFPGrowthEdgeCases:
 
         assert len(patterns) > 0
         # "a" and "b" should be frequent
-        assert any(p.items == frozenset(["a"]) for p in patterns)
-        assert any(p.items == frozenset(["b"]) for p in patterns)
+        assert any(p.pattern == frozenset(["a"]) for p in patterns)
+        assert any(p.pattern == frozenset(["b"]) for p in patterns)
 
 
 class TestFPGrowthErrorHandling:
@@ -565,18 +555,18 @@ class TestFPGrowthRealWorldScenarios:
         patterns = miner.fit(market_basket_data)
 
         assert len(patterns) == 4
-        assert patterns[0].support == 4
-        assert patterns[1].support == 4
-        assert patterns[2].support == 4
-        assert patterns[3].support == 4
+        assert patterns[0].support_absolute() == 4
+        assert patterns[1].support_absolute() == 4
+        assert patterns[2].support_absolute() == 4
+        assert patterns[3].support_absolute() == 4
 
         # "orange", "tomato" and "bread" should be frequent
-        assert any(p.items == frozenset(["orange"]) for p in patterns)
-        assert any(p.items == frozenset(["tomato"]) for p in patterns)
-        assert any(p.items == frozenset(["bread"]) for p in patterns)
+        assert any(p.pattern == frozenset(["orange"]) for p in patterns)
+        assert any(p.pattern == frozenset(["tomato"]) for p in patterns)
+        assert any(p.pattern == frozenset(["bread"]) for p in patterns)
 
         # {orange, bread} should be frequent
-        assert any(p.items == frozenset(["orange", "bread"]) for p in patterns)
+        assert any(p.pattern == frozenset(["orange", "bread"]) for p in patterns)
 
     def test_market_basket_analysis_06(self, market_basket_data):
         """
@@ -585,23 +575,25 @@ class TestFPGrowthRealWorldScenarios:
         miner = FPGrowthMiner(min_support=0.6)
         patterns = miner.fit(market_basket_data)
 
+        print(patterns)
+
         assert len(patterns) == 9
 
         # "apple", "orange", "tomato" and "bread" should be frequent
-        assert any(p.items == frozenset(["apple"]) for p in patterns)
-        assert any(p.items == frozenset(["orange"]) for p in patterns)
-        assert any(p.items == frozenset(["tomato"]) for p in patterns)
-        assert any(p.items == frozenset(["bread"]) for p in patterns)
+        assert any(p.pattern == frozenset(["apple"]) for p in patterns)
+        assert any(p.pattern == frozenset(["orange"]) for p in patterns)
+        assert any(p.pattern == frozenset(["tomato"]) for p in patterns)
+        assert any(p.pattern == frozenset(["bread"]) for p in patterns)
 
         # {apple, tomato}, {orange, tomato}, {orange, bread} and {tomato, bread} should be frequent
-        assert any(p.items == frozenset(["apple", "tomato"]) for p in patterns)
-        assert any(p.items == frozenset(["orange", "tomato"]) for p in patterns)
-        assert any(p.items == frozenset(["orange", "bread"]) for p in patterns)
-        assert any(p.items == frozenset(["tomato", "bread"]) for p in patterns)
+        assert any(p.pattern == frozenset(["apple", "tomato"]) for p in patterns)
+        assert any(p.pattern == frozenset(["orange", "tomato"]) for p in patterns)
+        assert any(p.pattern == frozenset(["orange", "bread"]) for p in patterns)
+        assert any(p.pattern == frozenset(["tomato", "bread"]) for p in patterns)
 
         # {orange, tomato, bread} should be frequent
         assert any(
-            p.items == frozenset(["orange", "tomato", "bread"]) for p in patterns
+            p.pattern == frozenset(["orange", "tomato", "bread"]) for p in patterns
         )
 
     def test_spmf_dataset_low_support(self, spmf_dataset):
@@ -613,8 +605,8 @@ class TestFPGrowthRealWorldScenarios:
 
         assert len(patterns) > 0
         # All single items should be frequent at 30% support
-        assert any(p.items == frozenset(["a"]) for p in patterns)
-        assert any(p.items == frozenset(["b"]) for p in patterns)
+        assert any(p.pattern == frozenset(["a"]) for p in patterns)
+        assert any(p.pattern == frozenset(["b"]) for p in patterns)
 
     def test_spmf_dataset_high_support(self, spmf_dataset):
         """
@@ -623,63 +615,9 @@ class TestFPGrowthRealWorldScenarios:
         miner = FPGrowthMiner(min_support=0.7)
         patterns = miner.fit(spmf_dataset)
 
-        # Only very frequent items should be found
+        # only very frequent items should be found
         for pattern in patterns:
-            assert pattern.support >= 7
-
-
-class TestFPGrowthStatistics:
-    """
-    Tests for statistics.
-    """
-
-    def test_get_statistics(self):
-        """
-        Test get_statistics method.
-        """
-        transactions = pd.DataFrame(
-            {
-                "transaction_id": [0, 1, 2, 3],
-                "items": [["a", "b"], ["a", "c"], ["a", "b"], ["b", "c"]],
-            }
-        )
-
-        miner = FPGrowthMiner(min_support=0.5)
-        miner.fit(transactions)
-
-        stats = miner.get_statistics()
-
-        assert "total_patterns" in stats
-        assert "number_transactions" in stats
-        assert "min_support_count" in stats
-        assert "min_support_ratio" in stats
-        assert "data_type" in stats
-        assert stats["data_type"] == "transactional"
-        assert stats["number_transactions"] == 4
-
-    def test_statistics_includes_pattern_lengths(self):
-        """
-        Test that statistics include pattern length information.
-        """
-        transactions = pd.DataFrame(
-            {
-                "transaction_id": [0, 1, 2],
-                "items": [
-                    ["a", "b", "c"],
-                    ["a", "b", "c"],
-                    ["a", "b", "c"],
-                ],
-            }
-        )
-
-        miner = FPGrowthMiner(min_support=0.5)
-        miner.fit(transactions)
-
-        stats = miner.get_statistics()
-
-        assert "max_pattern_length" in stats
-        assert "avg_pattern_length" in stats
-        assert stats["max_pattern_length"] >= 1
+            assert pattern.support_absolute() >= 7
 
 
 class TestFPGrowthComplexScenarios:
@@ -708,7 +646,7 @@ class TestFPGrowthComplexScenarios:
         patterns = miner.fit(transactions)
 
         # "a" appears in all transactions
-        assert any(p.items == frozenset(["a"]) for p in patterns)
+        assert any(p.pattern == frozenset(["a"]) for p in patterns)
 
     def test_sparse_common_patterns(self):
         """
@@ -736,5 +674,237 @@ class TestFPGrowthComplexScenarios:
         patterns = miner.fit(transactions)
 
         # {a, b} and {c, d} should both be frequent
-        assert any(p.items == frozenset(["a", "b"]) for p in patterns)
-        assert any(p.items == frozenset(["c", "d"]) for p in patterns)
+        assert any(p.pattern == frozenset(["a", "b"]) for p in patterns)
+        assert any(p.pattern == frozenset(["c", "d"]) for p in patterns)
+
+
+class TestAprioriGetPatternsDataframe:
+    """
+    Tests for get_patterns_dataframe() method.
+    """
+
+    @pytest.fixture
+    def basic_transactions(self):
+        return pd.DataFrame(
+            {
+                "transaction_id": [0, 1, 2, 3],
+                "items": [
+                    ["a", "b", "c"],
+                    ["a", "b", "c"],
+                    ["a", "c", "d"],
+                    ["b", "c", "d"],
+                ],
+            }
+        )
+
+    def test_dataframe_structure(self, basic_transactions):
+        miner = FPGrowthMiner(min_support=0.5)
+        miner.fit(basic_transactions)
+        df = miner.get_patterns_dataframe()
+
+        assert isinstance(df, pd.DataFrame)
+        expected_columns = [
+            "pattern",
+            "length",
+            "support_absolute",
+            "support_relative",
+            "expected_support",
+            "lift",
+            "leverage",
+            "cosine",
+            "jaccard",
+            "all_confidence",
+        ]
+        assert list(df.columns) == expected_columns
+
+    def test_empty_patterns(self):
+        transactions = pd.DataFrame(
+            {"transaction_id": [0, 1, 2], "items": [["a"], ["b"], ["c"]]}
+        )
+        miner = FPGrowthMiner(min_support=0.9)
+        miner.fit(transactions)
+        df = miner.get_patterns_dataframe()
+
+        assert isinstance(df, pd.DataFrame)
+        assert len(df) == 0
+
+    def test_single_pattern(self):
+        transactions = pd.DataFrame(
+            {"transaction_id": [0, 1, 2, 3], "items": [["a"], ["b"], ["a"], ["a"]]}
+        )
+        miner = FPGrowthMiner(min_support=0.5)
+        miner.fit(transactions)
+        df = miner.get_patterns_dataframe()
+
+        assert len(df) == 1
+        assert df.iloc[0]["pattern"] == {"a"}
+        assert df.iloc[0]["length"] == 1
+        assert df.iloc[0]["support_absolute"] == 3
+
+    def test_metrics_values_correctness(self, basic_transactions):
+        miner = FPGrowthMiner(min_support=0.5)
+        miner.fit(basic_transactions)
+        df = miner.get_patterns_dataframe()
+
+        pattern_a = df[df["pattern"] == {"a"}].iloc[0]
+        assert pattern_a["support_absolute"] == 3
+        assert pattern_a["support_relative"] == 0.75
+        assert pattern_a["length"] == 1
+
+        pattern_c = df[df["pattern"] == {"c"}].iloc[0]
+        assert pattern_c["support_absolute"] == 4
+        assert pattern_c["support_relative"] == 1.0
+        assert pattern_c["length"] == 1
+
+    def test_metrics_are_numeric(self, basic_transactions):
+        miner = FPGrowthMiner(min_support=0.25)
+        miner.fit(basic_transactions)
+        df = miner.get_patterns_dataframe()
+
+        assert df["length"].dtype in [int, "int64"]
+        assert df["support_absolute"].dtype in [int, "int64"]
+        assert pd.api.types.is_numeric_dtype(df["support_relative"])
+        assert pd.api.types.is_numeric_dtype(df["expected_support"])
+        assert pd.api.types.is_numeric_dtype(df["lift"])
+        assert pd.api.types.is_numeric_dtype(df["leverage"])
+        assert pd.api.types.is_numeric_dtype(df["cosine"])
+        assert pd.api.types.is_numeric_dtype(df["jaccard"])
+        assert pd.api.types.is_numeric_dtype(df["all_confidence"])
+
+    def test_support_values_range(self, basic_transactions):
+        miner = FPGrowthMiner(min_support=0.25)
+        miner.fit(basic_transactions)
+        df = miner.get_patterns_dataframe()
+
+        assert (df["support_absolute"] > 0).all()
+        assert (df["support_relative"] > 0).all()
+        assert (df["support_relative"] <= 1.0).all()
+
+    def test_pattern_length_consistency(self, basic_transactions):
+        miner = FPGrowthMiner(min_support=0.25)
+        miner.fit(basic_transactions)
+        df = miner.get_patterns_dataframe()
+
+        for _, row in df.iterrows():
+            assert len(row["pattern"]) == row["length"]
+
+    def test_lift_values(self):
+        transactions = pd.DataFrame(
+            {
+                "transaction_id": [0, 1, 2, 3],
+                "items": [
+                    ["a", "b"],
+                    ["a", "b"],
+                    ["a", "b"],
+                    ["c"],
+                ],
+            }
+        )
+        miner = FPGrowthMiner(min_support=0.5)
+        miner.fit(transactions)
+        df = miner.get_patterns_dataframe()
+
+        for _, row in df.iterrows():
+            assert not pd.isna(row["lift"])
+            assert row["lift"] >= 0
+
+    def test_jaccard_range(self, basic_transactions):
+        miner = FPGrowthMiner(min_support=0.25)
+        miner.fit(basic_transactions)
+        df = miner.get_patterns_dataframe()
+
+        multi_item_patterns = df[df["length"] > 1]
+        if len(multi_item_patterns) > 0:
+            assert (multi_item_patterns["jaccard"] >= 0).all()
+            assert (multi_item_patterns["jaccard"] <= 1).all()
+
+    def test_all_confidence_range(self, basic_transactions):
+        miner = FPGrowthMiner(min_support=0.25)
+        miner.fit(basic_transactions)
+        df = miner.get_patterns_dataframe()
+
+        multi_item_patterns = df[df["length"] > 1]
+        if len(multi_item_patterns) > 0:
+            assert (multi_item_patterns["all_confidence"] >= 0).all()
+            assert (multi_item_patterns["all_confidence"] <= 1).all()
+
+    def test_patterns_with_different_lengths(self):
+        transactions = pd.DataFrame(
+            {
+                "transaction_id": [0, 1, 2, 3],
+                "items": [
+                    ["a", "b", "c"],
+                    ["a", "b", "c"],
+                    ["a", "b"],
+                    ["a"],
+                ],
+            }
+        )
+        miner = FPGrowthMiner(min_support=0.5, max_length=None)
+        miner.fit(transactions)
+        df = miner.get_patterns_dataframe()
+
+        lengths = df["length"].unique()
+        assert len(lengths) > 1
+        assert 1 in lengths
+
+    def test_expected_support_calculation(self):
+        transactions = pd.DataFrame(
+            {
+                "transaction_id": [0, 1, 2, 3],
+                "items": [
+                    ["a", "b"],
+                    ["a", "b"],
+                    ["a"],
+                    ["b"],
+                ],
+            }
+        )
+        miner = FPGrowthMiner(min_support=0.5)
+        miner.fit(transactions)
+        df = miner.get_patterns_dataframe()
+
+        for _, row in df.iterrows():
+            assert not pd.isna(row["expected_support"])
+            assert row["expected_support"] >= 0
+
+    def test_leverage_calculation(self, basic_transactions):
+        miner = FPGrowthMiner(min_support=0.25)
+        miner.fit(basic_transactions)
+        df = miner.get_patterns_dataframe()
+
+        for _, row in df.iterrows():
+            assert not pd.isna(row["leverage"])
+
+    def test_cosine_values(self, basic_transactions):
+        miner = FPGrowthMiner(min_support=0.25)
+        miner.fit(basic_transactions)
+        df = miner.get_patterns_dataframe()
+
+        multi_item_patterns = df[df["length"] > 1]
+        if len(multi_item_patterns) > 0:
+            assert (multi_item_patterns["cosine"] >= 0).all()
+            assert (multi_item_patterns["cosine"] <= 1).all()
+
+    def test_no_duplicate_patterns(self, basic_transactions):
+        miner = FPGrowthMiner(min_support=0.25)
+        miner.fit(basic_transactions)
+        df = miner.get_patterns_dataframe()
+
+        patterns_list = [frozenset(p) for p in df["pattern"]]
+        assert len(patterns_list) == len(set(patterns_list))
+
+    def test_all_patterns_included(self, basic_transactions):
+        miner = FPGrowthMiner(min_support=0.5)
+        patterns = miner.fit(basic_transactions)
+        df = miner.get_patterns_dataframe()
+
+        assert len(df) == len(patterns)
+
+    def test_pattern_types_are_sets(self, basic_transactions):
+        miner = FPGrowthMiner(min_support=0.5)
+        miner.fit(basic_transactions)
+        df = miner.get_patterns_dataframe()
+
+        for pattern in df["pattern"]:
+            assert isinstance(pattern, set)

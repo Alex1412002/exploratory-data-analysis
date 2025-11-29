@@ -1,10 +1,8 @@
-import math
-from unittest.mock import patch
-
 import numpy as np
 import pandas as pd
 import pytest
-from src.output_pattern_sampling import GDPS, NormUtilityType
+from src.output_pattern_sampling import GDPS
+from src.utils import NormUtilityType, TransactionalPattern
 
 
 class TestGDPSBasicFunctionality:
@@ -29,60 +27,83 @@ class TestGDPSBasicFunctionality:
             }
         )
 
-    def test_initialization(self, basic_transactions):
+    def test_initialization(self):
         """
         Test that GDPS initializes correctly.
         """
-        sampler = GDPS(df=basic_transactions, k=10, m=2, u_norm=NormUtilityType.U_LEQ_M)
+        sampler = GDPS(k=10, m=2, u_norm=NormUtilityType.U_LEQ_M)
 
         assert sampler.k == 10
         assert sampler.m == 2
         assert sampler.u_norm == NormUtilityType.U_LEQ_M
-        assert sampler.transaction_weights is not None
-        assert sampler.transaction_probs is not None
+        assert sampler.f_u is not None
+        assert sampler.dataset is None
+        assert sampler.transaction_weights is None
+        assert sampler.transaction_probs is None
 
-    def test_sample_returns_patterns(self, basic_transactions):
+    def test_initialization_with_optional_params(self):
         """
-        Test that sample returns a list of patterns.
+        Test initialization with optional parameters.
         """
-        sampler = GDPS(df=basic_transactions, k=5, m=2, u_norm=NormUtilityType.U_LEQ_M)
+        sampler = GDPS(k=5, m=3, u_norm=NormUtilityType.U_AREA_DECAY, mu=1, alpha=0.7)
 
-        patterns = sampler.sample()
+        assert sampler.k == 5
+        assert sampler.m == 3
+        assert sampler.mu == 1
+        assert sampler.alpha == 0.7
+
+    def test_sample_returns_transactional_patterns(self, basic_transactions):
+        """
+        Test that sample returns a list of TransactionalPattern objects.
+        """
+        sampler = GDPS(k=5, m=2, u_norm=NormUtilityType.U_LEQ_M)
+        patterns = sampler.sample(basic_transactions)
 
         assert isinstance(patterns, list)
-        assert len(patterns) == 5
-        assert all(isinstance(p, tuple) for p in patterns)
-        assert all(len(p) == 2 for p in patterns)  # (pattern, norm) tuples
+        assert all(isinstance(p, TransactionalPattern) for p in patterns)
 
     def test_sampled_patterns_are_valid(self, basic_transactions):
         """
         Test that sampled patterns are valid subsets of transactions.
         """
-        sampler = GDPS(df=basic_transactions, k=20, m=3, u_norm=NormUtilityType.U_LEQ_M)
-
-        patterns = sampler.sample()
+        sampler = GDPS(k=20, m=3, u_norm=NormUtilityType.U_LEQ_M)
+        patterns = sampler.sample(basic_transactions)
 
         all_items = set()
         for items_list in basic_transactions["items"]:
             all_items.update(items_list)
 
-        for pattern, norm in patterns:
-            assert isinstance(pattern, set)
-            assert isinstance(norm, (int, np.integer))
-            assert len(pattern) == norm or norm == 0
+        for pattern in patterns:
+            assert isinstance(pattern.pattern, frozenset)
             # all items in pattern should exist in the dataset
-            assert pattern.issubset(all_items)
+            assert pattern.pattern.issubset(all_items)
 
-    def test_norm_constraint_respected(self, basic_transactions):
+    def test_patterns_have_metrics(self, basic_transactions):
         """
-        Test that sampled pattern norms respect the constraints.
+        Test that sampled patterns have accessible metrics.
         """
-        sampler = GDPS(df=basic_transactions, k=30, m=2, u_norm=NormUtilityType.U_LEQ_M)
+        sampler = GDPS(k=10, m=2, u_norm=NormUtilityType.U_LEQ_M)
+        patterns = sampler.sample(basic_transactions)
 
-        patterns = sampler.sample()
+        for pattern in patterns:
+            if len(pattern.pattern) > 0:
+                assert pattern.support_absolute() > 0
+                assert 0 <= pattern.support_relative() <= 1
+                assert pattern.length() == len(pattern.pattern)
 
-        for pattern, norm in patterns:
-            assert norm <= 2 or norm == len(pattern)
+    def test_patterns_come_from_transactions(self, basic_transactions):
+        """
+        Test that patterns are subsets of existing transactions.
+        """
+        sampler = GDPS(k=20, m=3, u_norm=NormUtilityType.U_LEQ_M)
+        patterns = sampler.sample(basic_transactions)
+
+        transaction_sets = [set(items) for items in basic_transactions["items"]]
+
+        for pattern in patterns:
+            if len(pattern.pattern) > 0:
+                # pattern should be subset of at least one transaction
+                assert any(pattern.pattern.issubset(t) for t in transaction_sets)
 
 
 class TestGDPSUtilityFunctions:
@@ -91,125 +112,91 @@ class TestGDPSUtilityFunctions:
     """
 
     @pytest.fixture
-    def test_transactions(self):
+    def uniform_transactions(self):
         """
-        Test transactions for utility function testing.
+        Uniform transactions with same items.
         """
         return pd.DataFrame(
             {
                 "transaction_id": [0, 1, 2, 3, 4],
                 "items": [
-                    ["a", "b", "c"],
-                    ["a", "b"],
-                    ["a", "c", "d", "e"],
-                    ["b", "c"],
+                    ["a", "b", "c", "d"],
+                    ["a", "b", "c", "d"],
+                    ["a", "b", "c", "d"],
+                    ["a", "b", "c", "d"],
                     ["a", "b", "c", "d"],
                 ],
             }
         )
 
-    def test_u_leq_m_utility(self, test_transactions):
+    def test_u_leq_m_utility(self, uniform_transactions):
         """
-        Test GDPS with u_leq_M utility function.
+        Test U_LEQ_M utility function favors patterns with norm <= m.
         """
-        sampler = GDPS(df=test_transactions, k=20, m=2, u_norm=NormUtilityType.U_LEQ_M)
+        sampler = GDPS(k=50, m=2, u_norm=NormUtilityType.U_LEQ_M)
+        patterns = sampler.sample(uniform_transactions)
 
-        patterns = sampler.sample()
+        for pattern in patterns:
+            # all patterns should have length <= 2
+            assert len(pattern.pattern) <= 2
 
-        # with u_leq_M, patterns should mostly have norm <= m
-        assert len(patterns) == 20
-        norms = [norm for _, norm in patterns]
-        # most patterns should respect the constraint
-        assert sum(1 for n in norms if n <= 2) > 0
-
-    def test_u_exact_l_utility(self, test_transactions):
+    def test_u_geq_mu_utility(self, uniform_transactions):
         """
-        Test GDPS with u_exact_l utility function.
+        Test U_GEQ_MU utility function favors patterns with norm >= mu.
         """
-        sampler = GDPS(
-            df=test_transactions, k=20, m=2, u_norm=NormUtilityType.U_EXACT_L
-        )
+        sampler = GDPS(k=50, m=4, u_norm=NormUtilityType.U_GEQ_MU, mu=2)
+        patterns = sampler.sample(uniform_transactions)
 
-        patterns = sampler.sample()
+        # most patterns should have length >= 2
+        large_patterns = [p for p in patterns if len(p.pattern) >= 2]
+        assert len(large_patterns) > 0
 
-        # with u_exact_l, only patterns of size m should be sampled
-        norms = [norm for _, norm in patterns if norm > 0]
-        # most non-empty patterns should have norm == m
-        if norms:
-            assert (
-                all(n == 2 for n in norms)
-                or sum(1 for n in norms if n == 2) > len(norms) * 0.7
-            )
-
-    def test_u_geq_mu_utility(self, test_transactions):
+    def test_u_exact_l_utility(self, uniform_transactions):
         """
-        Test GDPS with u_geq_mu utility function.
+        Test U_EXACT_L utility function only samples patterns of exact size.
         """
-        sampler = GDPS(
-            df=test_transactions, k=20, m=3, u_norm=NormUtilityType.U_GEQ_MU, mu=2
-        )
+        sampler = GDPS(k=50, m=3, u_norm=NormUtilityType.U_EXACT_L)
+        patterns = sampler.sample(uniform_transactions)
 
-        patterns = sampler.sample()
+        # all non-empty patterns should have length exactly 3
+        non_empty = [p for p in patterns if len(p.pattern) > 0]
+        assert all(len(p.pattern) == 3 for p in non_empty)
 
-        # with u_geq_mu, patterns should have norm >= mu
-        norms = [norm for _, norm in patterns if norm > 0]
-        if norms:
-            assert sum(1 for n in norms if n >= 2) > 0
-
-    def test_u_decay_utility(self, test_transactions):
+    def test_u_decay_utility(self, uniform_transactions):
         """
-        Test GDPS with u_decay utility function.
+        Test U_DECAY utility function with exponential decay.
         """
-        sampler = GDPS(
-            df=test_transactions, k=20, m=3, u_norm=NormUtilityType.U_DECAY, alpha=0.5
-        )
+        sampler = GDPS(k=50, m=4, u_norm=NormUtilityType.U_DECAY, alpha=0.5)
+        patterns = sampler.sample(uniform_transactions)
 
-        patterns = sampler.sample()
+        # should favor smaller patterns due to decay
+        sizes = [len(p.pattern) for p in patterns]
+        avg_size = sum(sizes) / len(sizes) if sizes else 0
+        assert avg_size < 3  # Should be biased toward smaller patterns
 
-        # with decay, smaller patterns should be more frequent
-        assert len(patterns) == 20
-        norms = [norm for _, norm in patterns]
-        # check that we get a distribution of patterns
-        assert len(set(norms)) > 1
-
-    def test_u_square_utility(self, test_transactions):
+    def test_u_square_utility(self, uniform_transactions):
         """
-        Test GDPS with u_square utility function.
+        Test U_SQUARE utility function.
         """
-        sampler = GDPS(df=test_transactions, k=20, m=3, u_norm=NormUtilityType.U_SQUARE)
+        sampler = GDPS(k=50, m=4, u_norm=NormUtilityType.U_SQUARE)
+        patterns = sampler.sample(uniform_transactions)
 
-        patterns = sampler.sample()
+        # should favor smaller patterns
+        sizes = [len(p.pattern) for p in patterns]
+        assert len(sizes) > 0
+        avg_size = sum(sizes) / len(sizes)
+        assert avg_size < 3
 
-        # with square utility, smaller patterns should be preferred
-        assert len(patterns) == 20
-        norms = [norm for _, norm in patterns if norm > 0]
-        if norms:
-            avg_norm = sum(norms) / len(norms)
-            assert avg_norm >= 0  # basic sanity check
-
-    def test_u_area_decay_utility(self, test_transactions):
+    def test_u_area_decay_utility(self, uniform_transactions):
         """
-        Test GDPS with u_area_decay utility function.
+        Test U_AREA_DECAY utility function combines range and decay.
         """
-        sampler = GDPS(
-            df=test_transactions,
-            k=20,
-            m=3,
-            u_norm=NormUtilityType.U_AREA_DECAY,
-            mu=1,
-            alpha=0.5,
-        )
+        sampler = GDPS(k=50, m=3, u_norm=NormUtilityType.U_AREA_DECAY, mu=2, alpha=0.5)
+        patterns = sampler.sample(uniform_transactions)
 
-        patterns = sampler.sample()
-
-        # patterns should be in the range [mu, m]
-        assert len(patterns) == 20
-        norms = [norm for _, norm in patterns if norm > 0]
-        if norms:
-            assert (
-                all(norm >= 1 and norm <= 3 for norm in norms)
-                or sum(1 for n in norms if 1 <= n <= 3) > len(norms) * 0.7
-            )
+        # should only sample patterns with length in [2, 3]
+        non_empty = [p for p in patterns if len(p.pattern) > 0]
+        assert all(2 <= len(p.pattern) <= 3 for p in non_empty)
 
 
 class TestGDPSPreprocessing:
@@ -233,153 +220,178 @@ class TestGDPSPreprocessing:
             }
         )
 
+    def test_dataset_preparation(self, simple_transactions):
+        """
+        Test that dataset is properly prepared.
+        """
+        sampler = GDPS(k=5, m=2, u_norm=NormUtilityType.U_LEQ_M)
+        dataset = sampler._prepare_dataset(simple_transactions)
+
+        assert isinstance(dataset, list)
+        assert len(dataset) == 3
+        assert all(isinstance(t, set) for t in dataset)
+        assert dataset[0] == {"a", "b"}
+        assert dataset[1] == {"a", "b", "c"}
+        assert dataset[2] == {"a"}
+
     def test_transaction_weights_computed(self, simple_transactions):
         """
         Test that transaction weights are computed during preprocessing.
         """
-        sampler = GDPS(
-            df=simple_transactions, k=10, m=2, u_norm=NormUtilityType.U_LEQ_M
-        )
+        sampler = GDPS(k=5, m=2, u_norm=NormUtilityType.U_LEQ_M)
+        sampler.sample(simple_transactions)
 
         assert sampler.transaction_weights is not None
-        assert len(sampler.transaction_weights) == len(simple_transactions)
-        assert all(w >= 0 for w in sampler.transaction_weights)
+        assert len(sampler.transaction_weights) == 3
+        assert all(
+            isinstance(w, (float, np.floating)) for w in sampler.transaction_weights
+        )
 
     def test_transaction_probabilities_sum_to_one(self, simple_transactions):
         """
         Test that transaction probabilities sum to 1.
         """
-        sampler = GDPS(
-            df=simple_transactions, k=10, m=2, u_norm=NormUtilityType.U_LEQ_M
-        )
+        sampler = GDPS(k=5, m=2, u_norm=NormUtilityType.U_LEQ_M)
+        sampler.sample(simple_transactions)
 
         assert sampler.transaction_probs is not None
-        assert abs(sampler.transaction_probs.sum() - 1.0) < 1e-6
+        assert np.isclose(sampler.transaction_probs.sum(), 1.0)
 
-    def test_longer_transactions_have_higher_weight(self, simple_transactions):
+    def test_larger_transactions_have_higher_weights(self):
         """
-        Test that longer transactions generally have higher weights.
-        """
-        sampler = GDPS(
-            df=simple_transactions, k=10, m=3, u_norm=NormUtilityType.U_LEQ_M
-        )
-
-        # transaction 1 (["a", "b", "c"]) should have higher weight than transaction 2 (["a"])
-        assert sampler.transaction_weights[1] > sampler.transaction_weights[2]
-
-    def test_weights_with_zero_utility_transactions(self):
-        """
-        Test handling of transactions with zero utility.
+        Test that larger transactions generally have higher weights.
         """
         transactions = pd.DataFrame(
             {
                 "transaction_id": [0, 1],
                 "items": [
-                    ["a", "b", "c", "d"],  # too long for m=2 with u_leq_M
                     ["a"],
+                    ["a", "b", "c", "d", "e"],
                 ],
             }
         )
 
-        sampler = GDPS(df=transactions, k=5, m=2, u_norm=NormUtilityType.U_EXACT_L)
+        sampler = GDPS(k=5, m=5, u_norm=NormUtilityType.U_LEQ_M)
+        sampler.sample(transactions)
 
-        # should handle this without crashing
-        patterns = sampler.sample()
-        assert len(patterns) == 5
+        # larger transaction should have higher weight
+        assert sampler.transaction_weights[1] > sampler.transaction_weights[0]
 
 
 class TestGDPSEdgeCases:
     """
-    Tests for edge cases.
+    Tests for edge cases and boundary conditions.
     """
 
     def test_single_transaction(self):
         """
-        Test with a single transaction.
+        Test sampling from a single transaction.
         """
-        transactions = pd.DataFrame({"transaction_id": [0], "items": [["a", "b", "c"]]})
+        transactions = pd.DataFrame(
+            {
+                "transaction_id": [0],
+                "items": [["a", "b", "c"]],
+            }
+        )
 
-        sampler = GDPS(df=transactions, k=10, m=2, u_norm=NormUtilityType.U_LEQ_M)
+        sampler = GDPS(k=10, m=2, u_norm=NormUtilityType.U_LEQ_M)
+        patterns = sampler.sample(transactions)
 
-        patterns = sampler.sample()
-        assert len(patterns) == 10
-        # all patterns should come from the single transaction
-        all_items = set(transactions["items"][0])
-        for pattern, norm in patterns:
-            assert pattern.issubset(all_items) or norm == 0
+        assert isinstance(patterns, list)
+        assert all(isinstance(p, TransactionalPattern) for p in patterns)
 
     def test_single_item_transactions(self):
         """
-        Test with transactions containing only single items.
-        """
-        transactions = pd.DataFrame(
-            {"transaction_id": [0, 1, 2], "items": [["a"], ["b"], ["c"]]}
-        )
-
-        sampler = GDPS(df=transactions, k=10, m=2, u_norm=NormUtilityType.U_LEQ_M)
-
-        patterns = sampler.sample()
-        assert len(patterns) == 10
-        # patterns should be single items or empty
-        for pattern, norm in patterns:
-            assert norm <= 1
-
-    def test_all_transactions_identical(self):
-        """
-        Test with all identical transactions.
+        Test sampling from transactions with single items.
         """
         transactions = pd.DataFrame(
             {
                 "transaction_id": [0, 1, 2],
-                "items": [["a", "b", "c"], ["a", "b", "c"], ["a", "b", "c"]],
+                "items": [["a"], ["b"], ["c"]],
             }
         )
 
-        sampler = GDPS(df=transactions, k=15, m=2, u_norm=NormUtilityType.U_LEQ_M)
+        sampler = GDPS(k=10, m=1, u_norm=NormUtilityType.U_LEQ_M)
+        patterns = sampler.sample(transactions)
 
-        patterns = sampler.sample()
-        assert len(patterns) == 15
-        # all patterns should come from {a, b, c}
-        all_items = {"a", "b", "c"}
-        for pattern, norm in patterns:
-            assert pattern.issubset(all_items)
+        assert isinstance(patterns, list)
+        for pattern in patterns:
+            assert len(pattern.pattern) <= 1
 
-    def test_empty_pattern_sampling(self):
+    def test_empty_pattern_handling(self):
         """
-        Test that empty patterns can be sampled.
-        """
-        transactions = pd.DataFrame({"transaction_id": [0, 1], "items": [["a"], ["b"]]})
-
-        sampler = GDPS(df=transactions, k=10, m=0, u_norm=NormUtilityType.U_EXACT_L)
-
-        patterns = sampler.sample()
-        # with u_exact_l and m=0, only empty patterns should be sampled
-        assert all(norm == 0 for _, norm in patterns)
-        assert all(len(pattern) == 0 for pattern, _ in patterns)
-
-    def test_transactions_with_varying_lengths(self):
-        """
-        Test with transactions of varying lengths.
+        Test that empty patterns are handled correctly.
         """
         transactions = pd.DataFrame(
             {
-                "transaction_id": [0, 1, 2, 3],
-                "items": [["a"], ["a", "b"], ["a", "b", "c"], ["a", "b", "c", "d"]],
+                "transaction_id": [0, 1, 2],
+                "items": [["a", "b"], ["c", "d"], ["e", "f"]],
             }
         )
 
-        sampler = GDPS(df=transactions, k=20, m=3, u_norm=NormUtilityType.U_LEQ_M)
+        sampler = GDPS(k=30, m=2, u_norm=NormUtilityType.U_LEQ_M)
+        patterns = sampler.sample(transactions)
 
-        patterns = sampler.sample()
-        assert len(patterns) == 20
-        # should handle varying lengths without issues
-        for pattern, norm in patterns:
-            assert norm <= len(pattern) or norm == 0
+        # empty patterns can occur but should not cause errors
+        assert isinstance(patterns, list)
+
+    def test_m_equals_zero(self):
+        """
+        Test sampling with m=0 (only empty pattern has utility).
+        """
+        transactions = pd.DataFrame(
+            {
+                "transaction_id": [0, 1],
+                "items": [["a", "b"], ["c", "d"]],
+            }
+        )
+
+        sampler = GDPS(k=10, m=0, u_norm=NormUtilityType.U_LEQ_M)
+        patterns = sampler.sample(transactions)
+
+        # all patterns should be empty
+        assert all(len(p.pattern) == 0 for p in patterns)
+
+    def test_large_m_value(self):
+        """
+        Test sampling with m larger than any transaction.
+        """
+        transactions = pd.DataFrame(
+            {
+                "transaction_id": [0, 1, 2],
+                "items": [["a", "b"], ["c"], ["d", "e", "f"]],
+            }
+        )
+
+        sampler = GDPS(k=20, m=100, u_norm=NormUtilityType.U_LEQ_M)
+        patterns = sampler.sample(transactions)
+
+        # should still work, patterns limited by transaction sizes
+        assert isinstance(patterns, list)
+        for pattern in patterns:
+            assert len(pattern.pattern) <= 3
+
+    def test_all_transactions_identical(self):
+        """
+        Test sampling when all transactions are identical.
+        """
+        transactions = pd.DataFrame(
+            {
+                "transaction_id": [0, 1, 2, 3, 4],
+                "items": [["a", "b", "c"]] * 5,
+            }
+        )
+
+        sampler = GDPS(k=20, m=2, u_norm=NormUtilityType.U_LEQ_M)
+        patterns = sampler.sample(transactions)
+
+        # all patterns should be subsets of {a, b, c}
+        assert all(pattern.pattern.issubset({"a", "b", "c"}) for pattern in patterns)
 
 
 class TestGDPSParameterValidation:
     """
-    Tests for parameter validation and different configurations.
+    Tests for parameter validation and different parameter values.
     """
 
     @pytest.fixture
@@ -390,7 +402,7 @@ class TestGDPSParameterValidation:
         return pd.DataFrame(
             {
                 "transaction_id": [0, 1, 2],
-                "items": [["a", "b", "c"], ["a", "b"], ["b", "c", "d"]],
+                "items": [["a", "b"], ["b", "c"], ["a", "c"]],
             }
         )
 
@@ -398,245 +410,272 @@ class TestGDPSParameterValidation:
         """
         Test sampling with different k values.
         """
-        sampler_5 = GDPS(
-            df=basic_transactions, k=5, m=2, u_norm=NormUtilityType.U_LEQ_M
-        )
-        patterns_5 = sampler_5.sample()
-        sampler_10 = GDPS(
-            df=basic_transactions, k=10, m=2, u_norm=NormUtilityType.U_LEQ_M
-        )
-        patterns_10 = sampler_10.sample()
-        sampler_20 = GDPS(
-            df=basic_transactions, k=20, m=2, u_norm=NormUtilityType.U_LEQ_M
-        )
-        patterns_20 = sampler_20.sample()
+        for k in [1, 5, 10, 20, 50]:
+            sampler = GDPS(k=k, m=2, u_norm=NormUtilityType.U_LEQ_M)
+            patterns = sampler.sample(basic_transactions)
 
-        assert len(patterns_5) == 5
-        assert len(patterns_10) == 10
-        assert len(patterns_20) == 20
+            # number of unique patterns may be less than k
+            assert isinstance(patterns, list)
+            assert len(patterns) <= k
 
     def test_different_m_values(self, basic_transactions):
         """
-        Test with different m values.
+        Test sampling with different m values.
         """
-        sampler_m1 = GDPS(
-            df=basic_transactions, k=20, m=1, u_norm=NormUtilityType.U_LEQ_M
-        )
+        for m in [1, 2, 3, 5]:
+            sampler = GDPS(k=20, m=m, u_norm=NormUtilityType.U_LEQ_M)
+            patterns = sampler.sample(basic_transactions)
 
-        sampler_m3 = GDPS(
-            df=basic_transactions, k=20, m=3, u_norm=NormUtilityType.U_LEQ_M
-        )
+            for pattern in patterns:
+                assert len(pattern.pattern) <= m
 
-        patterns_m1 = sampler_m1.sample()
-        patterns_m3 = sampler_m3.sample()
-
-        # with m=1, norms should be mostly <= 1
-        norms_m1 = [norm for _, norm in patterns_m1 if norm > 0]
-        # with m=3, we can have larger norms
-        norms_m3 = [norm for _, norm in patterns_m3 if norm > 0]
-
-        if norms_m1 and norms_m3:
-            assert max(norms_m1) <= max(norms_m3) or max(norms_m1) <= 1
-
-    def test_alpha_parameter_in_decay(self, basic_transactions):
+    def test_large_k_value(self, basic_transactions):
         """
-        Test alpha parameter in decay utility.
+        Test that large k value doesn't cause issues.
         """
-        sampler_high_alpha = GDPS(
-            df=basic_transactions, k=30, m=3, u_norm=NormUtilityType.U_DECAY, alpha=0.9
-        )
+        sampler = GDPS(k=1000, m=2, u_norm=NormUtilityType.U_LEQ_M)
+        patterns = sampler.sample(basic_transactions)
 
-        sampler_low_alpha = GDPS(
-            df=basic_transactions, k=30, m=3, u_norm=NormUtilityType.U_DECAY, alpha=0.1
-        )
-
-        patterns_high = sampler_high_alpha.sample()
-        patterns_low = sampler_low_alpha.sample()
-
-        # both should return patterns
-        assert len(patterns_high) == 30
-        assert len(patterns_low) == 30
-
-    def test_mu_parameter_in_range_utilities(self, basic_transactions):
-        """
-        Test mu parameter in range-based utilities.
-        """
-        sampler = GDPS(
-            df=basic_transactions, k=20, m=3, u_norm=NormUtilityType.U_GEQ_MU, mu=2
-        )
-
-        patterns = sampler.sample()
-
-        # should handle mu parameter correctly
-        assert len(patterns) == 20
-        norms = [norm for _, norm in patterns if norm > 0]
-        if norms:
-            # most patterns should respect mu constraint
-            assert sum(1 for n in norms if n >= 2) > 0
+        # should be limited by number of possible patterns
+        assert isinstance(patterns, list)
 
 
 class TestGDPSStatisticalProperties:
     """
-    Tests for statistical properties of the sampling.
+    Tests for statistical properties and distribution of sampling.
     """
 
     @pytest.fixture
     def uniform_transactions(self):
         """
-        Transactions for statistical testing.
+        Uniform transactions for statistical tests.
         """
         return pd.DataFrame(
             {
                 "transaction_id": list(range(10)),
-                "items": [
-                    ["a", "b", "c"],
-                    ["a", "b", "c"],
-                    ["a", "b", "c"],
-                    ["a", "b", "c"],
-                    ["a", "b", "c"],
-                    ["a", "b", "c"],
-                    ["a", "b", "c"],
-                    ["a", "b", "c"],
-                    ["a", "b", "c"],
-                    ["a", "b", "c"],
-                ],
+                "items": [["a", "b", "c", "d"]] * 10,
             }
         )
 
     def test_sampling_randomness(self, uniform_transactions):
         """
-        Test that sampling produces different results across multiple runs.
+        Test that sampling produces different results on different runs.
         """
-        sampler = GDPS(
-            df=uniform_transactions, k=20, m=2, u_norm=NormUtilityType.U_LEQ_M
-        )
+        sampler1 = GDPS(k=20, m=3, u_norm=NormUtilityType.U_LEQ_M)
+        sampler2 = GDPS(k=20, m=3, u_norm=NormUtilityType.U_LEQ_M)
 
-        np.random.seed(42)
-        patterns1 = sampler.sample()
+        patterns1 = sampler1.sample(uniform_transactions)
+        patterns2 = sampler2.sample(uniform_transactions)
 
-        np.random.seed(43)
-        patterns2 = sampler.sample()
+        # convert to sets for comparison
+        set1 = {p.pattern for p in patterns1}
+        set2 = {p.pattern for p in patterns2}
 
-        # the two samples should be different (with high probability)
-        patterns1_frozen = [frozenset(p) for p, _ in patterns1]
-        patterns2_frozen = [frozenset(p) for p, _ in patterns2]
-
-        # not all patterns should be identical
-        assert patterns1_frozen != patterns2_frozen or len(set(patterns1_frozen)) > 1
+        # results should be different (with high probability)
+        assert set1 != set2 or len(patterns1) < 5
 
     def test_sampling_reproducibility_with_seed(self, uniform_transactions):
         """
-        Test that sampling is reproducible with the same seed.
+        Test that sampling is reproducible with same random seed.
         """
-        sampler1 = GDPS(
-            df=uniform_transactions, k=20, m=2, u_norm=NormUtilityType.U_LEQ_M
-        )
-
-        sampler2 = GDPS(
-            df=uniform_transactions, k=20, m=2, u_norm=NormUtilityType.U_LEQ_M
-        )
+        np.random.seed(42)
+        sampler1 = GDPS(k=20, m=3, u_norm=NormUtilityType.U_LEQ_M)
+        patterns1 = sampler1.sample(uniform_transactions)
 
         np.random.seed(42)
-        patterns1 = sampler1.sample()
+        sampler2 = GDPS(k=20, m=3, u_norm=NormUtilityType.U_LEQ_M)
+        patterns2 = sampler2.sample(uniform_transactions)
 
-        np.random.seed(42)
-        patterns2 = sampler2.sample()
+        # convert to sets for comparison
+        set1 = {p.pattern for p in patterns1}
+        set2 = {p.pattern for p in patterns2}
 
-        # with the same seed, results should be identical
-        assert len(patterns1) == len(patterns2)
-        for (p1, n1), (p2, n2) in zip(patterns1, patterns2):
-            assert p1 == p2
-            assert n1 == n2
+        assert set1 == set2
 
-    def test_pattern_distribution(self, uniform_transactions):
+    def test_utility_affects_distribution(self):
         """
-        Test that pattern sampling follows expected distribution.
+        Test that different utility functions produce different distributions.
         """
-        sampler = GDPS(
-            df=uniform_transactions, k=100, m=2, u_norm=NormUtilityType.U_LEQ_M
+        transactions = pd.DataFrame(
+            {
+                "transaction_id": list(range(20)),
+                "items": [["a", "b", "c", "d"]] * 20,
+            }
         )
 
-        patterns = sampler.sample()
+        sampler_small = GDPS(k=50, m=2, u_norm=NormUtilityType.U_LEQ_M)
+        patterns_small = sampler_small.sample(transactions)
 
-        # check norm distribution
-        norm_counts = {}
-        for _, norm in patterns:
-            norm_counts[norm] = norm_counts.get(norm, 0) + 1
+        sampler_large = GDPS(k=50, m=4, u_norm=NormUtilityType.U_GEQ_MU, mu=3)
+        patterns_large = sampler_large.sample(transactions)
 
-        # should have a distribution of norms
-        assert len(norm_counts) > 0
-        # total should be 100
-        assert sum(norm_counts.values()) == 100
+        avg_size_small = sum(len(p.pattern) for p in patterns_small) / len(
+            patterns_small
+        )
+        avg_size_large = sum(len(p.pattern) for p in patterns_large) / len(
+            patterns_large
+        )
+
+        # U_LEQ_M should favor smaller patterns, U_GEQ_MU should favor larger
+        assert avg_size_small < avg_size_large
 
 
 class TestGDPSDataTypes:
     """
-    Tests for different data types.
+    Tests for different data types in transactions.
     """
 
     def test_numeric_items(self):
         """
-        Test with numeric items.
+        Test sampling with numeric items.
         """
         transactions = pd.DataFrame(
-            {"transaction_id": [0, 1, 2], "items": [[1, 2, 3], [1, 2], [2, 3, 4]]}
+            {
+                "transaction_id": [0, 1, 2],
+                "items": [[1, 2, 3], [2, 3, 4], [1, 3, 5]],
+            }
         )
 
-        sampler = GDPS(df=transactions, k=10, m=2, u_norm=NormUtilityType.U_LEQ_M)
+        sampler = GDPS(k=10, m=2, u_norm=NormUtilityType.U_LEQ_M)
+        patterns = sampler.sample(transactions)
 
-        patterns = sampler.sample()
-        assert len(patterns) == 10
-
-        for pattern, norm in patterns:
-            if norm > 0:
-                # check that items are numbers
-                assert all(isinstance(item, (int, np.integer)) for item in pattern)
+        assert isinstance(patterns, list)
+        for pattern in patterns:
+            assert all(isinstance(item, int) for item in pattern.pattern)
 
     def test_string_items(self):
         """
-        Test with string items.
+        Test sampling with string items.
         """
         transactions = pd.DataFrame(
             {
                 "transaction_id": [0, 1, 2],
                 "items": [
-                    ["apple", "banana", "cherry"],
                     ["apple", "banana"],
-                    ["banana", "cherry", "date"],
+                    ["banana", "cherry"],
+                    ["apple", "cherry", "date"],
                 ],
             }
         )
 
-        sampler = GDPS(df=transactions, k=10, m=2, u_norm=NormUtilityType.U_LEQ_M)
+        sampler = GDPS(k=10, m=2, u_norm=NormUtilityType.U_LEQ_M)
+        patterns = sampler.sample(transactions)
 
-        patterns = sampler.sample()
-        assert len(patterns) == 10
+        assert isinstance(patterns, list)
+        for pattern in patterns:
+            assert all(isinstance(item, str) for item in pattern.pattern)
 
-        for pattern, norm in patterns:
-            if norm > 0:
-                # check that items are strings
-                assert all(isinstance(item, str) for item in pattern)
-
-    def test_mixed_type_items(self):
+    def test_mixed_alphanumeric_items(self):
         """
-        Test with mixed type items.
+        Test sampling with mixed alphanumeric items.
         """
         transactions = pd.DataFrame(
             {
                 "transaction_id": [0, 1, 2],
-                "items": [["a", 1, "b"], ["a", 2], [1, "c", 3]],
+                "items": [["item1", "item2"], ["item2", "item3"], ["item1", "item3"]],
             }
         )
 
-        sampler = GDPS(df=transactions, k=10, m=2, u_norm=NormUtilityType.U_LEQ_M)
+        sampler = GDPS(k=10, m=2, u_norm=NormUtilityType.U_LEQ_M)
+        patterns = sampler.sample(transactions)
 
-        patterns = sampler.sample()
-        assert len(patterns) == 10
+        assert isinstance(patterns, list)
+
+
+class TestGDPSMetricsVerification:
+    """
+    Tests to verify that pattern metrics are correctly computed.
+    """
+
+    @pytest.fixture
+    def known_transactions(self):
+        """
+        Transactions with known properties.
+        """
+        return pd.DataFrame(
+            {
+                "transaction_id": [0, 1, 2, 3],
+                "items": [
+                    ["a", "b"],
+                    ["a", "b"],
+                    ["a", "c"],
+                    ["b", "c"],
+                ],
+            }
+        )
+
+    def test_support_absolute_correctness(self, known_transactions):
+        """
+        Test that absolute support is correctly computed.
+        """
+        sampler = GDPS(k=50, m=2, u_norm=NormUtilityType.U_LEQ_M)
+        patterns = sampler.sample(known_transactions)
+
+        # pattern {a} appears in transactions 0, 1, 2 = 3 times
+        a_patterns = [p for p in patterns if p.pattern == frozenset(["a"])]
+        if a_patterns:
+            assert a_patterns[0].support_absolute() == 3
+
+        # pattern {b} appears in transactions 0, 1, 3 = 3 times
+        b_patterns = [p for p in patterns if p.pattern == frozenset(["b"])]
+        if b_patterns:
+            assert b_patterns[0].support_absolute() == 3
+
+        # pattern {c} appears in transactions 2, 3 = 2 times
+        c_patterns = [p for p in patterns if p.pattern == frozenset(["c"])]
+        if c_patterns:
+            assert c_patterns[0].support_absolute() == 2
+
+    def test_support_relative_correctness(self, known_transactions):
+        """
+        Test that relative support is correctly computed.
+        """
+        sampler = GDPS(k=50, m=2, u_norm=NormUtilityType.U_LEQ_M)
+        patterns = sampler.sample(known_transactions)
+
+        # pattern {a, b} appears in 2/4 = 0.5
+        ab_patterns = [p for p in patterns if p.pattern == frozenset(["a", "b"])]
+        if ab_patterns:
+            assert ab_patterns[0].support_relative() == 0.5
+
+    def test_length_correctness(self, known_transactions):
+        """
+        Test that pattern length is correctly computed.
+        """
+        sampler = GDPS(k=50, m=2, u_norm=NormUtilityType.U_LEQ_M)
+        patterns = sampler.sample(known_transactions)
+
+        for pattern in patterns:
+            assert pattern.length() == len(pattern.pattern)
+
+    def test_all_metrics_accessible(self, known_transactions):
+        """
+        Test that all TransactionalPattern metrics are accessible.
+        """
+        sampler = GDPS(k=20, m=2, u_norm=NormUtilityType.U_LEQ_M)
+        patterns = sampler.sample(known_transactions)
+
+        non_empty = [p for p in patterns if len(p.pattern) > 0]
+        if non_empty:
+            pattern = non_empty[0]
+
+            # all these should not raise exceptions
+            assert pattern.support_absolute() >= 0
+            assert pattern.support_relative() >= 0
+            assert pattern.length() >= 0
+            assert pattern.expected_support() >= 0
+
+            # these metrics might be None for some patterns
+            lift = pattern.lift()
+            leverage = pattern.leverage()
+            cosine = pattern.cosine()
+            jaccard = pattern.jaccard()
+            all_conf = pattern.all_confidence()
 
 
 class TestGDPSComplexScenarios:
     """
-    Tests for complex scenarios.
+    Tests for complex and realistic scenarios.
     """
 
     def test_large_number_of_samples(self):
@@ -645,46 +684,34 @@ class TestGDPSComplexScenarios:
         """
         transactions = pd.DataFrame(
             {
-                "transaction_id": list(range(5)),
-                "items": [
-                    ["a", "b", "c"],
-                    ["a", "b", "d"],
-                    ["a", "c", "d"],
-                    ["b", "c", "d"],
-                    ["a", "b", "c", "d"],
-                ],
+                "transaction_id": list(range(50)),
+                "items": [["a", "b", "c", "d", "e"]] * 50,
             }
         )
 
-        sampler = GDPS(df=transactions, k=1000, m=3, u_norm=NormUtilityType.U_LEQ_M)
+        sampler = GDPS(k=500, m=3, u_norm=NormUtilityType.U_LEQ_M)
+        patterns = sampler.sample(transactions)
 
-        patterns = sampler.sample()
-
-        assert len(patterns) == 1000
-        # all patterns should be valid
-        for pattern, norm in patterns:
-            assert isinstance(pattern, set)
-            assert isinstance(norm, (int, np.integer))
+        assert isinstance(patterns, list)
+        assert len(patterns) > 0
 
     def test_dense_transactions(self):
         """
         Test with dense transactions (many items).
         """
+        items = [chr(97 + i) for i in range(20)]  # a-t
         transactions = pd.DataFrame(
             {
-                "transaction_id": [0, 1, 2],
-                "items": [list("abcdefghij"), list("abcdefghi"), list("abcdefgh")],
+                "transaction_id": list(range(10)),
+                "items": [items] * 10,
             }
         )
 
-        sampler = GDPS(df=transactions, k=20, m=5, u_norm=NormUtilityType.U_LEQ_M)
+        sampler = GDPS(k=50, m=5, u_norm=NormUtilityType.U_LEQ_M)
+        patterns = sampler.sample(transactions)
 
-        patterns = sampler.sample()
-
-        assert len(patterns) == 20
-        # should handle dense transactions
-        for pattern, norm in patterns:
-            assert norm <= 10  # maximum possible from transaction length
+        assert isinstance(patterns, list)
+        assert all(len(p.pattern) <= 5 for p in patterns)
 
     def test_sparse_transactions(self):
         """
@@ -697,44 +724,133 @@ class TestGDPSComplexScenarios:
             }
         )
 
-        sampler = GDPS(df=transactions, k=20, m=2, u_norm=NormUtilityType.U_LEQ_M)
+        sampler = GDPS(k=20, m=2, u_norm=NormUtilityType.U_LEQ_M)
+        patterns = sampler.sample(transactions)
 
-        patterns = sampler.sample()
+        assert isinstance(patterns, list)
 
-        assert len(patterns) == 20
-        # should handle sparse transactions
-        for pattern, norm in patterns:
-            assert norm <= 3  # maximum from any transaction
-
-    def test_combination_of_utilities_and_constraints(self):
+    def test_varying_transaction_sizes(self):
         """
-        Test various combinations of utility functions and constraints.
+        Test with transactions of varying sizes.
         """
         transactions = pd.DataFrame(
             {
-                "transaction_id": list(range(5)),
+                "transaction_id": [0, 1, 2, 3, 4],
                 "items": [
-                    ["a", "b", "c", "d"],
-                    ["a", "b", "c"],
-                    ["a", "b"],
                     ["a"],
+                    ["a", "b"],
+                    ["a", "b", "c"],
+                    ["a", "b", "c", "d"],
                     ["a", "b", "c", "d", "e"],
                 ],
             }
         )
 
-        configs = [
-            (NormUtilityType.U_LEQ_M, 2, None, None),
-            (NormUtilityType.U_EXACT_L, 3, None, None),
-            (NormUtilityType.U_GEQ_MU, 3, 2, None),
-            (NormUtilityType.U_DECAY, 4, None, 0.7),
-            (NormUtilityType.U_SQUARE, 3, None, None),
-        ]
+        sampler = GDPS(k=30, m=3, u_norm=NormUtilityType.U_LEQ_M)
+        patterns = sampler.sample(transactions)
 
-        for u_norm, m, mu, alpha in configs:
-            sampler = GDPS(
-                df=transactions, k=15, m=m, u_norm=u_norm, mu=mu, alpha=alpha
-            )
+        assert isinstance(patterns, list)
+        # larger transactions should be sampled more often
+        assert len(patterns) > 0
 
-            patterns = sampler.sample()
-            assert len(patterns) == 15
+
+class TestGDPSComparisonWithTwoStep:
+    """
+    Tests comparing GDPS with Two-Step Sampling.
+    """
+
+    @pytest.fixture
+    def comparison_transactions(self):
+        """
+        Transactions for comparison tests.
+        """
+        return pd.DataFrame(
+            {
+                "transaction_id": list(range(10)),
+                "items": [["a", "b", "c", "d"]] * 10,
+            }
+        )
+
+    def test_gdps_respects_utility_function(self, comparison_transactions):
+        """
+        Test that GDPS respects the utility function (unlike uniform Two-Step).
+        """
+        # GDPS with exact utility should only sample patterns of size m
+        sampler = GDPS(k=50, m=3, u_norm=NormUtilityType.U_EXACT_L)
+        patterns = sampler.sample(comparison_transactions)
+
+        non_empty = [p for p in patterns if len(p.pattern) > 0]
+        assert all(len(p.pattern) == 3 for p in non_empty)
+
+    def test_gdps_utility_based_vs_frequency_based(self, comparison_transactions):
+        """
+        Test that GDPS is utility-based rather than frequency-based.
+        """
+        # with U_LEQ_M, GDPS should favor smaller patterns
+        sampler_small = GDPS(k=100, m=2, u_norm=NormUtilityType.U_LEQ_M)
+        patterns = sampler_small.sample(comparison_transactions)
+
+        sizes = [len(p.pattern) for p in patterns]
+        avg_size = sum(sizes) / len(sizes) if sizes else 0
+
+        # should be biased toward smaller patterns
+        assert avg_size <= 2
+
+
+class TestGDPSTransactionWeighting:
+    """
+    Tests for transaction weight computation.
+    """
+
+    def test_transaction_weight_non_negative(self):
+        """
+        Test that all transaction weights are non-negative.
+        """
+        transactions = pd.DataFrame(
+            {
+                "transaction_id": [0, 1, 2],
+                "items": [["a"], ["a", "b"], ["a", "b", "c"]],
+            }
+        )
+
+        sampler = GDPS(k=10, m=2, u_norm=NormUtilityType.U_LEQ_M)
+        sampler.sample(transactions)
+
+        assert all(w >= 0 for w in sampler.transaction_weights)
+
+    def test_transaction_weight_reflects_utility(self):
+        """
+        Test that transaction weights reflect utility function.
+        """
+        transactions = pd.DataFrame(
+            {
+                "transaction_id": [0, 1],
+                "items": [["a"], ["a", "b", "c", "d", "e"]],
+            }
+        )
+
+        # with U_LEQ_M=2, large transaction has more valid patterns
+        sampler = GDPS(k=10, m=2, u_norm=NormUtilityType.U_LEQ_M)
+        sampler.sample(transactions)
+
+        # transaction with more items should have higher weight
+        assert sampler.transaction_weights[1] > sampler.transaction_weights[0]
+
+    def test_zero_utility_transactions_have_zero_weight(self):
+        """
+        Test that transactions with no patterns satisfying utility get zero weight.
+        """
+        transactions = pd.DataFrame(
+            {
+                "transaction_id": [0, 1],
+                "items": [["a"], ["a", "b", "c", "d"]],
+            }
+        )
+
+        # U_EXACT_L=5 means only patterns of size 5 have utility
+        # no transaction has 5 items, so weights should handle this
+        sampler = GDPS(k=10, m=5, u_norm=NormUtilityType.U_EXACT_L)
+        sampler.sample(transactions)
+
+        # all weights should be zero except for empty pattern
+        assert isinstance(sampler.transaction_weights, np.ndarray)

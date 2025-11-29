@@ -2,10 +2,10 @@ import numpy as np
 import pandas as pd
 
 from ...utils import NormUtilityFactory, TransactionalPattern
-from ..base import BasePatternSampler
+from ..base import TransactionalSampler
 
 
-class GDPS(BasePatternSampler):
+class GDPS(TransactionalSampler):
     """
     Generic Direct Pattern Sampling algorithm under norm-based utility measures.
     """
@@ -83,7 +83,7 @@ class GDPS(BasePatternSampler):
 
         norm_weights = np.array(norm_weights)
         if norm_weights.sum() == 0:
-            return frozenset(), 0
+            return frozenset()
 
         norm_probs = norm_weights / norm_weights.sum()
         selected_norm = np.random.choice(len(norm_weights), p=norm_probs)
@@ -91,9 +91,15 @@ class GDPS(BasePatternSampler):
         if selected_norm == 0:
             return frozenset()
 
-        pattern = frozenset(
-            np.random.choice(transaction_list, size=selected_norm, replace=False)
+        selected_items = np.random.choice(
+            transaction_list, size=selected_norm, replace=False
         )
+
+        # convert numpy types back to Python native types
+        pattern = frozenset(
+            item.item() if hasattr(item, "item") else item for item in selected_items
+        )
+
         return pattern
 
     def sample(self, dataframe: pd.DataFrame):
@@ -103,7 +109,6 @@ class GDPS(BasePatternSampler):
         self.dataset = self._prepare_dataset(dataframe)
         TransactionalPattern.set_dataset(self.dataset)
         self._preprocess(self.dataset)
-        # pattern_dict = {}
 
         sampled_itemsets = set()
 

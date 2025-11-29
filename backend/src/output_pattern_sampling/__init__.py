@@ -1,10 +1,11 @@
-from .base import BasePatternSampler
+from .base import Sampler, SequentialSampler, TransactionalSampler
 from .sequential import CSSampling
-from .transactional import GDPS, TwoStepSampling
+from .transactional import GDPS
 
 __all__ = [
-    "BasePatternSampler",
     "CSSampling",
     "GDPS",
-    "TwoStepSampling",
+    "Sampler",
+    "SequentialSampler",
+    "TransactionalSampler",
 ]

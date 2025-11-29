@@ -142,7 +142,6 @@ async def transactional_mining_endpoint(request: TransactionalMiningRequest):
         pool = miner.get_patterns_dataframe()
         statistics = miner.get_statistics()
 
-        print("pass first")
         output_path = put_file_json(
             pool,
             minio_client,
@@ -152,7 +151,6 @@ async def transactional_mining_endpoint(request: TransactionalMiningRequest):
         )
 
         sample_records = dataframe_to_json_records(pool.head(10))
-        print("pass second")
 
         return TransactionalMiningResponse(
             success=True,

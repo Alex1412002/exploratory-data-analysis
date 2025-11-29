@@ -1,8 +1,7 @@
 from collections import defaultdict
 from itertools import combinations
 
-from ...api.error_codes import TransactionalMiningExecutionError
-from ..base import Pattern, TransactionalFrequentPatternMinerBase
+from ..base import TransactionalMiner
 
 
 class FPNode:
@@ -110,154 +109,168 @@ class FPTree:
         return items
 
 
-class FPGrowthMiner(TransactionalFrequentPatternMinerBase):
+class FPGrowthMiner(TransactionalMiner):
     """
-    FP-Growth algorithm implementation for transactional patterns.
+    FP-Growth algorithm implementation for frequent itemset mining.
 
     FP-Growth uses a compact FP-tree structure and pattern growth approach
     to mine frequent itemsets without generating candidates.
     """
 
-    def __init__(self, min_support: float = 0.01, max_length: int = None):
+    def __init__(self, min_support: float, max_length: int = None):
         super().__init__(min_support)
         self.max_length = max_length
-        self.frequent_items = {}
+        # self.frequent_items = {}
 
-    def _mine_patterns(self):
+    def _mine(self, dataset: list[set], min_support: float):
         """
-        Main FP-Growth mining procedure.
+        Mine frequent itemsets using FP-Growth algorithm
         """
-        try:
-            all_patterns = []
+        # Step 1: find frequent items
+        frequent_items = self._find_frequent_items(dataset, min_support)
 
-            # Step 1: find frequent items
-            self._find_frequent_items()
+        if self.max_length is not None and self.max_length == 0:
+            return []
 
-            if self.max_length is not None and self.max_length == 0:
-                return []
+        all_frequent = []
 
-            # Step 2: build FP-tree
-            fptree = self._build_fptree()
+        # add frequent 1-itemsets
+        for item in frequent_items:
+            all_frequent.append(frozenset([item]))
 
-            # Step 3: mine patterns
-            for item in sorted(
-                self.frequent_items.keys(), key=lambda x: self.frequent_items[x]
-            ):
-                pattern = Pattern(
-                    items=frozenset([item]),
-                    support=self.frequent_items[item],
-                    transactions=set(),
-                )
-                all_patterns.append(pattern)
+        # Step 2: build FP-tree
+        fptree = self._build_fptree(dataset, frequent_items)
 
-                prefix_paths = fptree.get_prefix_paths(item)
+        # Step 3: mine patterns recursively
+        for item in sorted(frequent_items.keys(), key=lambda x: frequent_items[x]):
+            prefix_paths = fptree.get_prefix_paths(item)
 
-                if prefix_paths:
-                    conditional_tree = self._build_conditional_tree(prefix_paths)
+            if not prefix_paths:
+                continue
 
-                    if conditional_tree.header_table:
-                        patterns = self._mine_tree(conditional_tree, frozenset([item]))
-                        all_patterns.extend(patterns)
-
-            return all_patterns
-        except Exception as e:
-            raise TransactionalMiningExecutionError(
-                f"Error during pattern mining: {str(e)}"
-            )
-
-    def _find_frequent_items(self):
-        """
-        Find all frequent items.
-        """
-        try:
+            # count item frequencies in the conditional pattern base
             item_counts = defaultdict(int)
+            for path, count in prefix_paths:
+                for path_item in path:
+                    item_counts[path_item] += count
 
-            for transaction in self.transactions:
-                if not transaction:
-                    continue
-                for item in set(transaction):
-                    item_counts[item] += 1
-
-            self.frequent_items = {
-                item: count
-                for item, count in item_counts.items()
-                if count >= self.min_support_count
+            # only keep items that meet min_support in this conditional base
+            frequent_in_conditional_base = {
+                path_item: cnt
+                for path_item, cnt in item_counts.items()
+                if cnt >= min_support
             }
-        except Exception as e:
-            raise TransactionalMiningExecutionError(
-                f"Error finding frequent items: {str(e)}"
-            )
 
-    def _build_fptree(self):
+            if frequent_in_conditional_base:
+                conditional_tree = self._build_conditional_tree(
+                    prefix_paths, frequent_in_conditional_base
+                )
+
+                if conditional_tree.header_table:
+                    patterns = self._mine_tree(
+                        conditional_tree,
+                        frozenset([item]),
+                        min_support,
+                    )
+                    all_frequent.extend(patterns)
+
+        return all_frequent
+
+    def _find_frequent_items(self, dataset: list[set], min_support: int):
+        """
+        Find all frequent items and their counts.
+        """
+        item_counts = defaultdict(int)
+
+        for transaction in dataset:
+            for item in transaction:
+                item_counts[item] += 1
+
+        return {
+            item: count for item, count in item_counts.items() if count >= min_support
+        }
+
+    def _build_fptree(self, dataset: list[set], frequent_items: dict):
         """
         Build the FP-tree.
         """
-        try:
-            fptree = FPTree()
+        fptree = FPTree()
 
-            for transaction in self.transactions:
-                if not transaction:
-                    continue
-                filtered = [item for item in transaction if item in self.frequent_items]
-                filtered.sort(key=lambda x: self.frequent_items[x], reverse=True)
+        for transaction in dataset:
+            filtered = [item for item in transaction if item in frequent_items]
+            filtered.sort(key=lambda x: frequent_items[x], reverse=True)
 
-                if filtered:
-                    fptree.add_transaction(filtered)
+            if filtered:
+                fptree.add_transaction(filtered)
 
-            return fptree
-        except Exception as e:
-            raise TransactionalMiningExecutionError(f"Error building FP-tree: {str(e)}")
+        return fptree
 
-    def _mine_tree(self, fptree: FPTree, suffix: frozenset):
+    def _mine_tree(
+        self,
+        fptree: FPTree,
+        suffix: frozenset,
+        min_support: int,
+    ):
         """
         Recursively mine the FP-tree.
         """
-        try:
-            patterns = []
+        patterns = []
 
-            if self.max_length is not None and len(suffix) >= self.max_length:
-                return patterns
+        if self.max_length is not None and len(suffix) >= self.max_length:
+            return patterns
 
-            if fptree.is_single_path():
-                single_path_patterns = self._mine_single_path(fptree, suffix)
-                patterns.extend(single_path_patterns)
-                return patterns
+        if fptree.is_single_path():
+            single_path_patterns = self._mine_single_path(fptree, suffix, min_support)
+            patterns.extend(single_path_patterns)
+            return patterns
 
-            for item in sorted(
-                fptree.header_table.keys(),
-                key=lambda x: fptree.header_table[x][1].count,
-            ):
-                prefix_paths = fptree.get_prefix_paths(item)
+        for item in sorted(
+            fptree.header_table.keys(),
+            key=lambda x: fptree.header_table[x][1].count,
+        ):
+            prefix_paths = fptree.get_prefix_paths(item)
 
-                if not prefix_paths:
-                    continue
+            if not prefix_paths:
+                continue
 
-                item_support = sum(count for _, count in prefix_paths)
+            item_support = sum(count for _, count in prefix_paths)
 
-                if item_support < self.min_support_count:
-                    continue
+            if item_support < min_support:
+                continue
 
-                new_suffix = suffix | frozenset([item])
+            new_suffix = suffix | frozenset([item])
 
-                if self.max_length is not None and len(new_suffix) > self.max_length:
-                    continue
+            if self.max_length is not None and len(new_suffix) > self.max_length:
+                continue
 
-                pattern = Pattern(
-                    items=new_suffix, support=item_support, transactions=set()
+            patterns.append(new_suffix)
+
+            # Build conditional tree with frequent items from conditional base
+            item_counts = defaultdict(int)
+            for path, count in prefix_paths:
+                for path_item in path:
+                    item_counts[path_item] += count
+
+            frequent_in_base = {
+                path_item: cnt
+                for path_item, cnt in item_counts.items()
+                if cnt >= min_support
+            }
+
+            if frequent_in_base:
+                conditional_tree = self._build_conditional_tree(
+                    prefix_paths, frequent_in_base
                 )
-                patterns.append(pattern)
-
-                conditional_tree = self._build_conditional_tree(prefix_paths)
 
                 if conditional_tree.header_table:
-                    sub_patterns = self._mine_tree(conditional_tree, new_suffix)
+                    sub_patterns = self._mine_tree(
+                        conditional_tree, new_suffix, min_support
+                    )
                     patterns.extend(sub_patterns)
 
-            return patterns
-        except Exception as e:
-            raise TransactionalMiningExecutionError(f"Error mining FP-tree: {str(e)}")
+        return patterns
 
-    def _mine_single_path(self, fptree: FPTree, suffix: frozenset):
+    def _mine_single_path(self, fptree: FPTree, suffix: frozenset, min_support: int):
         """
         Mine a single path FP-tree.
         """
@@ -272,7 +285,7 @@ class FPGrowthMiner(TransactionalFrequentPatternMinerBase):
                 items = frozenset([item for item, _ in combo])
                 support = min(count for _, count in combo)
 
-                if support < self.min_support_count:
+                if support < min_support:
                     continue
 
                 new_pattern = suffix | items
@@ -280,58 +293,21 @@ class FPGrowthMiner(TransactionalFrequentPatternMinerBase):
                 if self.max_length and len(new_pattern) > self.max_length:
                     continue
 
-                pattern = Pattern(
-                    items=new_pattern, support=support, transactions=set()
-                )
-                patterns.append(pattern)
+                patterns.append(new_pattern)
 
         return patterns
 
-    def _build_conditional_tree(self, prefix_paths: list):
+    def _build_conditional_tree(self, prefix_paths: list, frequent_items: dict):
         """
         Build a conditional FP-tree from prefix paths.
         """
-        item_counts = defaultdict(int)
-        for path, count in prefix_paths:
-            for item in path:
-                item_counts[item] += count
-
-        frequent_in_base = {
-            item: cnt
-            for item, cnt in item_counts.items()
-            if cnt >= self.min_support_count
-        }
-
-        if not frequent_in_base:
-            return FPTree()
-
         conditional_tree = FPTree()
 
         for path, count in prefix_paths:
-            filtered_path = [item for item in path if item in frequent_in_base]
-            filtered_path.sort(key=lambda x: frequent_in_base[x], reverse=True)
+            filtered_path = [item for item in path if item in frequent_items]
+            filtered_path.sort(key=lambda x: frequent_items[x], reverse=True)
 
             if filtered_path:
                 conditional_tree.add_transaction(filtered_path, count)
 
         return conditional_tree
-
-    def get_statistics(self):
-        """
-        Return mining statistics.
-        """
-        stats = {
-            "total_patterns": len(self.patterns),
-            "number_transactions": self.number_transactions,
-            "min_support_count": self.min_support_count,
-            "min_support_ratio": self.min_support,
-            "data_type": "transactional",
-        }
-
-        if self.patterns:
-            stats["max_pattern_length"] = max(len(p.items) for p in self.patterns)
-            stats["avg_pattern_length"] = sum(
-                len(p.items) for p in self.patterns
-            ) / len(self.patterns)
-
-        return stats

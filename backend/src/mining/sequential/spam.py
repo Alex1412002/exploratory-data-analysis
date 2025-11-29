@@ -1,173 +1,183 @@
 from collections import defaultdict
 
-from ...api.error_codes import SequentialMiningExecutionError
-from ..base import SequentialFrequentPatternMinerBase, SequentialPattern
+from ..base import SequentialMiner
 
 
-class SPAMMiner(SequentialFrequentPatternMinerBase):
+class SPAMMiner(SequentialMiner):
     """
-    SPAM (Sequential PAttern Mining) algorithm implementation for sequential patterns.
+    SPAM (Sequential PAttern Mining) algorithm implementation.
 
-    SPAM uses a depth-first search approach with bitmap representation
-    to efficiently mine sequential patterns. It explores patterns using
-    S-extension (sequence extension).
+    SPAM uses a depth-first search strategy with vertical bitmap representation
+    to efficiently mine frequent sequential patterns.
     """
 
-    def __init__(self, min_support: float = 0.01, max_length: int = None):
+    def __init__(self, min_support: float, max_length: int = None):
         super().__init__(min_support)
         self.max_length = max_length
-        self.sequences = None
-        self.bitmaps = {}  # maps items to their bitmap representation
 
-    def _mine_patterns(self):
+    def _mine(self, dataset: list[list], min_support: int):
         """
-        Main SPAM mining procedure using depth-first search.
+        Mine frequent sequential patterns using SPAM algorithm
         """
-        try:
-            all_patterns = []
+        # build vertical bitmap database
+        self.vertical_db = self._build_vertical_database(dataset)
+        self.num_sequences = len(dataset)
 
-            # Step 1: find frequent 1-sequences and build bitmaps
-            frequent_items = self._find_frequent_items()
+        # find frequent 1-sequences
+        frequent_items = self._find_frequent_items(min_support)
 
-            for item, support, seq_ids in frequent_items:
-                pattern = SequentialPattern(
-                    items=(item,), support=support, transactions=seq_ids
-                )
-                all_patterns.append(pattern)
+        # store all frequent patterns
+        frequent_patterns = []
 
-                # depth-first search from this item
-                if self.max_length is None or 1 < self.max_length:
-                    all_patterns.extend(
-                        self._dfs_search(prefix=(item,), bitmap=seq_ids, depth=1)
-                    )
+        # add frequent 1-sequences to results
+        for item in frequent_items:
+            frequent_patterns.append(((item,),))
 
-            return all_patterns
-        except Exception as e:
-            raise SequentialMiningExecutionError(
-                f"Error during pattern mining: {str(e)}"
+        # recursively mine longer patterns using DFS
+        for item in frequent_items:
+            pattern = ((item,),)
+            self._dfs_spam(
+                pattern,
+                self.vertical_db[item],
+                frequent_items,
+                frequent_patterns,
+                min_support,
+                1,
             )
 
-    def _find_frequent_items(self):
+        return frequent_patterns
+
+    def _build_vertical_database(self, dataset):
         """
-        Find all frequent 1-sequences and create bitmap representation.
+        Build vertical database: item -> {seq_id: [timestamps]}
         """
-        try:
-            item_bitmaps = defaultdict(set)
+        vertical_db = {}
 
-            # build bitmap for each item
-            for seq_id, sequence in enumerate(self.sequences):
-                if not sequence:
-                    continue
+        for seq_id, sequence in enumerate(dataset):
+            for timestamp, itemset in enumerate(sequence):
+                for item in itemset:
+                    if item not in vertical_db:
+                        vertical_db[item] = {}
+                    if seq_id not in vertical_db[item]:
+                        vertical_db[item][seq_id] = []
+                    vertical_db[item][seq_id].append(timestamp)
 
-                for item in sequence:
-                    item_bitmaps[item].add(seq_id)
+        return vertical_db
 
-            # filter by minimum support
-            frequent = []
-            for item, bitmap in item_bitmaps.items():
-                support = len(bitmap)
-                if support >= self.min_support_count:
-                    frequent.append((item, support, bitmap))
-                    self.bitmaps[(item,)] = bitmap
-
-            return sorted(frequent, key=lambda x: x[1], reverse=True)
-        except Exception as e:
-            raise SequentialMiningExecutionError(
-                f"Error finding frequent items: {str(e)}"
-            )
-
-    def _dfs_search(self, prefix: tuple, bitmap: set[int], depth: int):
+    def _find_frequent_items(self, min_support):
         """
-        Depth-first search to mine patterns recursively.
+        Find all frequent items
         """
-        if self.max_length is not None and depth >= self.max_length:
-            return []
+        frequent = []
 
-        patterns = []
+        for item, seq_dict in self.vertical_db.items():
+            if len(seq_dict) >= min_support:
+                frequent.append(item)
 
-        # get all items that can extend the current prefix
-        candidate_items = self._get_candidate_items(prefix, bitmap)
+        return sorted(frequent)
 
-        for item, new_bitmap in candidate_items.items():
-            support = len(new_bitmap)
+    def _dfs_spam(
+        self,
+        prefix,
+        prefix_bitmap,
+        frequent_items,
+        frequent_patterns,
+        min_support,
+        current_length,
+    ):
+        """
+        Depth-first search to mine patterns with given prefix
+        """
+        if self.max_length is not None and current_length >= self.max_length:
+            return
 
-            if support >= self.min_support_count:
-                # create new pattern with S-extension
-                new_prefix = prefix + (item,)
+        # get the last item in prefix for lexicographic ordering
+        last_item = prefix[-1][0] if len(prefix[-1]) == 1 else max(prefix[-1])
 
-                pattern = SequentialPattern(
-                    items=new_prefix, support=support, transactions=new_bitmap
+        # try to extend with each frequent item
+        for item in frequent_items:
+            # try i-step (new itemset): prefix -> prefix + <{item}>
+            new_pattern_i = prefix + ((item,),)
+            bitmap_i = self._i_step(prefix_bitmap, self.vertical_db[item])
+
+            if self._get_support_from_bitmap(bitmap_i) >= min_support:
+                frequent_patterns.append(new_pattern_i)
+                # recursively mine with this pattern
+                self._dfs_spam(
+                    new_pattern_i,
+                    bitmap_i,
+                    frequent_items,
+                    frequent_patterns,
+                    min_support,
+                    current_length + 1,
                 )
-                patterns.append(pattern)
 
-                # recursively search deeper
-                patterns.extend(
-                    self._dfs_search(
-                        prefix=new_prefix, bitmap=new_bitmap, depth=depth + 1
+            # try s-step (same itemset): prefix -> prefix[:-1] + <{last_itemset ∪ item}>
+            last_itemset = prefix[-1]
+            if item not in last_itemset and item > last_item:
+                new_last_itemset = tuple(sorted(set(last_itemset) | {item}))
+                new_pattern_s = prefix[:-1] + (new_last_itemset,)
+                bitmap_s = self._s_step(prefix_bitmap, self.vertical_db[item])
+
+                if self._get_support_from_bitmap(bitmap_s) >= min_support:
+                    frequent_patterns.append(new_pattern_s)
+                    # recursively mine with this pattern
+                    self._dfs_spam(
+                        new_pattern_s,
+                        bitmap_s,
+                        frequent_items,
+                        frequent_patterns,
+                        min_support,
+                        current_length,
                     )
-                )
 
-        return patterns
-
-    def _get_candidate_items(self, prefix: tuple, bitmap: set[int]):
+    def _i_step(self, prefix_bitmap, item_bitmap):
         """
-        Get candidate items that can extend the prefix using S-extension.
-        S-extension adds an item as a new element in the sequence.
+        I-step: Join for itemset extension (item in new itemset after prefix)
+        Returns bitmap where item appears AFTER prefix
         """
-        candidate_bitmaps = defaultdict(set)
+        result_bitmap = {}
 
-        # for each sequence in the bitmap
-        for seq_id in bitmap:
-            sequence = self.sequences[seq_id]
+        for seq_id in prefix_bitmap:
+            if seq_id in item_bitmap:
+                prefix_timestamps = prefix_bitmap[seq_id]
+                item_timestamps = sorted(item_bitmap[seq_id])
 
-            # find where the prefix ends in this sequence
-            last_pos = self._find_pattern_last_position(prefix, sequence)
+                result_timestamps = []
+                # for each prefix occurrence, find the first item occurrence that comes after
+                for prefix_ts in prefix_timestamps:
+                    for item_ts in item_timestamps:
+                        if item_ts > prefix_ts:
+                            result_timestamps.append(item_ts)
+                            break  # take only the first valid occurrence after this prefix
 
-            if last_pos != -1 and last_pos + 1 < len(sequence):
-                # get items that appear after the prefix
-                for pos in range(last_pos + 1, len(sequence)):
-                    item = sequence[pos]
-                    candidate_bitmaps[item].add(seq_id)
+                if result_timestamps:
+                    result_bitmap[seq_id] = result_timestamps
 
-        return candidate_bitmaps
+        return result_bitmap
 
-    def _find_pattern_last_position(self, pattern: tuple, sequence: tuple):
+    def _s_step(self, prefix_bitmap, item_bitmap):
         """
-        Find the position where the pattern ends in the sequence.
-        Returns -1 if pattern is not found.
+        S-step: Join for sequence extension (item in same itemset as last item of prefix)
+        Returns bitmap where item appears AT THE SAME TIME as prefix's last occurrence
         """
-        if not pattern:
-            return -1
+        result_bitmap = {}
 
-        pattern_idx = 0
-        last_match_pos = -1
+        for seq_id in prefix_bitmap:
+            if seq_id in item_bitmap:
+                prefix_timestamps = set(prefix_bitmap[seq_id])
+                item_timestamps = set(item_bitmap[seq_id])
 
-        for seq_pos, item in enumerate(sequence):
-            if item == pattern[pattern_idx]:
-                pattern_idx += 1
-                last_match_pos = seq_pos
+                # find common timestamps (item and prefix at same time)
+                common_timestamps = prefix_timestamps & item_timestamps
 
-                if pattern_idx == len(pattern):
-                    return last_match_pos
+                if common_timestamps:
+                    result_bitmap[seq_id] = sorted(list(common_timestamps))
 
-        return -1
+        return result_bitmap
 
-    def get_statistics(self):
+    def _get_support_from_bitmap(self, bitmap):
         """
-        Return mining statistics.
+        Get support count from bitmap (count number of sequences)
         """
-        stats = {
-            "total_patterns": len(self.patterns),
-            "number_sequences": self.number_transactions,
-            "min_support_count": self.min_support_count,
-            "min_support_ratio": self.min_support,
-            "data_type": "sequential",
-        }
-
-        if self.patterns:
-            stats["max_pattern_length"] = max(len(p.sequence) for p in self.patterns)
-            stats["avg_pattern_length"] = sum(
-                len(p.sequence) for p in self.patterns
-            ) / len(self.patterns)
-
-        return stats
+        return len(bitmap)

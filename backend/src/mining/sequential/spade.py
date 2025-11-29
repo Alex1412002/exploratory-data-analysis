@@ -1,251 +1,185 @@
 from collections import defaultdict
 
-from ...api.error_codes import SequentialMiningExecutionError
-from ..base import SequentialFrequentPatternMinerBase, SequentialPattern
+from ..base import SequentialMiner
 
 
-class SPADEMiner(SequentialFrequentPatternMinerBase):
+class SPADEMiner(SequentialMiner):
     """
-    SPADE (Sequential PAttern Discovery using Equivalence classes) algorithm implementation for sequential patterns.
+    SPADE (Sequential PAttern Discovery using Equivalence classes) algorithm implementation.
 
-    Uses vertical id-list database format and lattice-theoretic decomposition
-    to efficiently mine sequential patterns in typically 3 database scans.
+    SPADE uses a vertical database format and performs depth-first search
+    with lattice-theoretic approach to mine frequent sequential patterns.
     """
 
-    def __init__(self, min_support: float = 0.01, max_length: int = None):
+    def __init__(self, min_support: float, max_length: int = None):
         super().__init__(min_support)
         self.max_length = max_length
-        self.sequences = None
-        self.id_lists = {}  # maps sequences to their (sid, eid) lists
 
-    def _mine_patterns(self):
+    def _mine(self, dataset: list[list], min_support: int):
         """
-        Main SPADE mining procedure.
+        Mine frequent sequential patterns using SPADE algorithm
         """
-        try:
-            all_patterns = []
+        # build vertical database format
+        vertical_db = self._build_vertical_database(dataset)
 
-            # Step 1: find frequent 1-sequences and build vertical id-lists
-            frequent_1 = self._find_frequent_1_sequences()
-            all_patterns.extend(frequent_1)
-        except Exception as e:
-            raise SequentialMiningExecutionError(
-                f"Error during pattern mining: {str(e)}"
+        # find frequent 1-sequences
+        frequent_items = self._find_frequent_items(vertical_db, min_support)
+
+        # store all frequent patterns
+        frequent_patterns = []
+
+        # add frequent 1-sequences to results
+        for item in frequent_items:
+            frequent_patterns.append(((item,),))
+
+        # build equivalence class for 1-sequences
+        equivalence_class = {}
+        for item in frequent_items:
+            equivalence_class[((item,),)] = vertical_db[item]
+
+        # recursively mine longer patterns using DFS
+        for pattern in list(equivalence_class.keys()):
+            self._dfs_mine(
+                pattern,
+                equivalence_class,
+                frequent_items,
+                frequent_patterns,
+                min_support,
+                vertical_db,
             )
 
-        # if max_length is 1, stop
-        if self.max_length is not None and self.max_length <= 1:
-            return all_patterns
+        return frequent_patterns
 
-        # Step 2: find frequent 2-sequences
-        frequent_2 = self._find_frequent_2_sequences(frequent_1)
-        all_patterns.extend(frequent_2)
-
-        # if max_length is 2, stop
-        if self.max_length is not None and self.max_length <= 2:
-            return all_patterns
-
-        # Step 3: partition into equivalence classes and mine recursively
-        if frequent_2:
-            equiv_classes = self._partition_by_prefix(frequent_2)
-
-            for prefix, patterns in equiv_classes.items():
-                # Mine each equivalence class independently
-                all_patterns.extend(self._mine_class(patterns, depth=2))
-
-        return all_patterns
-
-    def _find_frequent_1_sequences(self):
+    def _build_vertical_database(self, dataset):
         """
-        Find all frequent 1-sequences (single items) and build id-lists.
-        First database scan.
+        Build vertical database format: item -> [(sequence_id, timestamp), ...]
         """
-        try:
-            item_id_lists = defaultdict(list)
+        vertical_db = defaultdict(list)
 
-            # build id-lists for each item
-            for sid, sequence in enumerate(self.sequences):
-                if not sequence:
-                    continue
+        for seq_id, sequence in enumerate(dataset):
+            for timestamp, itemset in enumerate(sequence):
+                for item in itemset:
+                    vertical_db[item].append((seq_id, timestamp))
 
-                for eid, item in enumerate(sequence):
-                    # handle itemsets (lists/tuples of items) vs single items
-                    if isinstance(item, (list, tuple, set)) and not isinstance(
-                        item, str
-                    ):
-                        # it's an itemset
-                        for sub_item in item:
-                            item_id_lists[sub_item].append((sid, eid))
-                    else:
-                        # single item
-                        item_id_lists[item].append((sid, eid))
+        return vertical_db
 
-            # Filter by minimum support and get unique transaction IDs
-            frequent = []
-            for item, id_list in item_id_lists.items():
-                # Get unique sids for transactions parameter
-                unique_sids = set(sid for sid, _ in id_list)
-                support = len(unique_sids)
-
-                if support >= self.min_support_count:
-                    pattern = SequentialPattern(
-                        items=(item,), support=support, transactions=unique_sids
-                    )
-                    # Store id_list separately for internal use
-                    frequent.append(pattern)
-                    self.id_lists[(item,)] = id_list
-
-            return sorted(frequent, key=lambda x: x.sequence[0])
-        except Exception as e:
-            raise SequentialMiningExecutionError(
-                f"Error finding frequent 1-sequences: {str(e)}"
-            )
-
-    def _find_frequent_2_sequences(self, frequent_1):
+    def _find_frequent_items(self, vertical_db, min_support):
         """
-        Find all frequent 2-sequences via joins of 1-sequences.
-        Second database scan (via id-list joins).
+        Find all frequent items
         """
-        try:
-            frequent_2 = []
-            n = len(frequent_1)
+        frequent = []
 
-            for i in range(n):
-                for j in range(n):
-                    item_i = frequent_1[i].sequence[0]
-                    item_j = frequent_1[j].sequence[0]
+        for item, id_list in vertical_db.items():
+            # get unique sequence IDs
+            unique_seqs = set(seq_id for seq_id, _ in id_list)
+            if len(unique_seqs) >= min_support:
+                frequent.append(item)
 
-                    # Try temporal join (item_i -> item_j)
-                    new_id_list = self._temporal_join(
-                        self.id_lists[(item_i,)], self.id_lists[(item_j,)]
-                    )
+        return sorted(frequent)
 
-                    unique_sids = set(sid for sid, _ in new_id_list)
-                    support = len(unique_sids)
+    def _dfs_mine(
+        self,
+        prefix,
+        equivalence_class,
+        frequent_items,
+        frequent_patterns,
+        min_support,
+        vertical_db,
+    ):
+        """
+        Depth-first search to mine patterns with given prefix
+        """
+        if self.max_length is not None and len(prefix) >= self.max_length:
+            return
 
-                    if support >= self.min_support_count:
-                        sequence = (item_i, item_j)
-                        pattern = SequentialPattern(
-                            items=sequence, support=support, transactions=unique_sids
+        prefix_idlist = equivalence_class[prefix]
+
+        # try to extend with each frequent item
+        for item in frequent_items:
+            # try i-extension (new itemset)
+            new_pattern_i = prefix + ((item,),)
+            id_list_i = self._temporal_join(prefix_idlist, vertical_db[item])
+
+            if self._get_support_from_idlist(id_list_i) >= min_support:
+                frequent_patterns.append(new_pattern_i)
+                # add to equivalence class
+                equivalence_class[new_pattern_i] = id_list_i
+                # recursively mine with this pattern
+                self._dfs_mine(
+                    new_pattern_i,
+                    equivalence_class,
+                    frequent_items,
+                    frequent_patterns,
+                    min_support,
+                    vertical_db,
+                )
+
+            # try s-extension (same itemset) - only if item is not already in last itemset
+            last_itemset = prefix[-1]
+            if item not in last_itemset:
+                # check lexicographic order for s-extension
+                if all(item > i for i in last_itemset):
+                    new_last_itemset = tuple(sorted(set(last_itemset) | {item}))
+                    new_pattern_s = prefix[:-1] + (new_last_itemset,)
+                    id_list_s = self._equality_join(prefix_idlist, vertical_db[item])
+
+                    if self._get_support_from_idlist(id_list_s) >= min_support:
+                        frequent_patterns.append(new_pattern_s)
+                        # add to equivalence class
+                        equivalence_class[new_pattern_s] = id_list_s
+                        # recursively mine with this pattern
+                        self._dfs_mine(
+                            new_pattern_s,
+                            equivalence_class,
+                            frequent_items,
+                            frequent_patterns,
+                            min_support,
+                            vertical_db,
                         )
-                        frequent_2.append(pattern)
-                        self.id_lists[sequence] = new_id_list
 
-            return frequent_2
-        except Exception as e:
-            raise SequentialMiningExecutionError(
-                f"Error finding frequent 2-sequences: {str(e)}"
-            )
-
-    def _temporal_join(self, id_list1, id_list2):
+    def _temporal_join(self, id_list_a, id_list_b):
         """
-        Perform temporal join: find occurrences where items in id_list2
-        appear after items in id_list1 in the same sequence.
+        Perform temporal join (i-extension): a followed by b in different itemsets
         """
         result = []
 
-        # Group by sid for efficient joining
-        list1_by_sid = defaultdict(list)
-        for sid, eid in id_list1:
-            list1_by_sid[sid].append(eid)
+        # group by sequence ID
+        dict_a = defaultdict(list)
+        for seq_id, timestamp in id_list_a:
+            dict_a[seq_id].append(timestamp)
 
-        list2_by_sid = defaultdict(list)
-        for sid, eid in id_list2:
-            list2_by_sid[sid].append(eid)
+        dict_b = defaultdict(list)
+        for seq_id, timestamp in id_list_b:
+            dict_b[seq_id].append(timestamp)
 
-        # Find temporal relationships
-        for sid in list1_by_sid:
-            if sid in list2_by_sid:
-                eids1 = sorted(list1_by_sid[sid])
-                eids2 = sorted(list2_by_sid[sid])
+        # find sequences where b follows a
+        for seq_id in dict_a:
+            if seq_id in dict_b:
+                timestamps_a = sorted(dict_a[seq_id])
+                timestamps_b = sorted(dict_b[seq_id])
 
-                # For each eid in list1, find later eids in list2
-                for eid1 in eids1:
-                    for eid2 in eids2:
-                        if eid2 > eid1:
-                            result.append((sid, eid2))
-                            break  # Take only the first occurrence
-
-        return result
-
-    def _partition_by_prefix(self, patterns):
-        """
-        Partition patterns into equivalence classes based on common prefix.
-        """
-        equiv_classes = defaultdict(list)
-
-        for pattern in patterns:
-            # Use first item as prefix for 2-sequences
-            prefix = pattern.sequence[0]
-            equiv_classes[prefix].append(pattern)
-
-        return equiv_classes
-
-    def _mine_class(self, patterns, depth):
-        """
-        Recursively mine an equivalence class using BFS approach.
-        Third database scan (via id-list joins in memory).
-        """
-        if not patterns:
-            return []
-
-        if self.max_length is not None and depth >= self.max_length:
-            return []
-
-        new_patterns = []
-        n = len(patterns)
-
-        # Generate candidates by joining patterns in the same class
-        for i in range(n):
-            for j in range(n):
-                seq_i = patterns[i].sequence
-                seq_j = patterns[j].sequence
-
-                # Check if they share the same prefix (all but last item)
-                if seq_i[:-1] == seq_j[:-1]:
-                    # Generate new candidate
-                    candidate_seq = seq_i + (seq_j[-1],)
-
-                    # Join id-lists
-                    new_id_list = self._temporal_join(
-                        self.id_lists[patterns[i].sequence], self.id_lists[(seq_j[-1],)]
-                    )
-
-                    unique_sids = set(sid for sid, _ in new_id_list)
-                    support = len(unique_sids)
-
-                    if support >= self.min_support_count:
-                        pattern = SequentialPattern(
-                            items=candidate_seq,
-                            support=support,
-                            transactions=unique_sids,
-                        )
-                        new_patterns.append(pattern)
-                        self.id_lists[candidate_seq] = new_id_list
-
-        # Recursively mine next level
-        result = list(new_patterns)
-        if new_patterns:
-            result.extend(self._mine_class(new_patterns, depth + 1))
+                # for each occurrence of 'a', find the first occurrence of 'b' that follows
+                for ts_a in timestamps_a:
+                    for ts_b in timestamps_b:
+                        if ts_b > ts_a:
+                            result.append((seq_id, ts_b))
+                            break  # take first valid occurrence after ts_a
 
         return result
 
-    def get_statistics(self):
+    def _equality_join(self, id_list_a, id_list_b):
         """
-        Return mining statistics.
+        Perform equality join (s-extension): a and b in same itemset
         """
-        stats = {
-            "total_patterns": len(self.patterns),
-            "number_sequences": self.number_transactions,
-            "min_support_count": self.min_support_count,
-            "min_support_ratio": self.min_support,
-            "data_type": "sequential",
-        }
+        # find common (seq_id, timestamp) pairs
+        set_a = set(id_list_a)
+        set_b = set(id_list_b)
 
-        if self.patterns:
-            stats["max_pattern_length"] = max(len(p.sequence) for p in self.patterns)
-            stats["avg_pattern_length"] = sum(
-                len(p.sequence) for p in self.patterns
-            ) / len(self.patterns)
+        return list(set_a & set_b)
 
-        return stats
+    def _get_support_from_idlist(self, id_list):
+        """
+        Get support count from id list (count unique sequence IDs)
+        """
+        unique_seqs = set(seq_id for seq_id, _ in id_list)
+        return len(unique_seqs)

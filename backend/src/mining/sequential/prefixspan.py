@@ -1,272 +1,208 @@
-from collections import defaultdict
-
-from ...api.error_codes import SequentialMiningExecutionError
-from ..base import SequentialFrequentPatternMinerBase, SequentialPattern
+from ..base import SequentialMiner
 
 
-class PrefixSpanMiner(SequentialFrequentPatternMinerBase):
+class PrefixSpanMiner(SequentialMiner):
     """
-    PrefixSpan algorithm implementation for sequential patterns.
+    PrefixSpan algorithm implementation for sequential pattern mining.
 
-    PrefixSpan recursively generates patterns by exploring common prefixes
-    and constructing projected databases.
+    PrefixSpan uses a pattern-growth approach to mine frequent sequential patterns
+    by recursively building patterns and projecting databases.
     """
 
-    def __init__(self, min_support: float = 0.01, max_length: int = None):
+    def __init__(self, min_support: float, max_length: int = None):
         super().__init__(min_support)
         self.max_length = max_length
-        self.sequences = None
+        self.original_dataset = None
 
-    def _mine_patterns(self):
+    def _mine(self, dataset: list[list], min_support: int):
         """
-        Main PrefixSpan mining procedure.
+        Mine frequent sequential patterns using PrefixSpan algorithm
         """
-        try:
-            all_patterns = []
+        self.original_dataset = dataset
+        frequent_patterns = []
 
-            # find frequent items (1-séquences)
-            frequent_items = self._find_frequent_items()
+        # get frequent 1-patterns
+        frequent_items = self._get_frequent_items(dataset, min_support)
 
-            for item, support, seq_ids in frequent_items:
-                pattern = SequentialPattern(
-                    items=(item,), support=support, transactions=seq_ids
-                )
-                all_patterns.append(pattern)
+        # mine patterns starting with each frequent item
+        for item in sorted(frequent_items):
+            pattern = ((item,),)
+            frequent_patterns.append(pattern)
 
-                # projection and recursive search
-                if self.max_length is None or 1 < self.max_length:
-                    projected_db = self._build_projected_database(item, seq_ids)
-                    all_patterns.extend(
-                        self._mine_recursive(
-                            prefix=(item,), projected_db=projected_db, depth=1
-                        )
-                    )
+            # build projected database for this prefix
+            projected_db = self._build_projected_database(dataset, pattern)
 
-            return all_patterns
-        except Exception as e:
-            raise SequentialMiningExecutionError(
-                f"Error during pattern mining: {str(e)}"
+            # recursively mine with this prefix
+            self._mine_recursive(
+                pattern, projected_db, frequent_patterns, min_support, 1
             )
 
-    def _find_frequent_items(self):
-        """
-        Find all individual frequent items in sequences.
-        """
-        try:
-            item_sequences = defaultdict(set)
-
-            # count in how many sequences each item appears.
-            for seq_id, sequence in enumerate(self.sequences):
-                if not sequence:
-                    continue
-                for item in set(
-                    sequence
-                ):  # set to count each item only one time by sequences
-                    item_sequences[item].add(seq_id)
-
-            frequent = []
-            for item, seq_ids in item_sequences.items():
-                support = len(seq_ids)
-                if support >= self.min_support_count:
-                    frequent.append((item, support, seq_ids))
-
-            return sorted(frequent, key=lambda x: x[1], reverse=True)
-        except Exception as e:
-            raise SequentialMiningExecutionError(
-                f"Error finding frequent items: {str(e)}"
-            )
-
-    def _build_projected_database(self, item: str, seq_ids: set[int]):
-        """
-        Build the projected database for a given item.
-        """
-        projected = []
-
-        for seq_id in seq_ids:
-            sequence = self.sequences[seq_id]
-
-            # find the first item occurence
-            try:
-                idx = sequence.index(item)
-                if idx + 1 < len(sequence):
-                    suffix = sequence[idx + 1 :]
-                    if suffix:
-                        projected.append((seq_id, suffix))
-            except ValueError:
-                continue
-
-        return projected
+        return frequent_patterns
 
     def _mine_recursive(
-        self, prefix: tuple, projected_db: list[tuple[int, tuple]], depth: int
+        self, prefix, projected_db, frequent_patterns, min_support, current_length
     ):
         """
-        Recursive pattern mining from a prefix.
+        Recursively mine patterns with given prefix
         """
-        if not projected_db:
-            return []
+        if self.max_length is not None and current_length >= self.max_length:
+            return
 
-        if self.max_length is not None and depth >= self.max_length:
-            return []
+        # get frequent items in projected database
+        frequent_items = self._get_frequent_items(projected_db, min_support)
 
-        patterns = []
+        if not frequent_items:
+            return
 
-        # find frequent items in the projected database
-        item_sequences = defaultdict(set)
+        for item in sorted(frequent_items):
+            # try i-extension (new itemset)
+            new_pattern = prefix + ((item,),)
+            # verify support in original dataset
+            actual_support = self._get_support(self.original_dataset, new_pattern)
+            if actual_support >= min_support:
+                frequent_patterns.append(new_pattern)
+                new_projected_db = self._build_projected_database(
+                    projected_db, ((item,),)
+                )
+                self._mine_recursive(
+                    new_pattern,
+                    new_projected_db,
+                    frequent_patterns,
+                    min_support,
+                    current_length + 1,
+                )
 
-        for seq_id, suffix in projected_db:
-            for item in set(suffix):
-                item_sequences[item].add(seq_id)
+            # try s-extension (extend last itemset)
+            if len(prefix) > 0:
+                last_itemset = prefix[-1]
+                # only try to extend if item is not already in last itemset
+                if item not in last_itemset:
+                    new_last_itemset = tuple(sorted(set(last_itemset) | {item}))
+                    new_pattern = prefix[:-1] + (new_last_itemset,)
 
-        # for each frequent item, extend the pattern
-        for item, original_seq_ids in item_sequences.items():
-            support = len(original_seq_ids)
-
-            if support >= self.min_support_count:
-                # create the new pattern
-                new_prefix = prefix + (item,)
-
-                # actual_seq_ids = self._get_actual_sequence_ids(new_prefix)
-                # actual_support = len(actual_seq_ids)
-
-                if support >= self.min_support_count:
-                    # create the new pattern
-                    new_prefix = prefix + (item,)
-
-                    pattern = SequentialPattern(
-                        items=new_prefix,
-                        support=support,
-                        transactions=original_seq_ids,
-                    )
-                    patterns.append(pattern)
-
-                    new_projected = self._build_projected_database_for_prefix(
-                        new_prefix, original_seq_ids
-                    )
-                    patterns.extend(
-                        self._mine_recursive(new_prefix, new_projected, depth + 1)
+                    # verify support in original dataset
+                    actual_support = self._get_support(
+                        self.original_dataset, new_pattern
                     )
 
-        return patterns
+                    if actual_support >= min_support:
+                        frequent_patterns.append(new_pattern)
+                        # build projected database for s-extension
+                        s_projected_db = self._build_s_projected_database(
+                            projected_db, last_itemset, item
+                        )
+                        self._mine_recursive(
+                            new_pattern,
+                            s_projected_db,
+                            frequent_patterns,
+                            min_support,
+                            current_length,
+                        )
 
-    def _build_projected_database_for_prefix(self, prefix: tuple, seq_ids: set[int]):
+    def _build_s_projected_database(self, database, last_itemset, new_item):
         """
-        Build projected database for a complete prefix pattern.
-
-        Returns list of (seq_id, suffix) tuples where suffix is what remains
-        after the first occurrence of prefix in the sequence.
+        Build projected database for s-extension
         """
-        projected = []
+        projected_db = []
 
-        for seq_id in seq_ids:
-            sequence = self.sequences[seq_id]
-            suffix = self._get_suffix_after_pattern(prefix, sequence)
-            if suffix:
-                projected.append((seq_id, suffix))
-
-        return projected
-
-    def _get_suffix_after_pattern(self, pattern: tuple, sequence: tuple):
-        """
-        Extract sequence's suffix after the first occurrence of the pattern.
-
-        Uses a simple sequential matching algorithm to find the pattern
-        as a subsequence and return what comes after.
-        """
-        pattern_idx = 0
-        last_match_idx = -1
-
-        for seq_idx, item in enumerate(sequence):
-            if item == pattern[pattern_idx]:
-                pattern_idx += 1
-                last_match_idx = seq_idx
-                if pattern_idx == len(pattern):
-                    # Pattern found, return the suffix
-                    if last_match_idx + 1 < len(sequence):
-                        return sequence[last_match_idx + 1 :]
+        for sequence in database:
+            if len(sequence) > 0:
+                first_itemset = set(sequence[0])
+                if new_item in first_itemset:
+                    # remove the new_item and items from last_itemset from first itemset
+                    remaining = first_itemset - {new_item} - set(last_itemset)
+                    if remaining:
+                        projected_seq = [tuple(sorted(remaining))] + sequence[1:]
                     else:
-                        return ()
+                        projected_seq = sequence[1:]
 
-        return ()
+                    if projected_seq:
+                        projected_db.append(projected_seq)
 
-    # def _get_actual_sequence_ids(self, sequence_pattern: tuple):
-    #     """
-    #     Find original sequences IDs containing the pattern.
-    #     """
-    #     matching_ids = set()
+        return projected_db
 
-    #     for seq_id, sequence in enumerate(self.sequences):
-    #         if self._is_subsequence(sequence_pattern, sequence):
-    #             matching_ids.add(seq_id)
-
-    #     return matching_ids
-
-    def _is_subsequence(self, pattern: tuple, sequence: tuple):
+    def _get_frequent_items(self, database, min_support):
         """
-        Verify if pattern is a subsequence of sequence.
+        Get all items that appear frequently in the database
         """
-        if not pattern:
-            return True
+        item_counts = {}
 
+        for sequence in database:
+            seen_items = set()
+            for itemset in sequence:
+                for item in itemset:
+                    if item not in seen_items:
+                        seen_items.add(item)
+                        item_counts[item] = item_counts.get(item, 0) + 1
+
+        return [item for item, count in item_counts.items() if count >= min_support]
+
+    def _get_support(self, database, pattern):
+        """
+        Count how many sequences contain the pattern
+        """
+        count = 0
+        for sequence in database:
+            if self._is_subsequence(pattern, sequence):
+                count += 1
+        return count
+
+    def _is_subsequence(self, pattern, sequence):
+        """
+        Check if pattern is a subsequence of sequence
+        """
         pattern_idx = 0
-        for item in sequence:
-            if item == pattern[pattern_idx]:
+        seq_idx = 0
+
+        while pattern_idx < len(pattern) and seq_idx < len(sequence):
+            if set(pattern[pattern_idx]).issubset(set(sequence[seq_idx])):
                 pattern_idx += 1
+            seq_idx += 1
+
+        return pattern_idx == len(pattern)
+
+    def _build_projected_database(self, database, pattern):
+        """
+        Build projected database for given pattern
+        """
+        projected_db = []
+
+        for sequence in database:
+            projected_seq = self._project_sequence(sequence, pattern)
+            if projected_seq:
+                projected_db.append(projected_seq)
+
+        return projected_db
+
+    def _project_sequence(self, sequence, pattern):
+        """
+        Project a single sequence based on pattern
+        """
+        pattern_idx = 0
+        seq_idx = 0
+
+        # find where pattern ends in sequence
+        while pattern_idx < len(pattern) and seq_idx < len(sequence):
+            pattern_itemset = set(pattern[pattern_idx])
+            seq_itemset = set(sequence[seq_idx])
+
+            if pattern_itemset.issubset(seq_itemset):
+                pattern_idx += 1
+
+                # if we've matched the entire pattern
                 if pattern_idx == len(pattern):
-                    return True
+                    # check if there are remaining items in current itemset
+                    remaining_items = seq_itemset - pattern_itemset
 
-        return False
+                    if remaining_items:
+                        # include remaining items from current itemset
+                        projected = [tuple(sorted(remaining_items))]
+                        projected.extend(sequence[seq_idx + 1 :])
+                        return projected
+                    else:
+                        # start from next itemset
+                        return sequence[seq_idx + 1 :]
 
-    # def _build_projected_database_for_sequence(self, prefix: tuple, seq_ids: set[int]):
-    #     """
-    #     Build the projected database for a complete sequence.
-    #     """
-    #     projected = []
+            seq_idx += 1
 
-    #     for seq_id in seq_ids:
-    #         sequence = self.sequences[seq_id]
-    #         suffix = self._get_suffix_after_pattern(prefix, sequence)
-    #         if suffix:
-    #             projected.append(suffix)
-
-    #     return projected
-
-    # def _get_suffix_after_pattern(self, pattern: tuple, sequence: tuple):
-    #     """
-    #     Extract sequence's suffix after the first occurence of the pattern.
-    #     """
-    #     pattern_idx = 0
-    #     last_match_idx = -1
-
-    #     for seq_idx, item in enumerate(sequence):
-    #         if item == pattern[pattern_idx]:
-    #             pattern_idx += 1
-    #             last_match_idx = seq_idx
-    #             if pattern_idx == len(pattern):
-    #                 # Pattern found, return the suffix
-    #                 if last_match_idx + 1 < len(sequence):
-    #                     return sequence[last_match_idx + 1 :]
-    #                 else:
-    #                     return ()
-
-    #     return ()
-
-    def get_statistics(self):
-        """
-        Return mining statistics.
-        """
-        stats = {
-            "total_patterns": len(self.patterns),
-            "number_sequences": self.number_transactions,
-            "min_support_count": self.min_support_count,
-            "min_support_ratio": self.min_support,
-            "data_type": "sequential",
-        }
-
-        if self.patterns:
-            stats["max_pattern_length"] = max(len(p.sequence) for p in self.patterns)
-            stats["avg_pattern_length"] = sum(
-                len(p.sequence) for p in self.patterns
-            ) / len(self.patterns)
-
-        return stats
+        return []

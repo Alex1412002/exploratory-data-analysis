@@ -24,6 +24,7 @@ export type DatasetHeader = {
 	order_by_column: string;
 	max_sequence_length: number;
 	file_type: "csv" | "spmf";
+	hasMiningRun: boolean;
 };
 
 export type PreprocessingSettings = {

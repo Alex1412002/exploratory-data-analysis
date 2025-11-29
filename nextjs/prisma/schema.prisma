@@ -67,6 +67,7 @@ model DatasetHeader {
   order_by_column String @default("none")
   max_sequence_length Int @default(1)
 
+  hasMiningRun Boolean @default(false)
   miningRuns MiningRun[]
 
 }

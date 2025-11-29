@@ -116,7 +116,7 @@ const RunAlgorithmButton = ({
           setOpen(false);
           setIsMining(false);
           queryClient.invalidateQueries({
-            queryKey: ["mining-runs", header.id],
+            queryKey: ["mining-runs", header.id, "dataset-header"],
           });
         //   if (response?.runId) {
         //     router.push(`/analysis/${header.id}/results?run=${response.runId}`);

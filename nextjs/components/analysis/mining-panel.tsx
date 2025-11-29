@@ -15,6 +15,7 @@ import RunAlgorithmButton from "./run-mining-button";
 import { Button } from "../ui/button";
 import { useMiningResult } from "@/hooks/use-mining-result";
 import MiningResultView from "@/app/analysis/[id]/results/result-view";
+import RunSamplingButton from "./run-sampling-button";
 
 
 interface MiningPanelProps {
@@ -139,6 +140,9 @@ const MiningPanel = ({ header, dataset }: MiningPanelProps) => {
               <TooltipContent>Télécharger le dataset</TooltipContent>
             </Tooltip>
           </div>
+          {header.hasMiningRun && (
+            <RunSamplingButton header={header}/>
+          )}
           <RunAlgorithmButton header={header} setIsMining={setIsMining}/>
         </div>
         <div className="flex flex-col h-[90%]">

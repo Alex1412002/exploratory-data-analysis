@@ -144,6 +144,13 @@ export async function POST(req: Request) {
       },
     });
 
+    await prisma.datasetHeader.update({
+      where: { id: datasetId },
+      data: {
+        hasMiningRun: true,
+      },
+    });
+
     return NextResponse.json(
       { ...parsedResult, runId: runRecord.id },
       { status: 200 }

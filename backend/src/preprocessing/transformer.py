@@ -660,12 +660,24 @@ class DataTransformer:
         if dataframe is None or dataframe.empty:
             raise ValueError("DataFrame is None or empty")
 
+        # dataframe.iloc[:, 1] = dataframe.iloc[:, 1].apply(
+        #     lambda x: tuple(x)
+        #     if isinstance(x, list)
+        #     else tuple(ast.literal_eval(x))
+        #     if isinstance(x, str)
+        #     else x
+        # )
         dataframe.iloc[:, 1] = dataframe.iloc[:, 1].apply(
-            lambda x: tuple(x)
-            if isinstance(x, list)
-            else tuple(ast.literal_eval(x))
-            if isinstance(x, str)
-            else x
+            lambda x: [
+                (item,)
+                for item in (
+                    x
+                    if isinstance(x, list)
+                    else ast.literal_eval(x)
+                    if isinstance(x, str)
+                    else x
+                )
+            ]
         )
 
         return dataframe

@@ -106,16 +106,49 @@ def put_file_json(
     return output_path
 
 
+# def dataframe_to_json_records(df: pd.DataFrame) -> list[dict]:
+#     """
+#     Convert DataFrame to list of dicts with sets/frozensets converted to sorted lists.
+#     """
+#     print("df: ", df)
+#     records = df.to_dict(orient="records")
+
+#     # convert sets and frozensets to sorted lists
+#     for record in records:
+#         for key, value in record.items():
+#             if isinstance(value, (set, frozenset)):
+#                 record[key] = sorted(list(value))
+
+#     return records
+
+
 def dataframe_to_json_records(df: pd.DataFrame) -> list[dict]:
     """
-    Convert DataFrame to list of dicts with sets/frozensets converted to sorted lists.
+    Convert DataFrame to list of dicts with sets/frozensets/tuples converted to lists.
     """
     records = df.to_dict(orient="records")
 
-    # convert sets and frozensets to sorted lists
+    # Convert sets, frozensets, and tuples to lists
     for record in records:
         for key, value in record.items():
             if isinstance(value, (set, frozenset)):
                 record[key] = sorted(list(value))
+            elif (
+                key == "pattern"
+                and isinstance(value, list)
+                and all(isinstance(item, tuple) and len(item) == 1 for item in value)
+            ):
+                record[key] = [item[0] for item in value]
 
+    print("records: ", records)
     return records
+
+
+def _tuple_to_list(obj):
+    """Recursively convert tuples to lists."""
+    if isinstance(obj, tuple):
+        return [_tuple_to_list(item) for item in obj]
+    elif isinstance(obj, (set, frozenset)):
+        return sorted(list(obj))
+    else:
+        return obj

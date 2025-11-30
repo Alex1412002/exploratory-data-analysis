@@ -29,14 +29,13 @@ async def refine_sampling(request: SamplingRequest):
         #         f"  - feedback[{i}]: pattern={item.pattern}, feedback={item.feedback}"
         #     )
 
-        print("hello")
-
         # 1. Load original patterns from MinIO
         minio_client = MinioClient()
         try:
             file_buffer = minio_client.get_file(request.bucket_name, request.file_path)
             payload = file_buffer.read().decode("utf-8")
             data = json.loads(payload) if payload else {}
+            print("data: ", data)
         except Exception as e:
             raise HTTPException(
                 status_code=404, detail=f"Result file not found: {str(e)}"

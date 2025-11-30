@@ -115,7 +115,11 @@ class TransactionalMiner(Miner):
             )
 
     def _prepare_dataset(self, dataframe: pd.DataFrame):
-        return dataframe["item"].apply(lambda x: set(x)).to_list()
+        try:
+            output = dataframe["items"].apply(lambda x: set(x)).to_list()
+        except Exception:
+            output = dataframe["item"].apply(lambda x: set(x)).to_list()
+        return output
 
     @abstractmethod
     def _mine(self, dataset: list[set], min_support: float):
@@ -224,16 +228,29 @@ class SequentialMiner(Miner):
             raise SequentialMiningExecutionError(f"Failed to execute SPAM: {str(e)}")
 
     def _prepare_dataset(self, dataframe: pd.DataFrame):
-        return (
-            dataframe["item"]
-            .apply(
-                lambda x: [
-                    tuple(itemset) if isinstance(itemset, list) else itemset
-                    for itemset in x
-                ]
+        try:
+            output = (
+                dataframe["items"]
+                .apply(
+                    lambda x: [
+                        tuple(itemset) if isinstance(itemset, list) else itemset
+                        for itemset in x
+                    ]
+                )
+                .tolist()
             )
-            .tolist()
-        )
+        except Exception:
+            output = (
+                dataframe["item"]
+                .apply(
+                    lambda x: [
+                        tuple(itemset) if isinstance(itemset, list) else itemset
+                        for itemset in x
+                    ]
+                )
+                .tolist()
+            )
+        return output
 
     @abstractmethod
     def _mine(self, dataset: list[list], min_support: float):

@@ -144,16 +144,16 @@ class DataTransformer:
             return None
 
         if not items_columns:
-            if "item" in dataframe.columns:
-                items_columns = ["item"]
+            if "items" in dataframe.columns:
+                items_columns = ["items"]
             else:
                 if isinstance(request, CleanRequest):
                     raise CleanDuplicateRemovalError(
-                        "No items_columns specified and no 'item' column found in dataframe"
+                        "No items_columns specified and no 'items' column found in dataframe"
                     )
                 elif isinstance(request, AggregateRequest):
                     raise AggregateInvalidRequestError(
-                        "No items_columns specified and no 'item' column found in dataframe"
+                        "No items_columns specified and no 'items' column found in dataframe"
                     )
         return items_columns
 
@@ -201,13 +201,8 @@ class DataTransformer:
                 df_sorted = dataframe.sort_values(
                     [sequence_column, position_column]
                 ).copy()
-                # return [
-                #     request.sequence_column,
-                #     request.sequence_position_column,
-                # ] + items_columns
             else:
                 df_sorted = dataframe.sort_values([sequence_column]).copy()
-                # return [request.sequence_column] + items_columns
 
             # remove consecutive duplicates within each sequence
             # creating a mask that keeps rows where the item values
@@ -598,7 +593,7 @@ class DataTransformer:
         items_columns = request.items_columns if request.items_columns else []
         if not items_columns:
             if "item" in dataframe.columns:
-                items_columns = ["item"]
+                items_columns = ["items"]
             else:
                 raise BinarizeInvalidRequestError(
                     "No items_columns specified and no 'item' column found in dataframe"
@@ -707,14 +702,14 @@ class DataTransformer:
                 {0: 'bread', 1: 'butter', 2: 'milk'}
         """
         # get all unique items from the entire DataFrame
-        all_items = sorted(set(item for items in dataframe["item"] for item in items))
+        all_items = sorted(set(item for items in dataframe["items"] for item in items))
 
         # vocabulary creation
         item_to_id = {item: idx for idx, item in enumerate(all_items)}
         vocabulary = {idx: item for idx, item in enumerate(all_items)}
 
         # encode transactions
-        encoded = [[item_to_id[item] for item in items] for items in dataframe["item"]]
+        encoded = [[item_to_id[item] for item in items] for items in dataframe["items"]]
 
         self.item_mapping = vocabulary
 
@@ -741,13 +736,6 @@ class DataTransformer:
         if dataframe is None or dataframe.empty:
             raise ValueError("DataFrame is None or empty")
 
-        # dataframe.iloc[:, 1] = dataframe.iloc[:, 1].apply(
-        #     lambda x: tuple(x)
-        #     if isinstance(x, list)
-        #     else tuple(ast.literal_eval(x))
-        #     if isinstance(x, str)
-        #     else x
-        # )
         dataframe.iloc[:, 1] = dataframe.iloc[:, 1].apply(
             lambda x: [
                 (item,)

@@ -35,7 +35,7 @@ class TestDataTransformerClean:
         return pd.DataFrame(
             {
                 "transaction_id": [1, 1, 1, 2, 2, 3, 3, 3],
-                "item": [
+                "items": [
                     None,
                     "milk   ",
                     "bu   Tter",
@@ -56,7 +56,7 @@ class TestDataTransformerClean:
         return pd.DataFrame(
             {
                 "transaction_id": [1, 1, 1, 2, 2, 3, 3, 3],
-                "item": [
+                "items": [
                     None,
                     "milk   ",
                     "bu   Tter",
@@ -89,7 +89,7 @@ class TestDataTransformerClean:
             {
                 "sequence_id": [1, 1, 1, 2, 2, 3, 3],
                 "position": [1, 2, 3, 1, None, 2, 1],
-                "item": ["  A  ", "b", "C", "X", "Y", "M", ""],
+                "items": ["  A  ", "b", "C", "X", "Y", "M", ""],
             }
         )
 
@@ -102,7 +102,7 @@ class TestDataTransformerClean:
             {
                 "sequence_id": [1, 1, 1, 2, 2, 3, 3],
                 "position": [1, 2, 3, 1, None, 2, 1],
-                "item": ["  A  ", "b", "C", "X", "Y", "M", ""],
+                "items": ["  A  ", "b", "C", "X", "Y", "M", ""],
                 "category": [None, "1", "2", "3", "4", "5", None],
             }
         )
@@ -117,19 +117,19 @@ class TestDataTransformerClean:
             remove_missing=True,
             min_length=0,
             transaction_column="transaction_id",
-            items_columns=["item"],
+            items_columns=["items"],
             data_type="transactional",
         )
 
         result = transformer.clean(transactional_data, request)
 
         assert len(result) == 6
-        assert result["item"][0] == "milk   "
-        assert result["item"][1] == "bu   Tter"
-        assert result["item"][2] == "eggS"
-        assert result["item"][3] == "milk"
-        assert result["item"][4] == "Eggs"
-        assert result["item"][5] == "b r e a d"
+        assert result["items"][0] == "milk   "
+        assert result["items"][1] == "bu   Tter"
+        assert result["items"][2] == "eggS"
+        assert result["items"][3] == "milk"
+        assert result["items"][4] == "Eggs"
+        assert result["items"][5] == "b r e a d"
 
     def test_transactional_removes_missing_multiple_columns(
         self, transformer, transactional_data_multiple_columns
@@ -152,10 +152,10 @@ class TestDataTransformerClean:
         print(result)
 
         assert len(result) == 4
-        assert result["item"][0] == "milk   "
-        assert result["item"][1] == "bu   Tter"
-        assert result["item"][2] == "milk"
-        assert result["item"][3] == "Eggs"
+        assert result["items"][0] == "milk   "
+        assert result["items"][1] == "bu   Tter"
+        assert result["items"][2] == "milk"
+        assert result["items"][3] == "Eggs"
         assert result["category"][0] == "A"
         assert result["category"][1] == "  B  "
         assert result["category"][2] == "D"
@@ -172,19 +172,19 @@ class TestDataTransformerClean:
             normalize_names=True,
             min_length=0,
             transaction_column="transaction_id",
-            items_columns=["item"],
+            items_columns=["items"],
             data_type="transactional",
         )
 
         result = transformer.clean(transactional_data, request)
 
         assert len(result) == 6
-        assert result["item"][0] == "milk"
-        assert result["item"][1] == "butter"
-        assert result["item"][2] == "eggs"
-        assert result["item"][3] == "milk"
-        assert result["item"][4] == "eggs"
-        assert result["item"][5] == "bread"
+        assert result["items"][0] == "milk"
+        assert result["items"][1] == "butter"
+        assert result["items"][2] == "eggs"
+        assert result["items"][3] == "milk"
+        assert result["items"][4] == "eggs"
+        assert result["items"][5] == "bread"
 
     def test_transactional_normalize_multiple_columns(
         self, transformer, transactional_data_multiple_columns
@@ -199,17 +199,17 @@ class TestDataTransformerClean:
             normalize_names=True,
             min_length=0,
             transaction_column="transaction_id",
-            items_columns=["item", "category"],
+            items_columns=["items", "category"],
             data_type="transactional",
         )
 
         result = transformer.clean(transactional_data_multiple_columns, request)
 
         assert len(result) == 4
-        assert result["item"][0] == "milk"
-        assert result["item"][1] == "butter"
-        assert result["item"][2] == "milk"
-        assert result["item"][3] == "eggs"
+        assert result["items"][0] == "milk"
+        assert result["items"][1] == "butter"
+        assert result["items"][2] == "milk"
+        assert result["items"][3] == "eggs"
         assert result["category"][0] == "a"
         assert result["category"][1] == "b"
         assert result["category"][2] == "d"
@@ -230,14 +230,14 @@ class TestDataTransformerClean:
             remove_duplicates=True,
             min_length=0,
             transaction_column="transaction_id",
-            items_columns=["item"],
+            items_columns=["items"],
             data_type="transactional",
         )
 
         dataframe = pd.DataFrame(
             {
                 "transaction_id": [1, 1, 1, 2, 2, 2, 3, 3, 3],
-                "item": [
+                "items": [
                     "milk",
                     "butter",
                     "milk",
@@ -254,12 +254,12 @@ class TestDataTransformerClean:
         result = transformer.clean(dataframe, request)
 
         assert len(result) == 6
-        assert result["item"][0] == "milk"
-        assert result["item"][1] == "butter"
-        assert result["item"][2] == "eggs"
-        assert result["item"][3] == "bread"
-        assert result["item"][4] == "meat"
-        assert result["item"][5] == "eggs"
+        assert result["items"][0] == "milk"
+        assert result["items"][1] == "butter"
+        assert result["items"][2] == "eggs"
+        assert result["items"][3] == "bread"
+        assert result["items"][4] == "meat"
+        assert result["items"][5] == "eggs"
 
     def test_transactional_remove_duplicates_multiple_columns(self, transformer):
         """
@@ -272,13 +272,13 @@ class TestDataTransformerClean:
             remove_duplicates=True,
             min_length=0,
             transaction_column="transaction_id",
-            items_columns=["item", "category"],
+            items_columns=["items", "category"],
             data_type="transactional",
         )
         dataframe = pd.DataFrame(
             {
                 "transaction_id": [1, 1, 1, 2, 2, 2, 3, 3, 3],
-                "item": [
+                "items": [
                     "milk",
                     "milk",
                     "butter",
@@ -297,14 +297,14 @@ class TestDataTransformerClean:
         print(result)
 
         assert len(result) == 8
-        assert result["item"][0] == "milk"
-        assert result["item"][1] == "butter"
-        assert result["item"][2] == "meat"
-        assert result["item"][3] == "eggs"
-        assert result["item"][4] == "chocolate"
-        assert result["item"][5] == "bread"
-        assert result["item"][6] == "bread"
-        assert result["item"][7] == "butter"
+        assert result["items"][0] == "milk"
+        assert result["items"][1] == "butter"
+        assert result["items"][2] == "meat"
+        assert result["items"][3] == "eggs"
+        assert result["items"][4] == "chocolate"
+        assert result["items"][5] == "bread"
+        assert result["items"][6] == "bread"
+        assert result["items"][7] == "butter"
         assert result["category"][0] == "a"
         assert result["category"][1] == "b"
         assert result["category"][2] == "a"
@@ -317,7 +317,7 @@ class TestDataTransformerClean:
     def test_transactional_remove_duplicates_all_same(self, transformer):
         """
         Test removing duplicates when all items in a transaction are the same.
-        Should keep only one item per transaction.
+        Should keep only one items per transaction.
         """
         request = CleanRequest(
             bucket_name="test",
@@ -325,22 +325,22 @@ class TestDataTransformerClean:
             remove_duplicates=True,
             min_length=0,
             transaction_column="transaction_id",
-            items_columns=["item"],
+            items_columns=["items"],
             data_type="transactional",
         )
 
         dataframe = pd.DataFrame(
             {
                 "transaction_id": [1, 1, 1, 1, 2, 2, 2],
-                "item": ["milk", "milk", "milk", "milk", "bread", "bread", "bread"],
+                "items": ["milk", "milk", "milk", "milk", "bread", "bread", "bread"],
             }
         )
 
         result = transformer.clean(dataframe, request)
 
         assert len(result) == 2
-        assert result["item"][0] == "milk"
-        assert result["item"][1] == "bread"
+        assert result["items"][0] == "milk"
+        assert result["items"][1] == "bread"
 
     def test_transactional_remove_duplicates_no_duplicates(self, transformer):
         """
@@ -353,21 +353,21 @@ class TestDataTransformerClean:
             remove_duplicates=True,
             min_length=0,
             transaction_column="transaction_id",
-            items_columns=["item"],
+            items_columns=["items"],
             data_type="transactional",
         )
 
         dataframe = pd.DataFrame(
             {
                 "transaction_id": [1, 1, 1, 2, 2, 3],
-                "item": ["milk", "butter", "eggs", "bread", "meat", "cheese"],
+                "items": ["milk", "butter", "eggs", "bread", "meat", "cheese"],
             }
         )
 
         result = transformer.clean(dataframe, request)
 
         assert len(result) == 6
-        assert list(result["item"]) == [
+        assert list(result["items"]) == [
             "milk",
             "butter",
             "eggs",
@@ -380,7 +380,7 @@ class TestDataTransformerClean:
         self, transformer
     ):
         """
-        Test that partial matches are NOT removed - all item columns must match.
+        Test that partial matches are NOT removed - all items columns must match.
         (milk, A) and (milk, B) should both be kept.
         """
         request = CleanRequest(
@@ -389,14 +389,14 @@ class TestDataTransformerClean:
             remove_duplicates=True,
             min_length=0,
             transaction_column="transaction_id",
-            items_columns=["item", "category"],
+            items_columns=["items", "category"],
             data_type="transactional",
         )
 
         dataframe = pd.DataFrame(
             {
                 "transaction_id": [1, 1, 1, 1],
-                "item": ["milk", "milk", "milk", "butter"],
+                "items": ["milk", "milk", "milk", "butter"],
                 "category": ["A", "B", "A", "A"],
             }
         )
@@ -407,11 +407,11 @@ class TestDataTransformerClean:
         # (milk, B) is different from (milk, A) - should be kept
         # (butter, A) is different - should be kept
         assert len(result) == 3
-        assert result["item"][0] == "milk"
+        assert result["items"][0] == "milk"
         assert result["category"][0] == "A"
-        assert result["item"][1] == "milk"
+        assert result["items"][1] == "milk"
         assert result["category"][1] == "B"
-        assert result["item"][2] == "butter"
+        assert result["items"][2] == "butter"
         assert result["category"][2] == "A"
 
     def test_transactional_remove_duplicates_empty_after_removal(self, transformer):
@@ -425,14 +425,14 @@ class TestDataTransformerClean:
             remove_duplicates=True,
             min_length=0,
             transaction_column="transaction_id",
-            items_columns=["item"],
+            items_columns=["items"],
             data_type="transactional",
         )
 
         dataframe = pd.DataFrame(
             {
                 "transaction_id": [1, 1, 1],
-                "item": [None, None, None],
+                "items": [None, None, None],
             }
         )
 
@@ -449,14 +449,14 @@ class TestDataTransformerClean:
             remove_duplicates=True,
             min_length=0,
             transaction_column="transaction_id",
-            items_columns=["item"],
+            items_columns=["items"],
             data_type="transactional",
         )
 
         dataframe = pd.DataFrame(
             {
                 "transaction_id": [1, 1, 1, 1, 1],
-                "item": ["c", "b", "a", "b", "c"],
+                "items": ["c", "b", "a", "b", "c"],
             }
         )
 
@@ -464,7 +464,7 @@ class TestDataTransformerClean:
 
         # Should keep first occurrence: c, b, a (in that order)
         assert len(result) == 3
-        assert list(result["item"]) == ["c", "b", "a"]
+        assert list(result["items"]) == ["c", "b", "a"]
 
     def test_transactional_filter_by_min_length(self, transformer, transactional_data):
         """
@@ -476,16 +476,16 @@ class TestDataTransformerClean:
             remove_missing=True,
             min_length=3,
             transaction_column="transaction_id",
-            items_columns=["item"],
+            items_columns=["items"],
             data_type="transactional",
         )
 
         result = transformer.clean(transactional_data, request)
 
         assert len(result) == 3
-        assert result["item"][0] == "milk"
-        assert result["item"][1] == "Eggs"
-        assert result["item"][2] == "b r e a d"
+        assert result["items"][0] == "milk"
+        assert result["items"][1] == "Eggs"
+        assert result["items"][2] == "b r e a d"
 
     def test_transactional_filter_by_min_length_multiple_columns(
         self, transformer, transactional_data_multiple_columns
@@ -506,10 +506,10 @@ class TestDataTransformerClean:
         result = transformer.clean(transactional_data_multiple_columns, request)
 
         assert len(result) == 4
-        assert result["item"][0] == "milk   "
-        assert result["item"][1] == "bu   Tter"
-        assert result["item"][2] == "milk"
-        assert result["item"][3] == "Eggs"
+        assert result["items"][0] == "milk   "
+        assert result["items"][1] == "bu   Tter"
+        assert result["items"][2] == "milk"
+        assert result["items"][3] == "Eggs"
         assert result["category"][0] == "A"
         assert result["category"][1] == "  B  "
         assert result["category"][2] == "D"
@@ -530,7 +530,7 @@ class TestDataTransformerClean:
             min_length=0,
             sequence_column="sequence_id",
             sequence_position_column="position",
-            items_columns=["item"],
+            items_columns=["items"],
             data_type="sequential",
         )
 
@@ -542,11 +542,11 @@ class TestDataTransformerClean:
         assert result["position"][2] == 3
         assert result["position"][3] == 1
         assert result["position"][4] == 2
-        assert result["item"][0] == "  A  "
-        assert result["item"][1] == "b"
-        assert result["item"][2] == "C"
-        assert result["item"][3] == "X"
-        assert result["item"][4] == "M"
+        assert result["items"][0] == "  A  "
+        assert result["items"][1] == "b"
+        assert result["items"][2] == "C"
+        assert result["items"][3] == "X"
+        assert result["items"][4] == "M"
 
     def test_sequential_remove_missing_multiple_columns(
         self, transformer, sequential_data_multiple_columns
@@ -561,7 +561,7 @@ class TestDataTransformerClean:
             min_length=0,
             sequence_column="sequence_id",
             sequence_position_column="position",
-            items_columns=["item", "category"],
+            items_columns=["items", "category"],
             data_type="sequential",
         )
 
@@ -572,10 +572,10 @@ class TestDataTransformerClean:
         assert result["position"][1] == 3
         assert result["position"][2] == 1
         assert result["position"][3] == 2
-        assert result["item"][0] == "b"
-        assert result["item"][1] == "C"
-        assert result["item"][2] == "X"
-        assert result["item"][3] == "M"
+        assert result["items"][0] == "b"
+        assert result["items"][1] == "C"
+        assert result["items"][2] == "X"
+        assert result["items"][3] == "M"
         assert result["category"][0] == "1"
         assert result["category"][1] == "2"
         assert result["category"][2] == "3"
@@ -593,7 +593,7 @@ class TestDataTransformerClean:
             min_length=0,
             sequence_column="sequence_id",
             sequence_position_column="position",
-            items_columns=["item"],
+            items_columns=["items"],
             data_type="sequential",
         )
 
@@ -605,11 +605,11 @@ class TestDataTransformerClean:
         assert result["position"][2] == 3
         assert result["position"][3] == 1
         assert result["position"][4] == 2
-        assert result["item"][0] == "a"
-        assert result["item"][1] == "b"
-        assert result["item"][2] == "c"
-        assert result["item"][3] == "x"
-        assert result["item"][4] == "m"
+        assert result["items"][0] == "a"
+        assert result["items"][1] == "b"
+        assert result["items"][2] == "c"
+        assert result["items"][3] == "x"
+        assert result["items"][4] == "m"
 
     def test_sequential_normalize_multiple_columns(
         self, transformer, sequential_data_multiple_columns
@@ -625,7 +625,7 @@ class TestDataTransformerClean:
             min_length=0,
             sequence_column="sequence_id",
             sequence_position_column="position",
-            items_columns=["item", "category"],
+            items_columns=["items", "category"],
             data_type="sequential",
         )
 
@@ -636,10 +636,10 @@ class TestDataTransformerClean:
         assert result["position"][1] == 3
         assert result["position"][2] == 1
         assert result["position"][3] == 2
-        assert result["item"][0] == "b"
-        assert result["item"][1] == "c"
-        assert result["item"][2] == "x"
-        assert result["item"][3] == "m"
+        assert result["items"][0] == "b"
+        assert result["items"][1] == "c"
+        assert result["items"][2] == "x"
+        assert result["items"][3] == "m"
         assert result["category"][0] == "1"
         assert result["category"][1] == "2"
         assert result["category"][2] == "3"
@@ -657,7 +657,7 @@ class TestDataTransformerClean:
             min_length=0,
             sequence_column="sequence_id",
             sequence_position_column="position",
-            items_columns=["item"],
+            items_columns=["items"],
             data_type="sequential",
         )
 
@@ -665,7 +665,7 @@ class TestDataTransformerClean:
             {
                 "sequence_id": [1, 1, 1, 2, 2, 2, 3, 3, 3],
                 "position": [1, 2, 3, 1, 2, 3, 1, 2, 3],
-                "item": ["a", "b", "c", "a", "b", "a", "a", "a", "a"],
+                "items": ["a", "b", "c", "a", "b", "a", "a", "a", "a"],
             }
         )
 
@@ -673,13 +673,13 @@ class TestDataTransformerClean:
         print(result)
 
         assert len(result) == 7
-        assert result["item"][0] == "a"
-        assert result["item"][1] == "b"
-        assert result["item"][2] == "c"
-        assert result["item"][3] == "a"
-        assert result["item"][4] == "b"
-        assert result["item"][5] == "a"
-        assert result["item"][6] == "a"
+        assert result["items"][0] == "a"
+        assert result["items"][1] == "b"
+        assert result["items"][2] == "c"
+        assert result["items"][3] == "a"
+        assert result["items"][4] == "b"
+        assert result["items"][5] == "a"
+        assert result["items"][6] == "a"
 
     def test_sequential_remove_duplicates_multiple_columns(self, transformer):
         """
@@ -693,14 +693,14 @@ class TestDataTransformerClean:
             min_length=0,
             sequence_column="sequence_id",
             sequence_position_column="position",
-            items_columns=["item", "category"],
+            items_columns=["items", "category"],
             data_type="sequential",
         )
         dataframe = pd.DataFrame(
             {
                 "sequence_id": [1, 1, 1, 2, 2, 2, 3, 3, 3],
                 "position": [1, 2, 3, 1, 2, 3, 1, 2, 3],
-                "item": [
+                "items": [
                     "butter",
                     "bread",
                     "milk",
@@ -719,14 +719,14 @@ class TestDataTransformerClean:
         print(result)
 
         assert len(result) == 8
-        assert result["item"][0] == "butter"
-        assert result["item"][1] == "bread"
-        assert result["item"][2] == "milk"
-        assert result["item"][3] == "meat"
-        assert result["item"][4] == "chocolate"
-        assert result["item"][5] == "eggs"
-        assert result["item"][6] == "eggs"
-        assert result["item"][7] == "eggs"
+        assert result["items"][0] == "butter"
+        assert result["items"][1] == "bread"
+        assert result["items"][2] == "milk"
+        assert result["items"][3] == "meat"
+        assert result["items"][4] == "chocolate"
+        assert result["items"][5] == "eggs"
+        assert result["items"][6] == "eggs"
+        assert result["items"][7] == "eggs"
         assert result["category"][0] == "a"
         assert result["category"][1] == "b"
         assert result["category"][2] == "c"
@@ -739,7 +739,7 @@ class TestDataTransformerClean:
     def test_sequential_remove_duplicates_all_consecutive(self, transformer):
         """
         Test removing consecutive duplicates when all items in sequence are the same.
-        Should keep only one item per sequence.
+        Should keep only one items per sequence.
         """
         request = CleanRequest(
             bucket_name="test",
@@ -748,7 +748,7 @@ class TestDataTransformerClean:
             min_length=0,
             sequence_column="sequence_id",
             sequence_position_column="position",
-            items_columns=["item"],
+            items_columns=["items"],
             data_type="sequential",
         )
 
@@ -756,15 +756,15 @@ class TestDataTransformerClean:
             {
                 "sequence_id": [1, 1, 1, 1, 2, 2, 2],
                 "position": [1, 2, 3, 4, 1, 2, 3],
-                "item": ["a", "a", "a", "a", "b", "b", "b"],
+                "items": ["a", "a", "a", "a", "b", "b", "b"],
             }
         )
 
         result = transformer.clean(dataframe, request)
 
         assert len(result) == 2
-        assert result["item"][0] == "a"
-        assert result["item"][1] == "b"
+        assert result["items"][0] == "a"
+        assert result["items"][1] == "b"
         assert result["position"][0] == 1
         assert result["position"][1] == 1
 
@@ -780,7 +780,7 @@ class TestDataTransformerClean:
             min_length=0,
             sequence_column="sequence_id",
             sequence_position_column="position",
-            items_columns=["item"],
+            items_columns=["items"],
             data_type="sequential",
         )
 
@@ -788,7 +788,7 @@ class TestDataTransformerClean:
             {
                 "sequence_id": [1, 1, 1, 1, 1, 1],
                 "position": [1, 2, 3, 4, 5, 6],
-                "item": ["a", "b", "a", "b", "a", "b"],
+                "items": ["a", "b", "a", "b", "a", "b"],
             }
         )
 
@@ -796,7 +796,7 @@ class TestDataTransformerClean:
 
         # All items should be kept because no consecutive duplicates
         assert len(result) == 6
-        assert list(result["item"]) == ["a", "b", "a", "b", "a", "b"]
+        assert list(result["items"]) == ["a", "b", "a", "b", "a", "b"]
 
     def test_sequential_remove_duplicates_no_position_column(self, transformer):
         """
@@ -809,21 +809,21 @@ class TestDataTransformerClean:
             remove_duplicates=True,
             min_length=0,
             sequence_column="sequence_id",
-            items_columns=["item"],
+            items_columns=["items"],
             data_type="sequential",
         )
 
         dataframe = pd.DataFrame(
             {
                 "sequence_id": [1, 1, 1, 1, 2, 2, 2],
-                "item": ["a", "a", "b", "b", "c", "c", "d"],
+                "items": ["a", "a", "b", "b", "c", "c", "d"],
             }
         )
 
         result = transformer.clean(dataframe, request)
 
         assert len(result) == 4
-        assert list(result["item"]) == ["a", "b", "c", "d"]
+        assert list(result["items"]) == ["a", "b", "c", "d"]
 
     def test_sequential_remove_duplicates_multiple_sequences(self, transformer):
         """
@@ -837,7 +837,7 @@ class TestDataTransformerClean:
             min_length=0,
             sequence_column="sequence_id",
             sequence_position_column="position",
-            items_columns=["item"],
+            items_columns=["items"],
             data_type="sequential",
         )
 
@@ -845,7 +845,7 @@ class TestDataTransformerClean:
             {
                 "sequence_id": [1, 1, 1, 2, 2, 2, 3, 3, 3],
                 "position": [1, 2, 3, 1, 2, 3, 1, 2, 3],
-                "item": ["a", "a", "b", "b", "c", "c", "c", "d", "d"],
+                "items": ["a", "a", "b", "b", "c", "c", "c", "d", "d"],
             }
         )
 
@@ -853,7 +853,7 @@ class TestDataTransformerClean:
         print(result)
 
         assert len(result) == 6
-        assert list(result["item"]) == ["a", "b", "b", "c", "c", "d"]
+        assert list(result["items"]) == ["a", "b", "b", "c", "c", "d"]
         assert list(result["sequence_id"]) == [1, 1, 2, 2, 3, 3]
 
     def test_sequential_remove_duplicates_mixed_consecutive_patterns(self, transformer):
@@ -869,7 +869,7 @@ class TestDataTransformerClean:
             min_length=0,
             sequence_column="sequence_id",
             sequence_position_column="position",
-            items_columns=["item"],
+            items_columns=["items"],
             data_type="sequential",
         )
 
@@ -877,14 +877,14 @@ class TestDataTransformerClean:
             {
                 "sequence_id": [1, 1, 1, 1, 1, 1, 1, 1, 1],
                 "position": [1, 2, 3, 4, 5, 6, 7, 8, 9],
-                "item": ["a", "a", "b", "b", "b", "c", "c", "a", "a"],
+                "items": ["a", "a", "b", "b", "b", "c", "c", "a", "a"],
             }
         )
 
         result = transformer.clean(dataframe, request)
 
         assert len(result) == 4
-        assert list(result["item"]) == ["a", "b", "c", "a"]
+        assert list(result["items"]) == ["a", "b", "c", "a"]
         assert list(result["position"]) == [1, 3, 6, 8]
 
     def test_sequential_remove_duplicates_multiple_columns_partial_match(
@@ -901,7 +901,7 @@ class TestDataTransformerClean:
             min_length=0,
             sequence_column="sequence_id",
             sequence_position_column="position",
-            items_columns=["item", "category"],
+            items_columns=["items", "category"],
             data_type="sequential",
         )
 
@@ -909,7 +909,7 @@ class TestDataTransformerClean:
             {
                 "sequence_id": [1, 1, 1, 1, 1],
                 "position": [1, 2, 3, 4, 5],
-                "item": ["eggs", "eggs", "eggs", "milk", "milk"],
+                "items": ["eggs", "eggs", "eggs", "milk", "milk"],
                 "category": ["A", "A", "B", "C", "C"],
             }
         )
@@ -920,13 +920,13 @@ class TestDataTransformerClean:
         # (eggs, B) different from (eggs, A) - keep
         # (milk, C) consecutive twice - keep one
         assert len(result) == 3
-        assert list(result["item"]) == ["eggs", "eggs", "milk"]
+        assert list(result["items"]) == ["eggs", "eggs", "milk"]
         assert list(result["category"]) == ["A", "B", "C"]
         assert list(result["position"]) == [1, 3, 4]
 
     def test_sequential_remove_duplicates_single_item(self, transformer):
         """
-        Test removing duplicates with single item sequence.
+        Test removing duplicates with single items sequence.
         """
         request = CleanRequest(
             bucket_name="test",
@@ -935,7 +935,7 @@ class TestDataTransformerClean:
             min_length=0,
             sequence_column="sequence_id",
             sequence_position_column="position",
-            items_columns=["item"],
+            items_columns=["items"],
             data_type="sequential",
         )
 
@@ -943,14 +943,14 @@ class TestDataTransformerClean:
             {
                 "sequence_id": [1],
                 "position": [1],
-                "item": ["a"],
+                "items": ["a"],
             }
         )
 
         result = transformer.clean(dataframe, request)
 
         assert len(result) == 1
-        assert result["item"][0] == "a"
+        assert result["items"][0] == "a"
 
     def test_sequential_remove_duplicates_unordered_positions(self, transformer):
         """
@@ -964,7 +964,7 @@ class TestDataTransformerClean:
             min_length=0,
             sequence_column="sequence_id",
             sequence_position_column="position",
-            items_columns=["item"],
+            items_columns=["items"],
             data_type="sequential",
         )
 
@@ -973,22 +973,22 @@ class TestDataTransformerClean:
             {
                 "sequence_id": [1, 1, 1, 1, 1],
                 "position": [5, 1, 3, 2, 4],
-                "item": ["c", "a", "b", "a", "b"],
+                "items": ["c", "a", "b", "a", "b"],
             }
         )
 
         result = transformer.clean(dataframe, request)
 
-        # After sorting by position: pos=1,item=a; pos=2,item=a; pos=3,item=b; pos=4,item=b; pos=5,item=c
+        # After sorting by position: pos=1,items=a; pos=2,items=a; pos=3,items=b; pos=4,items=b; pos=5,items=c
         # Consecutive duplicates: a,a -> keep one; b,b -> keep one
         # Result should be: a, b, c
         assert len(result) == 3
-        assert list(result["item"]) == ["a", "b", "c"]
+        assert list(result["items"]) == ["a", "b", "c"]
         assert list(result["position"]) == [1, 3, 5]
 
     def test_sequential_remove_duplicates_three_item_columns(self, transformer):
         """
-        Test removing consecutive duplicates with three item columns.
+        Test removing consecutive duplicates with three items columns.
         All three columns must match for it to be a consecutive duplicate.
         """
         request = CleanRequest(
@@ -998,7 +998,7 @@ class TestDataTransformerClean:
             min_length=0,
             sequence_column="sequence_id",
             sequence_position_column="position",
-            items_columns=["item", "category", "brand"],
+            items_columns=["items", "category", "brand"],
             data_type="sequential",
         )
 
@@ -1006,7 +1006,7 @@ class TestDataTransformerClean:
             {
                 "sequence_id": [1, 1, 1, 1, 1],
                 "position": [1, 2, 3, 4, 5],
-                "item": ["milk", "milk", "milk", "milk", "bread"],
+                "items": ["milk", "milk", "milk", "milk", "bread"],
                 "category": ["A", "A", "A", "B", "C"],
                 "brand": ["X", "X", "Y", "X", "Z"],
             }
@@ -1019,7 +1019,7 @@ class TestDataTransformerClean:
         # (milk, B, X) at pos 4 - different from previous, keep
         # (bread, C, Z) at pos 5 - different, keep
         assert len(result) == 4
-        assert list(result["item"]) == ["milk", "milk", "milk", "bread"]
+        assert list(result["items"]) == ["milk", "milk", "milk", "bread"]
         assert list(result["category"]) == ["A", "A", "B", "C"]
         assert list(result["brand"]) == ["X", "Y", "X", "Z"]
         assert list(result["position"]) == [1, 3, 4, 5]
@@ -1036,7 +1036,7 @@ class TestDataTransformerClean:
             min_length=0,
             sequence_column="sequence_id",
             sequence_position_column="position",
-            items_columns=["item"],
+            items_columns=["items"],
             data_type="sequential",
         )
 
@@ -1044,7 +1044,7 @@ class TestDataTransformerClean:
             {
                 "sequence_id": [1, 1, 1, 1, 1],
                 "position": [1, 100, 200, 500, 1000],
-                "item": ["a", "a", "b", "b", "c"],
+                "items": ["a", "a", "b", "b", "c"],
             }
         )
 
@@ -1052,7 +1052,7 @@ class TestDataTransformerClean:
 
         # Consecutive: a,a -> keep one; b,b -> keep one; c is different
         assert len(result) == 3
-        assert list(result["item"]) == ["a", "b", "c"]
+        assert list(result["items"]) == ["a", "b", "c"]
         assert list(result["position"]) == [1, 200, 1000]
 
     def test_sequential_filter_by_min_length(self, transformer, sequential_data):
@@ -1066,7 +1066,7 @@ class TestDataTransformerClean:
             min_length=3,
             sequence_column="sequence_id",
             sequence_position_column="position",
-            items_columns=["item"],
+            items_columns=["items"],
             data_type="sequential",
         )
 
@@ -1074,7 +1074,7 @@ class TestDataTransformerClean:
 
         assert len(result) == 3
         assert list(result["position"]) == [1, 2, 3]
-        assert list(result["item"]) == ["  A  ", "b", "C"]
+        assert list(result["items"]) == ["  A  ", "b", "C"]
 
     def test_sequential_filter_by_min_length_multiple_columns(
         self, transformer, sequential_data_multiple_columns
@@ -1089,7 +1089,7 @@ class TestDataTransformerClean:
             min_length=2,
             sequence_column="sequence_id",
             sequence_position_column="position",
-            items_columns=["item"],
+            items_columns=["items"],
             data_type="sequential",
         )
 
@@ -1097,7 +1097,7 @@ class TestDataTransformerClean:
 
         assert len(result) == 2
         assert list(result["position"]) == [2, 3]
-        assert list(result["item"]) == ["b", "C"]
+        assert list(result["items"]) == ["b", "C"]
         assert list(result["category"]) == ["1", "2"]
 
 
@@ -1121,7 +1121,7 @@ class TestDataTransformerAggregate:
         return pd.DataFrame(
             {
                 "transaction_id": ["T1", "T1", "T1", "T2", "T2", "T3", "T3", "T3"],
-                "item": [
+                "items": [
                     "milk",
                     "butter",
                     "bread",
@@ -1142,19 +1142,19 @@ class TestDataTransformerAggregate:
         return pd.DataFrame(
             {
                 "transaction_id": ["T1", "T1", "T1", "T1", "T2", "T2", "T2"],
-                "item": ["milk", "milk", "butter", "bread", "eggs", "milk", "eggs"],
+                "items": ["milk", "milk", "butter", "bread", "eggs", "milk", "eggs"],
             }
         )
 
     @pytest.fixture
     def transactional_data_multiple_columns(self):
         """
-        Fixture for transactional data with multiple item columns.
+        Fixture for transactional data with multiple items columns.
         """
         return pd.DataFrame(
             {
                 "transaction_id": ["T1", "T1", "T1", "T2", "T2", "T3", "T3"],
-                "item": ["milk", "butter", "bread", "eggs", "milk", "bread", "butter"],
+                "items": ["milk", "butter", "bread", "eggs", "milk", "bread", "butter"],
                 "category": [
                     "dairy",
                     "dairy",
@@ -1176,7 +1176,7 @@ class TestDataTransformerAggregate:
             {
                 "sequence_id": ["S1", "S1", "S1", "S2", "S2", "S3", "S3", "S3"],
                 "position": [1, 2, 3, 1, 2, 1, 2, 3],
-                "item": [
+                "items": [
                     "login",
                     "view",
                     "purchase",
@@ -1192,13 +1192,13 @@ class TestDataTransformerAggregate:
     @pytest.fixture
     def sequential_data_multiple_columns(self):
         """
-        Fixture for sequential data with multiple item columns.
+        Fixture for sequential data with multiple items columns.
         """
         return pd.DataFrame(
             {
                 "sequence_id": ["S1", "S1", "S1", "S2", "S2", "S3"],
                 "position": [1, 2, 3, 1, 2, 1],
-                "item": ["login", "view", "purchase", "login", "logout", "view"],
+                "items": ["login", "view", "purchase", "login", "logout", "view"],
                 "page": ["home", "product", "checkout", "home", "home", "product"],
             }
         )
@@ -1207,14 +1207,14 @@ class TestDataTransformerAggregate:
         self, transformer, transactional_data_cleaned
     ):
         """
-        Test aggregating transactional data with single item column.
+        Test aggregating transactional data with single items column.
         """
         request = AggregateRequest(
             bucket_name="test",
             file_path="test",
             data_type="transactional",
             transaction_column="transaction_id",
-            items_columns=["item"],
+            items_columns=["items"],
         )
 
         result = transformer.aggregate(transactional_data_cleaned, request)
@@ -1222,19 +1222,19 @@ class TestDataTransformerAggregate:
         # should have 3 transactions
         assert len(result) == 3
         assert "transaction_id" in result.columns
-        assert "item" in result.columns
+        assert "items" in result.columns
 
         # check T1 has 3 unique items
-        t1_items = result[result["transaction_id"] == "T1"]["item"].iloc[0]
+        t1_items = result[result["transaction_id"] == "T1"]["items"].iloc[0]
         assert isinstance(t1_items, list)
         assert set(t1_items) == {"milk", "butter", "bread"}
 
         # check T2 has 2 unique items
-        t2_items = result[result["transaction_id"] == "T2"]["item"].iloc[0]
+        t2_items = result[result["transaction_id"] == "T2"]["items"].iloc[0]
         assert set(t2_items) == {"eggs", "milk"}
 
         # check T3 has 3 unique items
-        t3_items = result[result["transaction_id"] == "T3"]["item"].iloc[0]
+        t3_items = result[result["transaction_id"] == "T3"]["items"].iloc[0]
         assert set(t3_items) == {"bread", "butter", "milk"}
 
     def test_transactional_aggregate_deduplicates(
@@ -1248,18 +1248,18 @@ class TestDataTransformerAggregate:
             file_path="test",
             data_type="transactional",
             transaction_column="transaction_id",
-            items_columns=["item"],
+            items_columns=["items"],
         )
 
         result = transformer.aggregate(transactional_data_with_duplicates, request)
 
         # T1 should have unique items only
-        t1_items = result[result["transaction_id"] == "T1"]["item"].iloc[0]
+        t1_items = result[result["transaction_id"] == "T1"]["items"].iloc[0]
         assert set(t1_items) == {"milk", "butter", "bread"}
         assert len(t1_items) == 3  # No duplicates
 
         # T2 should have unique items only
-        t2_items = result[result["transaction_id"] == "T2"]["item"].iloc[0]
+        t2_items = result[result["transaction_id"] == "T2"]["items"].iloc[0]
         assert set(t2_items) == {"eggs", "milk"}
         assert len(t2_items) == 2  # No duplicates
 
@@ -1267,14 +1267,14 @@ class TestDataTransformerAggregate:
         self, transformer, transactional_data_multiple_columns
     ):
         """
-        Test aggregating transactional data with multiple item columns.
+        Test aggregating transactional data with multiple items columns.
         """
         request = AggregateRequest(
             bucket_name="test",
             file_path="test",
             data_type="transactional",
             transaction_column="transaction_id",
-            items_columns=["item", "category"],
+            items_columns=["items", "category"],
         )
 
         result = transformer.aggregate(transactional_data_multiple_columns, request)
@@ -1291,7 +1291,7 @@ class TestDataTransformerAggregate:
         self, transformer, sequential_data_cleaned
     ):
         """
-        Test aggregating sequential data with single item column.
+        Test aggregating sequential data with single items column.
         Sequences should preserve order.
         """
         request = AggregateRequest(
@@ -1300,7 +1300,7 @@ class TestDataTransformerAggregate:
             data_type="sequential",
             sequence_column="sequence_id",
             sequence_position_column="position",
-            items_columns=["item"],
+            items_columns=["items"],
         )
 
         result = transformer.aggregate(sequential_data_cleaned, request)
@@ -1308,26 +1308,26 @@ class TestDataTransformerAggregate:
         # should have 3 sequences
         assert len(result) == 3
         assert "sequence_id" in result.columns
-        assert "item" in result.columns
+        assert "items" in result.columns
 
         # check S1 preserves order
-        s1_items = result[result["sequence_id"] == "S1"]["item"].iloc[0]
+        s1_items = result[result["sequence_id"] == "S1"]["items"].iloc[0]
         assert isinstance(s1_items, list)
         assert s1_items == ["login", "view", "purchase"]
 
         # check S2 preserves order
-        s2_items = result[result["sequence_id"] == "S2"]["item"].iloc[0]
+        s2_items = result[result["sequence_id"] == "S2"]["items"].iloc[0]
         assert s2_items == ["login", "logout"]
 
         # check S3 preserves order (may have consecutive duplicates)
-        s3_items = result[result["sequence_id"] == "S3"]["item"].iloc[0]
+        s3_items = result[result["sequence_id"] == "S3"]["items"].iloc[0]
         assert s3_items == ["view", "view", "purchase"]
 
     def test_sequential_aggregate_multiple_columns(
         self, transformer, sequential_data_multiple_columns
     ):
         """
-        Test aggregating sequential data with multiple item columns.
+        Test aggregating sequential data with multiple items columns.
         """
         request = AggregateRequest(
             bucket_name="test",
@@ -1335,7 +1335,7 @@ class TestDataTransformerAggregate:
             data_type="sequential",
             sequence_column="sequence_id",
             sequence_position_column="position",
-            items_columns=["item", "page"],
+            items_columns=["items", "page"],
         )
 
         result = transformer.aggregate(sequential_data_multiple_columns, request)
@@ -1348,7 +1348,7 @@ class TestDataTransformerAggregate:
         s1_items = result[result["sequence_id"] == "S1"]["items"].iloc[0]
         assert isinstance(s1_items, list)
         assert len(s1_items) == 3
-        assert s1_items[0]["item"] == "login"
+        assert s1_items[0]["items"] == "login"
         assert s1_items[0]["page"] == "home"
 
     def test_transactional_aggregate_empty_dataframe(self, transformer):
@@ -1360,7 +1360,7 @@ class TestDataTransformerAggregate:
             file_path="test",
             data_type="transactional",
             transaction_column="transaction_id",
-            items_columns=["item"],
+            items_columns=["items"],
         )
 
         empty_df = pd.DataFrame()
@@ -1377,7 +1377,7 @@ class TestDataTransformerAggregate:
             file_path="test",
             data_type="transactional",
             transaction_column="transaction_id",
-            items_columns=["item"],
+            items_columns=["items"],
         )
 
         with pytest.raises(AggregateInvalidDataFrameError):
@@ -1403,7 +1403,7 @@ class TestDataTransformerAggregate:
             file_path="test",
             data_type="invalid_type",
             transaction_column="transaction_id",
-            items_columns=["item"],
+            items_columns=["items"],
         )
 
         with pytest.raises(AggregateInvalidDataTypeError):
@@ -1420,7 +1420,7 @@ class TestDataTransformerAggregate:
             file_path="test",
             data_type="transactional",
             transaction_column=None,
-            items_columns=["item"],
+            items_columns=["items"],
         )
 
         with pytest.raises(AggregateInvalidRequestError):
@@ -1438,7 +1438,7 @@ class TestDataTransformerAggregate:
             data_type="sequential",
             sequence_column=None,
             sequence_position_column="position",
-            items_columns=["item"],
+            items_columns=["items"],
         )
 
         with pytest.raises(AggregateInvalidRequestError):
@@ -1456,7 +1456,7 @@ class TestDataTransformerAggregate:
             data_type="sequential",
             sequence_column="sequence_id",
             sequence_position_column=None,
-            items_columns=["item"],
+            items_columns=["items"],
         )
 
         with pytest.raises(AggregateInvalidRequestError):
@@ -1473,7 +1473,7 @@ class TestDataTransformerAggregate:
             file_path="test",
             data_type="transactional",
             transaction_column="nonexistent_column",
-            items_columns=["item"],
+            items_columns=["items"],
         )
 
         with pytest.raises(AggregateMissingColumnError):
@@ -1483,7 +1483,7 @@ class TestDataTransformerAggregate:
         self, transformer, transactional_data_cleaned
     ):
         """
-        Test that aggregate raises error when item column doesn't exist.
+        Test that aggregate raises error when items column doesn't exist.
         """
         request = AggregateRequest(
             bucket_name="test",
@@ -1500,12 +1500,12 @@ class TestDataTransformerAggregate:
         self, transformer
     ):
         """
-        Test that aggregate uses 'item' column when items_columns is empty.
+        Test that aggregate uses 'items' column when items_columns is empty.
         """
         df = pd.DataFrame(
             {
                 "transaction_id": ["T1", "T1", "T2"],
-                "item": ["milk", "butter", "eggs"],
+                "items": ["milk", "butter", "eggs"],
             }
         )
 
@@ -1520,13 +1520,13 @@ class TestDataTransformerAggregate:
         result = transformer.aggregate(df, request)
 
         assert len(result) == 2
-        assert "item" in result.columns
+        assert "items" in result.columns
 
     def test_transactional_aggregate_no_items_columns_without_item_column(
         self, transformer
     ):
         """
-        Test that aggregate raises error when items_columns is empty and no 'item' column exists.
+        Test that aggregate raises error when items_columns is empty and no 'items' column exists.
         """
         df = pd.DataFrame(
             {
@@ -1540,7 +1540,7 @@ class TestDataTransformerAggregate:
             file_path="test",
             data_type="transactional",
             transaction_column="transaction_id",
-            items_columns=[],  # empty items_columns, no 'item' column
+            items_columns=[],  # empty items_columns, no 'items' column
         )
 
         with pytest.raises(AggregateInvalidRequestError):
@@ -1554,7 +1554,7 @@ class TestDataTransformerAggregate:
             {
                 "sequence_id": ["S1", "S1", "S1", "S1"],
                 "position": [1, 5, 10, 100],
-                "item": ["a", "b", "c", "d"],
+                "items": ["a", "b", "c", "d"],
             }
         )
 
@@ -1564,12 +1564,12 @@ class TestDataTransformerAggregate:
             data_type="sequential",
             sequence_column="sequence_id",
             sequence_position_column="position",
-            items_columns=["item"],
+            items_columns=["items"],
         )
 
         result = transformer.aggregate(df, request)
 
-        s1_items = result[result["sequence_id"] == "S1"]["item"].iloc[0]
+        s1_items = result[result["sequence_id"] == "S1"]["items"].iloc[0]
         assert s1_items == ["a", "b", "c", "d"]
 
     def test_sequential_aggregate_unordered_input(self, transformer):
@@ -1580,7 +1580,7 @@ class TestDataTransformerAggregate:
             {
                 "sequence_id": ["S1", "S1", "S1", "S1"],
                 "position": [3, 1, 4, 2],
-                "item": ["c", "a", "d", "b"],
+                "items": ["c", "a", "d", "b"],
             }
         )
 
@@ -1590,12 +1590,12 @@ class TestDataTransformerAggregate:
             data_type="sequential",
             sequence_column="sequence_id",
             sequence_position_column="position",
-            items_columns=["item"],
+            items_columns=["items"],
         )
 
         result = transformer.aggregate(df, request)
 
-        s1_items = result[result["sequence_id"] == "S1"]["item"].iloc[0]
+        s1_items = result[result["sequence_id"] == "S1"]["items"].iloc[0]
         # should be sorted by position
         assert s1_items == ["a", "b", "c", "d"]
 
@@ -1606,7 +1606,7 @@ class TestDataTransformerAggregate:
         df = pd.DataFrame(
             {
                 "transaction_id": ["T1", "T1", "T1"],
-                "item": ["milk", "butter", "bread"],
+                "items": ["milk", "butter", "bread"],
             }
         )
 
@@ -1615,13 +1615,13 @@ class TestDataTransformerAggregate:
             file_path="test",
             data_type="transactional",
             transaction_column="transaction_id",
-            items_columns=["item"],
+            items_columns=["items"],
         )
 
         result = transformer.aggregate(df, request)
 
         assert len(result) == 1
-        t1_items = result[result["transaction_id"] == "T1"]["item"].iloc[0]
+        t1_items = result[result["transaction_id"] == "T1"]["items"].iloc[0]
         assert set(t1_items) == {"milk", "butter", "bread"}
 
 
@@ -1645,7 +1645,7 @@ class TestDataTransformerBinarize:
         return pd.DataFrame(
             {
                 "transaction_id": ["T1", "T2", "T3", "T4"],
-                "item": [
+                "items": [
                     ["milk", "bread", "butter"],
                     ["milk", "eggs"],
                     ["bread", "butter", "cheese"],
@@ -1662,7 +1662,7 @@ class TestDataTransformerBinarize:
         return pd.DataFrame(
             {
                 "transaction_id": ["T1", "T1", "T1", "T2", "T2", "T3", "T3", "T3"],
-                "item": [
+                "items": [
                     "milk",
                     "bread",
                     "butter",
@@ -1683,7 +1683,7 @@ class TestDataTransformerBinarize:
         return pd.DataFrame(
             {
                 "sequence_id": ["S1", "S2", "S3"],
-                "item": [
+                "items": [
                     ["login", "view", "purchase"],
                     ["login", "logout"],
                     ["view", "purchase"],
@@ -1699,7 +1699,7 @@ class TestDataTransformerBinarize:
         return pd.DataFrame(
             {
                 "sequence_id": ["S1", "S1", "S1", "S2", "S2", "S3", "S3"],
-                "item": [
+                "items": [
                     "login",
                     "view",
                     "purchase",
@@ -1722,7 +1722,7 @@ class TestDataTransformerBinarize:
             file_path="test",
             data_type="transactional",
             transaction_column="transaction_id",
-            items_columns=["item"],
+            items_columns=["items"],
         )
 
         result = transformer.binarize(transactional_data_simple, request)
@@ -1732,9 +1732,9 @@ class TestDataTransformerBinarize:
         assert "transaction_id" in result.columns
 
         # check that all unique items are columns
-        unique_items = transactional_data_simple["item"].unique()
-        for item in unique_items:
-            assert item in result.columns
+        unique_items = transactional_data_simple["items"].unique()
+        for items in unique_items:
+            assert items in result.columns
 
         # check binary values
         assert result.select_dtypes(include=["int64", "int32"]).shape[1] > 0
@@ -1750,7 +1750,7 @@ class TestDataTransformerBinarize:
             file_path="test",
             data_type="transactional",
             transaction_column="transaction_id",
-            items_columns=["item"],
+            items_columns=["items"],
         )
 
         result = transformer.binarize(transactional_data_aggregated, request)
@@ -1782,7 +1782,7 @@ class TestDataTransformerBinarize:
             file_path="test",
             data_type="sequential",
             sequence_column="sequence_id",
-            items_columns=["item"],
+            items_columns=["items"],
         )
 
         result = transformer.binarize(sequential_data_simple, request)
@@ -1792,9 +1792,9 @@ class TestDataTransformerBinarize:
         assert "sequence_id" in result.columns
 
         # check that all unique items are columns
-        unique_items = sequential_data_simple["item"].unique()
-        for item in unique_items:
-            assert item in result.columns
+        unique_items = sequential_data_simple["items"].unique()
+        for items in unique_items:
+            assert items in result.columns
 
     def test_transactional_binarize_empty_dataframe(self, transformer):
         """
@@ -1805,7 +1805,7 @@ class TestDataTransformerBinarize:
             file_path="test",
             data_type="transactional",
             transaction_column="transaction_id",
-            items_columns=["item"],
+            items_columns=["items"],
         )
 
         empty_df = pd.DataFrame()
@@ -1822,7 +1822,7 @@ class TestDataTransformerBinarize:
             file_path="test",
             data_type="transactional",
             transaction_column="transaction_id",
-            items_columns=["item"],
+            items_columns=["items"],
         )
 
         with pytest.raises(BinarizeInvalidDataFrameError):
@@ -1848,7 +1848,7 @@ class TestDataTransformerBinarize:
             file_path="test",
             data_type="invalid_type",
             transaction_column="transaction_id",
-            items_columns=["item"],
+            items_columns=["items"],
         )
 
         with pytest.raises(BinarizeInvalidDataTypeError):
@@ -1865,7 +1865,7 @@ class TestDataTransformerBinarize:
             file_path="test",
             data_type="transactional",
             transaction_column=None,
-            items_columns=["item"],
+            items_columns=["items"],
         )
 
         with pytest.raises(BinarizeInvalidRequestError):
@@ -1882,7 +1882,7 @@ class TestDataTransformerBinarize:
             file_path="test",
             data_type="sequential",
             sequence_column=None,
-            items_columns=["item"],
+            items_columns=["items"],
         )
 
         with pytest.raises(BinarizeInvalidRequestError):
@@ -1899,7 +1899,7 @@ class TestDataTransformerBinarize:
             file_path="test",
             data_type="transactional",
             transaction_column="nonexistent_column",
-            items_columns=["item"],
+            items_columns=["items"],
         )
 
         with pytest.raises(BinarizeMissingColumnError):
@@ -1909,7 +1909,7 @@ class TestDataTransformerBinarize:
         self, transformer, transactional_data_simple
     ):
         """
-        Test that binarize raises error when item column doesn't exist.
+        Test that binarize raises error when items column doesn't exist.
         """
         request = BinarizeRequest(
             bucket_name="test",
@@ -1926,12 +1926,12 @@ class TestDataTransformerBinarize:
         self, transformer
     ):
         """
-        Test that binarize uses 'item' column when items_columns is empty.
+        Test that binarize uses 'items' column when items_columns is empty.
         """
         df = pd.DataFrame(
             {
                 "transaction_id": ["T1", "T1", "T2"],
-                "item": ["milk", "butter", "eggs"],
+                "items": ["milk", "butter", "eggs"],
             }
         )
 
@@ -1952,7 +1952,7 @@ class TestDataTransformerBinarize:
         self, transformer
     ):
         """
-        Test that binarize raises error when items_columns is empty and no 'item' column exists.
+        Test that binarize raises error when items_columns is empty and no 'items' column exists.
         """
         df = pd.DataFrame(
             {
@@ -1966,7 +1966,7 @@ class TestDataTransformerBinarize:
             file_path="test",
             data_type="transactional",
             transaction_column="transaction_id",
-            items_columns=[],  # empty items_columns, no 'item' column
+            items_columns=[],  # empty items_columns, no 'items' column
         )
 
         with pytest.raises(BinarizeInvalidRequestError):
@@ -1983,7 +1983,7 @@ class TestDataTransformerBinarize:
             file_path="test",
             data_type="transactional",
             transaction_column="transaction_id",
-            items_columns=["item"],
+            items_columns=["items"],
         )
 
         result = transformer.binarize(transactional_data_simple, request)
@@ -2004,7 +2004,7 @@ class TestDataTransformerBinarize:
         df = pd.DataFrame(
             {
                 "transaction_id": ["T1", "T1", "T2", "T2", "T3"],
-                "item": ["milk", "bread", "milk", "eggs", "bread"],
+                "items": ["milk", "bread", "milk", "eggs", "bread"],
             }
         )
 
@@ -2013,7 +2013,7 @@ class TestDataTransformerBinarize:
             file_path="test",
             data_type="transactional",
             transaction_column="transaction_id",
-            items_columns=["item"],
+            items_columns=["items"],
         )
 
         result = transformer.binarize(df, request)
@@ -2040,12 +2040,12 @@ class TestDataTransformerBinarize:
 
     def test_transactional_binarize_multiple_item_columns(self, transformer):
         """
-        Test binarizing with multiple item columns.
+        Test binarizing with multiple items columns.
         """
         df = pd.DataFrame(
             {
                 "transaction_id": ["T1", "T1", "T2"],
-                "item": ["milk", "bread", "eggs"],
+                "items": ["milk", "bread", "eggs"],
                 "category": ["dairy", "bakery", "protein"],
             }
         )
@@ -2055,7 +2055,7 @@ class TestDataTransformerBinarize:
             file_path="test",
             data_type="transactional",
             transaction_column="transaction_id",
-            items_columns=["item", "category"],
+            items_columns=["items", "category"],
         )
 
         result = transformer.binarize(df, request)
@@ -2070,7 +2070,7 @@ class TestDataTransformerBinarize:
         df = pd.DataFrame(
             {
                 "sequence_id": ["S1", "S1", "S2", "S2"],
-                "item": ["login", "view", "login", "purchase"],
+                "items": ["login", "view", "login", "purchase"],
             }
         )
 
@@ -2079,7 +2079,7 @@ class TestDataTransformerBinarize:
             file_path="test",
             data_type="sequential",
             sequence_column="sequence_id",
-            items_columns=["item"],
+            items_columns=["items"],
         )
 
         result = transformer.binarize(df, request)
@@ -2103,7 +2103,7 @@ class TestDataTransformerBinarize:
         df = pd.DataFrame(
             {
                 "transaction_id": ["T1", "T1", "T1"],
-                "item": ["milk", "butter", "bread"],
+                "items": ["milk", "butter", "bread"],
             }
         )
 
@@ -2112,7 +2112,7 @@ class TestDataTransformerBinarize:
             file_path="test",
             data_type="transactional",
             transaction_column="transaction_id",
-            items_columns=["item"],
+            items_columns=["items"],
         )
 
         result = transformer.binarize(df, request)
@@ -2129,7 +2129,7 @@ class TestDataTransformerBinarize:
         df = pd.DataFrame(
             {
                 "transaction_id": ["T1", "T1", "T1"],
-                "item": ["milk", "milk", "milk"],
+                "items": ["milk", "milk", "milk"],
             }
         )
 
@@ -2138,7 +2138,7 @@ class TestDataTransformerBinarize:
             file_path="test",
             data_type="transactional",
             transaction_column="transaction_id",
-            items_columns=["item"],
+            items_columns=["items"],
         )
 
         result = transformer.binarize(df, request)
@@ -2167,7 +2167,7 @@ class TestDataTransformerEncode:
         return pd.DataFrame(
             {
                 "transaction_id": [0, 1, 2],
-                "item": [
+                "items": [
                     ["bread", "milk"],
                     ["bread", "butter"],
                     ["milk", "butter", "eggs"],
@@ -2181,7 +2181,7 @@ class TestDataTransformerEncode:
         Fixture for single transaction.
         """
         return pd.DataFrame(
-            {"transaction_id": [0], "item": [["apple", "banana", "cherry"]]}
+            {"transaction_id": [0], "items": [["apple", "banana", "cherry"]]}
         )
 
     @pytest.fixture
@@ -2192,7 +2192,7 @@ class TestDataTransformerEncode:
         return pd.DataFrame(
             {
                 "transaction_id": [0, 1],
-                "item": [["milk", "milk", "bread"], ["eggs", "bread", "eggs"]],
+                "items": [["milk", "milk", "bread"], ["eggs", "bread", "eggs"]],
             }
         )
 
@@ -2201,13 +2201,12 @@ class TestDataTransformerEncode:
         """
         Fixture for empty transactions.
         """
-        return pd.DataFrame({"transaction_id": [0, 1, 2], "item": [[], ["apple"], []]})
+        return pd.DataFrame({"transaction_id": [0, 1, 2], "items": [[], ["apple"], []]})
 
     def test_encode_simple_transactions(self, transformer, simple_transactions):
         """
         Test encoding simple transactions returns correct encoded data and mapping.
         """
-        print(simple_transactions)
         encoded, vocabulary = transformer.encode_items(simple_transactions)
 
         # check structure
@@ -2234,7 +2233,7 @@ class TestDataTransformerEncode:
         transactions = pd.DataFrame(
             {
                 "transaction_id": [0],
-                "item": [
+                "items": [
                     ["zebra", "apple", "monkey"],
                 ],
             }
@@ -2305,7 +2304,7 @@ class TestDataTransformerEncode:
         transactions = pd.DataFrame(
             {
                 "transaction_id": [0, 1, 2],
-                "item": [
+                "items": [
                     ["apple", "banana"],
                     ["banana", "cherry"],
                     ["apple", "cherry"],
@@ -2327,7 +2326,7 @@ class TestDataTransformerEncode:
         Test encoding transactions with single items.
         """
         transactions = pd.DataFrame(
-            {"transaction_id": [0, 1, 2, 3], "item": [["a"], ["b"], ["c"], ["a"]]}
+            {"transaction_id": [0, 1, 2, 3], "items": [["a"], ["b"], ["c"], ["a"]]}
         )
         encoded, id_to_item = transformer.encode_items(transactions)
 
@@ -2337,9 +2336,9 @@ class TestDataTransformerEncode:
 
     def test_encode_stores_mapping_in_transformer(self, transformer):
         """
-        Test that the item mapping is stored in the transformer instance.
+        Test that the items mapping is stored in the transformer instance.
         """
-        transactions = pd.DataFrame({"transaction_id": [0], "item": [["x", "y", "z"]]})
+        transactions = pd.DataFrame({"transaction_id": [0], "items": [["x", "y", "z"]]})
         encoded, id_to_item = transformer.encode_items(transactions)
 
         # verify mapping is stored
@@ -2354,7 +2353,7 @@ class TestDataTransformerEncode:
         transactions = pd.DataFrame(
             {
                 "transaction_id": [0, 1, 2, 3],
-                "item": [
+                "items": [
                     ["item1", "item2", "item3"],
                     ["item4", "item5"],
                     ["item6", "item7", "item8", "item9"],
@@ -2381,7 +2380,7 @@ class TestDataTransformerEncode:
         Test that encoding is case-sensitive.
         """
         transactions = pd.DataFrame(
-            {"transaction_id": [0], "item": [["Apple", "apple", "APPLE"]]}
+            {"transaction_id": [0], "items": [["Apple", "apple", "APPLE"]]}
         )
         encoded, id_to_item = transformer.encode_items(transactions)
 
@@ -2398,7 +2397,7 @@ class TestDataTransformerEncode:
         Test encoding with numeric strings as items.
         """
         transactions = pd.DataFrame(
-            {"transaction_id": [0, 1], "item": [["1", "2", "3"], ["2", "3", "4"]]}
+            {"transaction_id": [0, 1], "items": [["1", "2", "3"], ["2", "3", "4"]]}
         )
         encoded, id_to_item = transformer.encode_items(transactions)
 
@@ -2412,15 +2411,15 @@ class TestDataTransformerEncode:
         Test encoding with items containing special characters.
         """
         transactions = pd.DataFrame(
-            {"transaction_id": [0], "item": [["item@1", "item#2", "item$3"]]}
+            {"transaction_id": [0], "items": [["items@1", "items#2", "items$3"]]}
         )
         encoded, id_to_item = transformer.encode_items(transactions)
 
         assert len(id_to_item) == 3
         # should preserve special characters
-        assert "item@1" in id_to_item.values()
-        assert "item#2" in id_to_item.values()
-        assert "item$3" in id_to_item.values()
+        assert "items@1" in id_to_item.values()
+        assert "items#2" in id_to_item.values()
+        assert "items$3" in id_to_item.values()
 
     def test_encode_whitespace_in_items(self, transformer):
         """
@@ -2429,13 +2428,13 @@ class TestDataTransformerEncode:
         transactions = pd.DataFrame(
             {
                 "transaction_id": [0, 1],
-                "item": [["item one", "item two"], ["item three"]],
+                "items": [["items one", "items two"], ["items three"]],
             }
         )
         encoded, id_to_item = transformer.encode_items(transactions)
 
         assert len(id_to_item) == 3
         # whitespace should be preserved
-        assert "item one" in id_to_item.values()
-        assert "item two" in id_to_item.values()
-        assert "item three" in id_to_item.values()
+        assert "items one" in id_to_item.values()
+        assert "items two" in id_to_item.values()
+        assert "items three" in id_to_item.values()

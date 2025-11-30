@@ -15,18 +15,21 @@ async def refine_sampling(request: SamplingRequest):
     """
     Refine mining results based on user feedback.
     """
+    print(request)
     try:
         # DEBUG: Log incoming request
-        print(f"[DEBUG] [SAMPLING] Request received:")
-        print(f"  - bucket_name: {request.bucket_name}")
-        print(f"  - file_path: {request.file_path}")
-        print(f"  - feedback count: {len(request.feedback)}")
-        print(f"  - k: {request.k}")
-        print(f"  - strategy: {request.strategy}")
-        for i, item in enumerate(request.feedback[:3]):  # Log first 3 feedback items
-            print(
-                f"  - feedback[{i}]: pattern={item.pattern}, feedback={item.feedback}"
-            )
+        # print(f"[DEBUG] [SAMPLING] Request received:")
+        # print(f"  - bucket_name: {request.bucket_name}")
+        # print(f"  - file_path: {request.file_path}")
+        # print(f"  - feedback count: {len(request.feedback)}")
+        # print(f"  - k: {request.k}")
+        # print(f"  - strategy: {request.strategy}")
+        # for i, item in enumerate(request.feedback[:3]):  # Log first 3 feedback items
+        #     print(
+        #         f"  - feedback[{i}]: pattern={item.pattern}, feedback={item.feedback}"
+        #     )
+
+        print("hello")
 
         # 1. Load original patterns from MinIO
         minio_client = MinioClient()

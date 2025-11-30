@@ -3,8 +3,8 @@ import { authOptions } from "../../auth/auth-options";
 import { NextResponse } from "next/server";
 import { prisma } from "@/prisma/client";
 
-const FAST_API_URL = process.env.FAST_API_URL || "http://localhost:8001";
-const BUCKET_NAME = process.env.MINIO_BUCKET_NAME || "eda";
+const FAST_API_URL = process.env.FAST_API_URL;
+const BUCKET_NAME = process.env.MINIO_BUCKET_NAME;
 
 export async function POST(request: Request) {
   const session = await getServerSession(authOptions);
@@ -31,18 +31,31 @@ export async function POST(request: Request) {
     );
   }
 
-  const response = await fetch(`${FAST_API_URL}/sampling/refine`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      bucket_name: BUCKET_NAME,
+  console.log("Mining run found:", miningRun);
+
+  const b = JSON.stringify({
+      bucket_name: "eda",
       file_path: miningRun.minedFilePath,
       feedback,
       k,
       strategy,
-    }),
+      data_type: "json",
+      file_type: "auto",
+    })
+
+    console.log("Sending payload to FastAPI:", JSON.parse(b));
+
+  const response = await fetch(`${FAST_API_URL}/sampling/refine`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: b,
   });
 
   const data = await response.json();
+  
+  if (!response.ok) {
+    console.error("FastAPI Error Response:", JSON.stringify(data, null, 2));
+  }
+
   return NextResponse.json(data, { status: response.status });
 }

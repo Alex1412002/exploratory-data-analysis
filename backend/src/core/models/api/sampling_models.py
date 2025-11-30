@@ -9,8 +9,6 @@ class FeedbackItem(BaseModel):
 
 
 class SamplingRequest(BaseFileRequest):
-    bucket_name: str
-    file_path: str
     feedback: list[FeedbackItem]
     k: int = 50
     strategy: str = "composite"  # scoring strategy

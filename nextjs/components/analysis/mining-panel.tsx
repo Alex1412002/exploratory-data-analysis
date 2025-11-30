@@ -14,8 +14,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
 import RunAlgorithmButton from "./run-mining-button";
 import { Button } from "../ui/button";
 import { useMiningResult } from "@/hooks/use-mining-result";
-import MiningResultView from "@/app/analysis/[id]/results/result-view";
 import RunSamplingButton from "./run-sampling-button";
+import MiningResultView from "./result-view";
 
 
 interface MiningPanelProps {
@@ -116,7 +116,7 @@ const MiningPanel = ({ header, dataset }: MiningPanelProps) => {
   const isSequential = header.data_type === "sequentiel";
   return (
     <div className="h-full flex gap-6 min-h-0">
-      <div className="flex-1 min-h-0">
+      <div className="flex-1 max-w-[75%]  min-h-0">
         <div className="flex items-center justify-between mb-4">
           <div className="flex gap-4 items-center">
             <div className="text-2xl font-bold">
@@ -140,10 +140,11 @@ const MiningPanel = ({ header, dataset }: MiningPanelProps) => {
               <TooltipContent>Télécharger le dataset</TooltipContent>
             </Tooltip>
           </div>
-          {header.hasMiningRun && (
-            <RunSamplingButton header={header}/>
+          {header.hasMiningRun ? (
+            <RunSamplingButton header={header} miningRunId={currentRunId!}/>
+          ) : (
+            <RunAlgorithmButton header={header} setIsMining={setIsMining}/>
           )}
-          <RunAlgorithmButton header={header} setIsMining={setIsMining}/>
         </div>
         <div className="flex flex-col h-[90%]">
         {currentRun && (
@@ -176,7 +177,7 @@ const MiningPanel = ({ header, dataset }: MiningPanelProps) => {
         </div>
         
       </div>
-      <div className="min-w-[20%]">
+      <div className="min-w-[25%]">
         <MiningHistory datasetId={header.id} history={data} isLoading={isLoading} isError={isError} error={error} onClickMining={onClickMining}/>
       </div>
     </div>

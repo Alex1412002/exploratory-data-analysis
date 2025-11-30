@@ -68,7 +68,7 @@ const MiningResultView = ({ header, algorithm, datasetId, filePath, runId }: Min
     .slice(0, 4);
 
   return (
-    <div className="flex flex-col gap-2 w-full">
+    <div className="flex flex-col gap-2 w-full overflow-x-auto">
               {isLoading && <Skeleton className="h-full w-full" />}
               {isError && (
                 <div className="p-2">

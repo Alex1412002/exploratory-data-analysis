@@ -22,13 +22,11 @@ import { Play } from "lucide-react";
 type FormValues = {
   algorithm?: MiningAlgorithm;
   minSupport: string;
-  minConfidence: string;
   maxPatterns: string;
 };
 
 const createDefaultFormValues = (): FormValues => ({
   minSupport: "0.2",
-  minConfidence: "0.5",
   maxPatterns: "100",
 });
 
@@ -81,11 +79,6 @@ const RunAlgorithmButton = ({
       0,
       1
     );
-    const minConfidence = clamp(
-      Number(formValues.minConfidence.replace(",", ".")) || 0,
-      0,
-      1
-    );
     const maxPatterns = Math.max(
       1,
       Math.floor(Number(formValues.maxPatterns) || 1)
@@ -98,7 +91,6 @@ const RunAlgorithmButton = ({
         algo: formValues.algorithm,
         params: {
           min_support: minSupport,
-          min_confidence: minConfidence,
           max_patterns: maxPatterns,
           file_type: "json",
           bucket_name: "eda",
@@ -191,7 +183,7 @@ const RunAlgorithmButton = ({
               />
             </div>
             <div className="space-y-1">
-              <label className="text-sm text-slate-200">
+              {/* <label className="text-sm text-slate-200">
                 Confiance minimum (0-1)
               </label>
               <Input
@@ -202,7 +194,7 @@ const RunAlgorithmButton = ({
                 value={formValues.minConfidence}
                 onChange={(event) => handleInputChange("minConfidence", event)}
                 required
-              />
+              /> */}
             </div>
             <div className="space-y-1">
               <label className="text-sm text-slate-200">

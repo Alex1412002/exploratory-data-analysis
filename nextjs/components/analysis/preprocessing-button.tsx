@@ -74,23 +74,23 @@ const process = async (
       return;
     }
 
-    setProgress("encode");
-    const data_encode = await prettyFetch("/api/preprocess/encode", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: {
-        id: header.id,
-        aggregated_file_path: data_aggregate.aggregated_file_path,
-      },
-    });
+    // setProgress("encode");
+    // const data_encode = await prettyFetch("/api/preprocess/encode", {
+    //   method: "POST",
+    //   headers: {
+    //     "Content-Type": "application/json",
+    //   },
+    //   body: {
+    //     id: header.id,
+    //     aggregated_file_path: data_aggregate.aggregated_file_path,
+    //   },
+    // });
 
-    if (data_encode.error) {
-      console.error("Preprocessing error:", data_encode.error);
-      setProgress("default");
-      return;
-    }
+    // if (data_encode.error) {
+    //   console.error("Preprocessing error:", data_encode.error);
+    //   setProgress("default");
+    //   return;
+    // }
 
     editHeader.mutate({
       ...header,

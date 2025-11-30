@@ -68,9 +68,25 @@ export async function POST(req: Request) {
 
     const response = await fetch(url, { method: "GET" });
     const resultText = await response.text();
+    const truncateFloats = (obj: unknown): unknown => {
+      if (typeof obj === 'number') {
+        return Number.isInteger(obj) ? obj : Number(obj.toFixed(3));
+      }
+      if (Array.isArray(obj)) {
+        return obj.map(truncateFloats);
+      }
+      if (typeof obj === 'object' && obj !== null) {
+        return Object.fromEntries(
+          Object.entries(obj).map(([key, value]) => [key, truncateFloats(value)])
+        );
+      }
+      return obj;
+    };
+
     let result: unknown;
     try {
-      result = resultText ? JSON.parse(resultText) : {};
+      const parsed = resultText ? JSON.parse(resultText) : {};
+      result = truncateFloats(parsed);
     } catch (error) {
       result = { raw: resultText };
     }

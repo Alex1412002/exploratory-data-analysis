@@ -18,6 +18,7 @@ import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "../ui/button";
 import { Play } from "lucide-react";
+import { useRunSampling } from "@/hooks/use-run-sampling";
 
 type FormValues = {
 };
@@ -30,14 +31,16 @@ const clamp = (value: number, min: number, max: number) =>
 
 const RunSamplingButton = ({
   header,
+  miningRunId,
 }: {
   header: DatasetHeader;
+  miningRunId: string;
 }) => {
   const [open, setOpen] = useState(false);
   const [formValues, setFormValues] = useState<FormValues>(() =>
     createDefaultFormValues()
   );
-  const runMining = useRunMining();
+  const runSampling = useRunSampling();
   const queryClient = useQueryClient();
 
   const handleInputChange = (
@@ -54,34 +57,23 @@ const RunSamplingButton = ({
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    // if (!formValues.algorithm) {
-    //   return;
-    // }
-    // const minSupport = clamp(
-    //   Number(formValues.minSupport.replace(",", ".")) || 0,
-    //   0,
-    //   1
-    // );
-    // const minConfidence = clamp(
-    //   Number(formValues.minConfidence.replace(",", ".")) || 0,
-    //   0,
-    //   1
-    // );
-    // const maxPatterns = Math.max(
-    //   1,
-    //   Math.floor(Number(formValues.maxPatterns) || 1)
-    // );
+    runSampling.mutate({
+      runId: miningRunId,
+      feedback: [],
+      k: 10,
+      strategy: "composite",
+    });
   };
 
   const errorMessage =
-    runMining.error instanceof Error ? runMining.error.message : null;
+    runSampling.error instanceof Error ? runSampling.error.message : null;
 
   return (
     <div className="mt-auto">
       <Dialog
         open={open}
         onOpenChange={(nextOpen) => {
-          if (runMining.isPending) return;
+          if (runSampling.isPending) return;
           if (!nextOpen) {
             resetForm();
           }
@@ -89,9 +81,9 @@ const RunSamplingButton = ({
         }}
       >
         <DialogTrigger asChild>
-          <Button disabled={runMining.isPending}>
+          <Button disabled={runSampling.isPending}>
             <Play className="mr-2 h-4 w-4" />
-            {runMining.isPending ? "En cours..." : "Créer un sampling"}
+            {runSampling.isPending ? "En cours..." : "Créer un sampling"}
           </Button>
         </DialogTrigger>
         <DialogContent className="bg-[#262529] border border-slate-100/10">
@@ -103,6 +95,7 @@ const RunSamplingButton = ({
             </DialogDescription>
           </DialogHeader>
           <form className="space-y-4" onSubmit={handleSubmit}>
+
             {/*<div className="space-y-1">
                <label className="text-sm text-slate-200">
                 Support minimum (0-1)
@@ -151,13 +144,13 @@ const RunSamplingButton = ({
                 <Button
                   type="button"
                   variant="ghost"
-                  disabled={runMining.isPending}
+                  disabled={runSampling.isPending}
                 >
                   Annuler
                 </Button>
               </DialogClose>
               <Button type="submit">
-                {runMining.isPending ? "Lancement..." : "Lancer l'algorithme"}
+                {runSampling.isPending ? "Lancement..." : "Lancer le sampling"}
               </Button>
             </DialogFooter>
           </form>

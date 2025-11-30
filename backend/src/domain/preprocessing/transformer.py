@@ -511,7 +511,7 @@ class DataTransformer:
 
         items_columns = request.items_columns if request.items_columns else []
         if not items_columns:
-            if "item" in dataframe.columns:
+            if "items" in dataframe.columns:
                 items_columns = ["items"]
             else:
                 raise BinarizeInvalidRequestError(

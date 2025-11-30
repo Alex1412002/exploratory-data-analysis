@@ -52,9 +52,6 @@ const RunSamplingButton = ({
     setFormValues((prev) => ({ ...prev, [field]: Number(event.target.value) }));
   };
   
-  const handleSelectChange = (value: string) => {
-    setFormValues((prev) => ({ ...prev, algorithm: value as MiningAlgorithm}));
-  };
   const resetForm = () => setFormValues(createDefaultFormValues());
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {

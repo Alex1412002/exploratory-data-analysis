@@ -14,7 +14,7 @@ export async function POST(request: Request) {
   }
 
   const body = await request.json();
-  const { runId, feedback, k = 50, strategy = "composite" } = body;
+  const { runId, k = 50, strategy = "composite" } = body;
 
   if (!runId) {
     return NextResponse.json({ error: "runId is required" }, { status: 400 });
@@ -23,6 +23,10 @@ export async function POST(request: Request) {
   // Resolve runId to file_path
   const miningRun = await prisma.miningRun.findUnique({
     where: { id: runId },
+  });
+
+  const feedback = await prisma.feedback.findFirst({
+    where: { datasetId: miningRun?.datasetId },
   });
 
   if (!miningRun || !miningRun.minedFilePath) {
@@ -38,7 +42,7 @@ export async function POST(request: Request) {
   const b = JSON.stringify({
       bucket_name: "eda",
       file_path: miningRun.minedFilePath,
-      feedback,
+      feedback: feedback?.feedback ?? [],
       k,
       strategy,
       data_type: "json",

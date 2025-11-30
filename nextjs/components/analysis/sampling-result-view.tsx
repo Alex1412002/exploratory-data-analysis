@@ -10,9 +10,12 @@ import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useMiningRun } from "@/hooks/use-mining-run";
-import { MessageSquare } from "lucide-react";
+import { MessageSquare, ThumbsDown, ThumbsUp } from "lucide-react";
 import { DatasetHeader } from "@/app/types/dataset";
 import { useSamplingRun } from "@/hooks/use-sampling-run";
+import { FeedbackItem, useUpdateFeedback } from "@/hooks/use-update-feedback";
+import { cn } from "@/lib/utils";
+import { useQueryClient } from "@tanstack/react-query";
 
 const formatNumber = (value: unknown): string => {
   if (typeof value === "number") {
@@ -34,12 +37,68 @@ interface MiningResultViewProps {
   datasetId: string;
   filePath: string;
   runId?: string;
+  feedback: FeedbackItem[];
 }
 
-const SamplingResultView = ({ header, datasetId, filePath, runId }: MiningResultViewProps) => {
+const isPatternLiked = (pattern: string[], feedback: FeedbackItem[]) => {
+  const key = JSON.stringify(pattern);
+  const existing = feedback.find(item => JSON.stringify(item.pattern) === key);
+  return existing?.feedback === "like";
+}
+
+const isPatternDisliked = (pattern: string[], feedback: FeedbackItem[]) => {
+  const key = JSON.stringify(pattern);
+  const existing = feedback.find(item => JSON.stringify(item.pattern) === key);
+  return existing?.feedback === "dislike";
+}
+
+const SamplingResultView = ({ header, datasetId, filePath, runId, feedback }: MiningResultViewProps) => {
 
 
   const { data, isLoading, isError, error } = useSamplingRun(runId);
+  const updateFeedback = useUpdateFeedback();
+  const queryClient = useQueryClient();
+
+  const samePattern = (a: string[], b: string[]) =>
+    a.length === b.length && a.every((v, i) => v === b[i]);
+
+  function setFeedback(pattern: string[], type: "like" | "dislike") {
+    // feedback = liste actuelle (venant de ton useQuery par ex.)
+    const existing = feedback.find(item => samePattern(item.pattern, pattern));
+
+    let nextFeedback: FeedbackItem[];
+
+    if (existing && existing.feedback === type) {
+      // Même statut → toggle OFF → on supprime l'entrée
+      nextFeedback = feedback.filter(item => !samePattern(item.pattern, pattern));
+    } else {
+      // Nouveau statut → on enlève l'éventuelle entrée existante, puis on ajoute
+      nextFeedback = [
+        ...feedback.filter(item => !samePattern(item.pattern, pattern)),
+        { pattern, feedback: type },
+      ];
+    }
+
+    updateFeedback.mutate(
+      { datasetId, feedback: nextFeedback },
+      {
+        onSuccess: () => {
+          queryClient.invalidateQueries({
+            queryKey: ["feedback", datasetId],
+          });
+        },
+      }
+    );
+  }
+
+  function like(pattern: string[]) {
+    setFeedback(pattern, "like");
+  }
+
+  function dislike(pattern: string[]) {
+    setFeedback(pattern, "dislike");
+  }
+
 
   const rows = useMemo<Record<string, unknown>[]>(() => {
     const source = (data?.result ?? []) as Record<string, unknown>[];
@@ -77,6 +136,8 @@ const SamplingResultView = ({ header, datasetId, filePath, runId }: MiningResult
                     <table className="min-w-full text-sm">
                       <thead className="bg-slate-100/10 sticky top-0 z-10 backdrop-blur-sm">
                         <tr>
+                          <th className="w-8"></th>
+                          <th className="w-8"></th>
                           {columns.map((column) => (
                             <th
                               key={column}
@@ -94,7 +155,13 @@ const SamplingResultView = ({ header, datasetId, filePath, runId }: MiningResult
                             className={
                               idx % 2 === 0 ? "bg-slate-100/10" : "bg-slate-100/5"
                             }
-                          >
+                          > 
+                            <td>
+                                <ThumbsUp className={cn(isPatternLiked(row.pattern as string[], feedback) && "text-green-500 hover:text-green-500", !isPatternLiked(row.pattern as string[], feedback) && "text-slate-100/60 hover:text-slate-100/80" )} onClick={() => like(row.pattern as string[])}/>
+                            </td>
+                            <td className="px-3">
+                                <ThumbsDown className={cn(isPatternDisliked(row.pattern as string[], feedback) && "text-red-500 hover:text-red-500", !isPatternDisliked(row.pattern as string[], feedback) && "text-slate-100/60 hover:text-slate-100/80" )} onClick={() => dislike(row.pattern as string[])}/>
+                            </td>
                             {columns.map((column) => (
                               <td
                                 key={column}

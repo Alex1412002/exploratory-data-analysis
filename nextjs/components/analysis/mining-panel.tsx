@@ -19,6 +19,7 @@ import MiningResultView from "./mining-result-view";
 import { useRunSampling } from "@/hooks/use-run-sampling";
 import { useSamplingRuns } from "@/hooks/use-sampling-runs";
 import SamplingResultView from "./sampling-result-view";
+import { useFeedback } from "@/hooks/use-feedback";
 
 
 interface MiningPanelProps {
@@ -40,6 +41,7 @@ const MiningPanel = ({ header, dataset }: MiningPanelProps) => {
   const router = useRouter();
   const { data, isLoading, isError, error } = useMiningRuns(header?.id ?? "");
   const { data: samplingData, isLoading: samplingLoading, isError: samplingError } = useSamplingRuns(header?.id ?? "");
+  const { data: feedbackData, isLoading: feedbackLoading, isError: feedbackError } = useFeedback(header?.id ?? "");
   const [isMining, setIsMining] = useState(false);
   const [currentRun, setCurrentRun] = useState<MiningRun | null>(null);
   const [currentRunId, setCurrentRunId] = useState<string | null>(null);
@@ -171,11 +173,11 @@ const MiningPanel = ({ header, dataset }: MiningPanelProps) => {
           <>
             <div className="flex items-center w-full">
               <div className="bg-slate-100/10 flex gap-x-4 p-2 rounded-t-md items-center w-full ">
-                <div className="font-semibold text-lg">{currentRun.algorithm}</div>
-                <div className="text-xs text-slate-100/60">{"min_support"}: {currentRun.params?.min_support as string}</div>
-                <div className="text-xs text-slate-100/60">{"min_confidence"}: {currentRun.params?.min_confidence as string}</div>
-                <div className="text-xs text-slate-100/60">{"max_patterns"}: {currentRun.params?.max_patterns as string}</div>
-                <StatusBadge status={currentRun.status}/>
+                <div className="font-semibold text-lg">{!samplingView ? currentRun!.algorithm : "Sampling"}</div>
+                <div className="text-xs text-slate-100/60">{"min_support"}: {samplingView ? "" : currentRun?.params?.min_support as string}</div>
+                <div className="text-xs text-slate-100/60">{"min_confidence"}: {samplingView ? "" : currentRun?.params?.min_confidence as string}</div>
+                <div className="text-xs text-slate-100/60">{"max_patterns"}: {samplingView ? "" : currentRun?.params?.max_patterns as string}</div>
+                <StatusBadge status={samplingView ? samplingRun!.status : currentRun!.status}/>
               </div>
               
               
@@ -191,7 +193,7 @@ const MiningPanel = ({ header, dataset }: MiningPanelProps) => {
               </>}
               {!isMining && currentRun && currentRunId && !samplingView && <MiningResultView header={header} algorithm={currentRun.algorithm} datasetId={header.id} filePath={currentRun.minedFilePath!} runId={currentRunId}/>
               }
-              {!isMining && samplingRun && samplingView && <SamplingResultView header={header} datasetId={header.id} filePath={samplingRun.minedFilePath!} runId={samplingRun.id}/>
+              {!isMining && samplingRun && samplingView && <SamplingResultView header={header} datasetId={header.id} filePath={samplingRun.minedFilePath!} runId={samplingRun.id} feedback={feedbackData ?? []}/>
               }
             </div>
           </>

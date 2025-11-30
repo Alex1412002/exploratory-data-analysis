@@ -57,8 +57,11 @@ class TransactionalSampler(Sampler):
         """
         Convert DataFrame to list of sets.
         """
-        return dataframe["item"].apply(lambda x: set(x)).to_list()
-
+        try:
+            output = dataframe["items"].apply(lambda x: set(x)).to_list()
+        except Exception:
+            output = dataframe["item"].apply(lambda x: set(x)).to_list()
+        return output
     def get_patterns_dataframe(self):
         """
         Get patterns as a DataFrame with metrics
@@ -128,16 +131,29 @@ class SequentialSampler(Sampler):
         """
         Convert DataFrame to list of tuples.
         """
-        return (
-            dataframe["item"]
-            .apply(
-                lambda x: [
-                    tuple(itemset) if isinstance(itemset, list) else itemset
-                    for itemset in x
-                ]
+        try:
+            output = (
+                dataframe["items"]
+                .apply(
+                    lambda x: [
+                        tuple(itemset) if isinstance(itemset, list) else itemset
+                        for itemset in x
+                    ]
+                )
+                .tolist()
             )
-            .tolist()
-        )
+        except Exception:
+            output = (
+                dataframe["item"]
+                .apply(
+                    lambda x: [
+                        tuple(itemset) if isinstance(itemset, list) else itemset
+                        for itemset in x
+                    ]
+                )
+                .tolist()
+            )
+        return output
 
     def get_patterns_dataframe(self):
         """

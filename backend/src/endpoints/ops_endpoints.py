@@ -67,8 +67,10 @@ async def transactional_sampling_endpoint(
         pool = miner.get_patterns_dataframe()
         statistics = miner.get_statistics()
 
+        pool_to_save = dataframe_to_json_records(pool)
+
         output_path = put_file_json(
-            pool,
+            pool_to_save,
             minio_client,
             request,
             "mined",
@@ -137,8 +139,10 @@ async def sequential_sampling_endpoint(
         pool = miner.get_patterns_dataframe()
         statistics = miner.get_statistics()
 
+        pool_to_save = dataframe_to_json_records(pool)
+
         output_path = put_file_json(
-            pool,
+            pool_to_save,
             minio_client,
             request,
             "mined",

@@ -33,11 +33,16 @@ const createDefaultFormValues = (): FormValues => ({
 const TransAlgo = <>
                 <SelectItem value="apriori" className="hover:bg-slate-100/10">Apriori</SelectItem>
                 <SelectItem value="eclat" className="hover:bg-slate-100/10">Eclat</SelectItem>
-                <SelectItem value="fpgrowth" className="hover:bg-slate-100/10">FPGrowth</SelectItem></>
+                <SelectItem value="fpgrowth" className="hover:bg-slate-100/10">FPGrowth</SelectItem>
+                {/* <SelectItem value="gdps" className="hover:bg-slate-100/10">GenericDirectPatternSampling</SelectItem></> */}
+                </>
+                
 const SeqAlgo = <>
                 <SelectItem value="prefixspan" className="hover:bg-slate-100/10">PrefixSpan</SelectItem>
                 <SelectItem value="spade" className="hover:bg-slate-100/10">Spade</SelectItem>
-                <SelectItem value="spam" className="hover:bg-slate-100/10">Spam</SelectItem></>
+                <SelectItem value="spam" className="hover:bg-slate-100/10">Spam</SelectItem>
+                {/* <SelectItem value="cssampling" className="hover:bg-slate-100/10">CSSampling</SelectItem></> */}
+                </>
 
 const clamp = (value: number, min: number, max: number) =>
   Math.min(max, Math.max(min, value));

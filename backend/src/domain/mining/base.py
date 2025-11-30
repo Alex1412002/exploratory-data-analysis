@@ -3,7 +3,7 @@ from abc import ABC, abstractmethod
 
 import pandas as pd
 
-from backend.src.core.models.api import TransactionalMiningRequest
+from src.core.models.api import TransactionalMiningRequest
 
 from ...core.exceptions import (
     SequentialInvalidDataFrameError,

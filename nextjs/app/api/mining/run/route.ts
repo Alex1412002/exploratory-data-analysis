@@ -13,6 +13,8 @@ const SUPPORTED_ALGOS = new Set([
   "prefixspan",
   "spade",
   "spam",
+  "gdps",
+  "cssampling"
 ]);
 
 export async function POST(req: Request) {
@@ -76,6 +78,7 @@ export async function POST(req: Request) {
     const type =
       header.data_type === "sequentiel" ? "sequential" : "transactional";
     const endpoint = type === "sequential" ? "sequential" : "transactional";
+
     const payload = {
       bucket_name: BUCKET_NAME,
       file_path,
@@ -98,13 +101,42 @@ export async function POST(req: Request) {
     });
     runRecordId = runRecord.id;
 
-    const response = await fetch(`${FAST_API_URL}/mining/${endpoint}`, {
+    let response;
+
+    if (algo === "gdps") {
+      console.log(params)
+      const b = {
+        k: params.max_patterns,
+        m: params.m ?? 1,
+        mu: params.mu ?? null,
+        alpha: params.alpha ?? null,
+        u_norm: params.u_norm ?? "u_leq_M",
+        bucket_name: BUCKET_NAME,
+        file_path,
+        data_type: type,
+        file_type: "json",
+        algorithm_to_use: "gdps",
+        transaction_column: header.item_column
+      }
+
+      console.log(b)
+      response = await fetch(`${FAST_API_URL}/output_pattern_sampling/transactional`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(b),
+      })
+    }
+    else {
+      response = await fetch(`${FAST_API_URL}/mining/${endpoint}`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
       },
       body: JSON.stringify(payload),
     });
+    }
 
     const resultText = await response.text();
     let result: unknown;

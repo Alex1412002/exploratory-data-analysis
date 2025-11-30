@@ -65,6 +65,9 @@ const RunSamplingButton = ({
       onSuccess: () => {
         setOpen(false);
         resetForm();
+        queryClient.invalidateQueries({
+          queryKey: ["run-samplings", header.id],
+        });
       },
     });
   };

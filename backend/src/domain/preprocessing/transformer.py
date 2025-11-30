@@ -358,7 +358,6 @@ class DataTransformer:
         except Exception as e:
             raise AggregateMissingColumnError(f"Error validating columns: {str(e)}")
 
-    
     def _aggregate_for_transactional_json(
         self, dataframe: pd.DataFrame, group_by_column: str, items_columns: list[str]
     ):
@@ -378,7 +377,8 @@ class DataTransformer:
         return aggregated
 
     def _aggregate_for_transactional_spmf(
-        self, dataframe: pd.DataFrame,
+        self,
+        dataframe: pd.DataFrame,
     ):
         sequences = []
         for seq_id, row in enumerate(dataframe.itertuples(index=False)):
@@ -397,17 +397,26 @@ class DataTransformer:
         return pd.DataFrame(sequences)
 
     def _aggregate_for_transactional(
-        self, dataframe: pd.DataFrame, group_by_column: str, items_columns: list[str], file_type: str
+        self,
+        dataframe: pd.DataFrame,
+        group_by_column: str,
+        items_columns: list[str],
+        file_type: str,
     ):
         if file_type == "json":
-            return self._aggregate_for_transactional_json(dataframe, group_by_column, items_columns)
+            return self._aggregate_for_transactional_json(
+                dataframe, group_by_column, items_columns
+            )
         else:
             try:
-                return self._aggregate_for_transactional_spmf(dataframe, )
+                return self._aggregate_for_transactional_spmf(
+                    dataframe,
+                )
             except Exception as e:
                 raise AggregateInvalidRequestError(f"Failed to aggregate: {str(e)}")
 
-    def _aggregate_for_sequential_json(self,
+    def _aggregate_for_sequential_json(
+        self,
         dataframe: pd.DataFrame,
         group_by_column: str,
         order_by_column: str,
@@ -484,7 +493,7 @@ class DataTransformer:
         else:
             raise AggregateInvalidFileTypeError(
                 f"file_type must be 'json' or 'spmf', got '{file_type}'"
-            )   
+            )
 
     def aggregate(
         self,
@@ -517,7 +526,6 @@ class DataTransformer:
             raise AggregateInvalidFileTypeError(
                 f"file_type must be 'json' or 'spmf', got '{request.file_type}'"
             )
-            
 
         try:
             group_by_column = self._get_group_by_column(request)
@@ -592,7 +600,7 @@ class DataTransformer:
 
         items_columns = request.items_columns if request.items_columns else []
         if not items_columns:
-            if "item" in dataframe.columns:
+            if "items" in dataframe.columns:
                 items_columns = ["items"]
             else:
                 raise BinarizeInvalidRequestError(

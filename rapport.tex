@@ -39,6 +39,14 @@
     tabsize=2
 }
 
+\lstdefinestyle{pseudocode}{
+    style=mystyle,
+    mathescape=true,
+    morekeywords={Procedure, State, If, EndIf, For, EndFor, Return, each, in, is, not, empty, reverse, order},
+    keywordstyle=\color{blue}\bfseries,
+    commentstyle=\color{gray}\itshape
+}
+
 \lstset{style=mystyle}
 
 \title{
@@ -89,12 +97,79 @@ Pour les données transactionnelles (ex: paniers d'achats), nous utilisons l'alg
     \item \textbf{Implémentation} : Une classe \texttt{FPGrowthMiner} gère la construction de l'arbre et l'extraction récursive des motifs fréquents.
 \end{itemize}
 
+\begin{lstlisting}[style=pseudocode, caption={FP-Growth Mining}]
+Procedure FPGrowth(DB, min_sup)
+    FreqItems <- FindFrequentItems(DB, min_sup)
+    FPTree <- BuildFPTree(DB, FreqItems)
+    Patterns <- {}
+    For each item in FreqItems (reverse order)
+        Pattern <- {item}
+        Patterns <- Patterns U MineTree(FPTree, Pattern, min_sup)
+    EndFor
+    Return Patterns
+EndProcedure
+
+Procedure MineTree(Tree, Suffix, min_sup)
+    If Tree is single path
+        Return GenerateCombinations(Tree, Suffix)
+    EndIf
+    Result <- {}
+    For each item in Tree.header
+        NewSuffix <- Suffix U {item}
+        Result <- Result U {NewSuffix}
+        CondDB <- GetPrefixPaths(Tree, item)
+        CondTree <- BuildConditionalTree(CondDB, min_sup)
+        If CondTree is not empty
+            Result <- Result U MineTree(CondTree, NewSuffix, min_sup)
+        EndIf
+    EndFor
+    Return Result
+EndProcedure
+\end{lstlisting}
+
 \subsubsection{Données Séquentielles : PrefixSpan}
 Pour les données séquentielles (ex: parcours utilisateurs), nous utilisons \textbf{PrefixSpan}. Cet algorithme repose sur la projection de bases de données pour réduire l'espace de recherche.
 \begin{itemize}
     \item \textbf{Avantage} : Évite la génération coûteuse de candidats et s'adapte bien aux séquences longues.
     \item \textbf{Implémentation} : La classe \texttt{PrefixSpanMiner} implémente la recherche récursive par projection.
 \end{itemize}
+
+\begin{lstlisting}[style=pseudocode, caption={PrefixSpan Mining}]
+Procedure PrefixSpan(DB, min_sup)
+    FreqItems <- GetFrequentItems(DB, min_sup)
+    Patterns <- {}
+    For each item in FreqItems
+        Pattern <- <{item}>
+        Patterns <- Patterns U {Pattern}
+        ProjDB <- BuildProjectedDB(DB, Pattern)
+        Patterns <- Patterns U MineRecursive(Pattern, ProjDB, min_sup)
+    EndFor
+    Return Patterns
+EndProcedure
+
+Procedure MineRecursive(Prefix, ProjDB, min_sup)
+    Result <- {}
+    FreqItems <- GetFrequentItems(ProjDB, min_sup)
+    For each item in FreqItems
+        // i-extension
+        NewPattern <- Prefix + <{item}>
+        If Support(NewPattern) >= min_sup
+            Result <- Result U {NewPattern}
+            NewProjDB <- BuildProjectedDB(ProjDB, <{item}>)
+            Result <- Result U MineRecursive(NewPattern, NewProjDB, min_sup)
+        EndIf
+        
+        // s-extension (simplified)
+        NewPattern <- Prefix extended with item in last itemset
+        If Support(NewPattern) >= min_sup
+             Result <- Result U {NewPattern}
+             NewProjDB <- BuildSProjectedDB(ProjDB, item)
+             Result <- Result U MineRecursive(NewPattern, NewProjDB, min_sup)
+        EndIf
+    EndFor
+    Return Result
+EndProcedure
+\end{lstlisting}
 
 \subsubsection{Métriques Calculées}
 Pour chaque motif extrait, nous calculons :

@@ -115,7 +115,7 @@ class TransactionalMiner(Miner):
             )
 
     def _prepare_dataset(self, dataframe: pd.DataFrame):
-        return dataframe["items"].apply(lambda x: set(x)).to_list()
+        return dataframe["item"].apply(lambda x: set(x)).to_list()
 
     @abstractmethod
     def _mine(self, dataset: list[set], min_support: float):
@@ -225,7 +225,7 @@ class SequentialMiner(Miner):
 
     def _prepare_dataset(self, dataframe: pd.DataFrame):
         return (
-            dataframe["items"]
+            dataframe["item"]
             .apply(
                 lambda x: [
                     tuple(itemset) if isinstance(itemset, list) else itemset

@@ -57,7 +57,7 @@ class TransactionalSampler(Sampler):
         """
         Convert DataFrame to list of sets.
         """
-        return dataframe["items"].apply(lambda x: set(x)).to_list()
+        return dataframe["item"].apply(lambda x: set(x)).to_list()
 
     def get_patterns_dataframe(self):
         """
@@ -129,7 +129,7 @@ class SequentialSampler(Sampler):
         Convert DataFrame to list of tuples.
         """
         return (
-            dataframe["items"]
+            dataframe["item"]
             .apply(
                 lambda x: [
                     tuple(itemset) if isinstance(itemset, list) else itemset

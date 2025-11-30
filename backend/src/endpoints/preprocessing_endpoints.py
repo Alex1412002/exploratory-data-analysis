@@ -113,11 +113,8 @@ async def aggregate_endpoint(request: AggregateRequest):
     Aggregate data endpoint
     """
     try:
-        print(request)
         minio_client = MinioClient()
-        print("avant crash")
         dataframe = get_file(minio_client, request)
-        print("apres crash")
 
         transformer = DataTransformer()
 
@@ -151,7 +148,6 @@ async def aggregate_endpoint(request: AggregateRequest):
         )
 
 
-
 @router.post("/encode", response_model=EncodeResponse)
 async def encode_endpoint(request: EncodeRequest):
     """
@@ -164,7 +160,7 @@ async def encode_endpoint(request: EncodeRequest):
 
         transformer = DataTransformer()
 
-        dataframe, vocabulary = transformer.encode_items(dataframe)
+        dataframe, vocabulary = transformer.encode_items(dataframe, request)
 
         output_path = put_file_json(
             dataframe, minio_client, request, "encoded", "_encoded.json"

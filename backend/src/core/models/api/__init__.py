@@ -20,6 +20,7 @@ from .preprocessing_models import (
     EncodeRequest,
     EncodeResponse,
 )
+from .sampling_models import SamplingRequest, SamplingResponse
 
 __all__ = [
     "AggregateRequest",
@@ -30,6 +31,8 @@ __all__ = [
     "CleanResponse",
     "EncodeRequest",
     "EncodeResponse",
+    "SamplingRequest",
+    "SamplingResponse",
     "SequentialMiningRequest",
     "SequentialMiningResponse",
     "SequentialOutputPatternSamplingRequest",

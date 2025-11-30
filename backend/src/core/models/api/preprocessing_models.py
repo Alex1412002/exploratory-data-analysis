@@ -80,7 +80,7 @@ class AggregateResponse(PreprocessingResponse):
     aggregated_file_path: str
 
 
-class EncodeRequest(BaseFileRequest):
+class EncodeRequest(PreprocessingRequest):
     """
     Encode request
     """

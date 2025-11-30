@@ -20,8 +20,14 @@ from ...core.exceptions import (
     CleanLengthFilterError,
     CleanMissingValueError,
     CleanNormalizationError,
+    DataEncodingError,
 )
-from ...core.models.api import AggregateRequest, BinarizeRequest, CleanRequest
+from ...core.models.api import (
+    AggregateRequest,
+    BinarizeRequest,
+    CleanRequest,
+    EncodeRequest,
+)
 
 
 class DataTransformer:
@@ -391,7 +397,7 @@ class DataTransformer:
             sequences.append(
                 {
                     "sequence_id": seq_id,
-                    "item": items,
+                    "items": items,
                 }
             )
         return pd.DataFrame(sequences)
@@ -466,7 +472,7 @@ class DataTransformer:
             sequences.append(
                 {
                     "sequence_id": seq_id,
-                    "item": items,
+                    "items": items,
                 }
             )
         return pd.DataFrame(sequences)
@@ -604,7 +610,7 @@ class DataTransformer:
                 items_columns = ["items"]
             else:
                 raise BinarizeInvalidRequestError(
-                    "No items_columns specified and no 'item' column found in dataframe"
+                    "No items_columns specified and no 'items' column found in dataframe"
                 )
 
         try:
@@ -688,7 +694,7 @@ class DataTransformer:
             "max_length": max(len(seq) for seq in data) if data else 0,
         }
 
-    def encode_items(self, dataframe: pd.DataFrame):
+    def encode_items(self, dataframe: pd.DataFrame, request: EncodeRequest):
         """
         Encode items as integers for mining optimization.
 
@@ -709,15 +715,36 @@ class DataTransformer:
                 [[0, 2], [0, 1]]
                 {0: 'bread', 1: 'butter', 2: 'milk'}
         """
+        if dataframe is None or dataframe.empty:
+            raise DataEncodingError("DataFrame is None or empty")
+
+        if request is None:
+            raise DataEncodingError("Request is None")
+
+        try:
+            dataframe = dataframe.copy()
+        except Exception as e:
+            raise DataEncodingError(f"Failed to copy dataframe: {str(e)}")
+
+        if request.data_type not in ["transactional", "sequential"]:
+            raise DataEncodingError(
+                f"data_type must be 'transactional' or 'sequential', got '{request.data_type}'"
+            )
+
         # get all unique items from the entire DataFrame
-        all_items = sorted(set(item for items in dataframe["items"] for item in items))
+        all_items = sorted(
+            set(item for items in dataframe[request.items_columns] for item in items)
+        )
 
         # vocabulary creation
         item_to_id = {item: idx for idx, item in enumerate(all_items)}
         vocabulary = {idx: item for idx, item in enumerate(all_items)}
 
         # encode transactions
-        encoded = [[item_to_id[item] for item in items] for items in dataframe["items"]]
+        encoded = [
+            [item_to_id[item] for item in items]
+            for items in dataframe[request.items_columns]
+        ]
 
         self.item_mapping = vocabulary
 

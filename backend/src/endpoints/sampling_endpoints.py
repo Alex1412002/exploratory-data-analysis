@@ -1,10 +1,11 @@
 import json
 
 from fastapi import APIRouter, HTTPException
-from src.core.models.api.sampling_models import SamplingRequest, SamplingResponse
-from src.domain.sampling.feedback import FeedbackManager
-from src.domain.sampling.sampler import create_sampler
-from src.infrastructure.storage.minio_client import MinioClient
+
+from ..core.models.api import SamplingRequest, SamplingResponse
+from ..domain.sampling.feedback import FeedbackManager
+from ..domain.sampling.sampler import create_sampler
+from ..infrastructure.storage.minio_client import MinioClient
 
 router = APIRouter(prefix="/sampling", tags=["sampling"])
 
@@ -23,8 +24,10 @@ async def refine_sampling(request: SamplingRequest):
         print(f"  - k: {request.k}")
         print(f"  - strategy: {request.strategy}")
         for i, item in enumerate(request.feedback[:3]):  # Log first 3 feedback items
-            print(f"  - feedback[{i}]: pattern={item.pattern}, feedback={item.feedback}")
-        
+            print(
+                f"  - feedback[{i}]: pattern={item.pattern}, feedback={item.feedback}"
+            )
+
         # 1. Load original patterns from MinIO
         minio_client = MinioClient()
         try:
@@ -57,7 +60,9 @@ async def refine_sampling(request: SamplingRequest):
         # DEBUG: Log patterns info
         print(f"[DEBUG] [SAMPLING] Loaded {len(all_patterns)} patterns from file")
         if all_patterns:
-            print(f"[DEBUG] [SAMPLING] First pattern keys: {list(all_patterns[0].keys())}")
+            print(
+                f"[DEBUG] [SAMPLING] First pattern keys: {list(all_patterns[0].keys())}"
+            )
             print(f"[DEBUG] [SAMPLING] First pattern: {all_patterns[0]}")
 
         # 2. Initialize Feedback Manager and apply feedback
@@ -73,15 +78,17 @@ async def refine_sampling(request: SamplingRequest):
 
         # 4. Adjust scores based on feedback
         base_scores = sampler.get_scores()
-        
+
         # DEBUG: Log scores info
         print(f"[DEBUG] [SAMPLING] base_scores count: {len(base_scores)}")
         none_scores = [i for i, s in base_scores.items() if s is None]
-        print(f"[DEBUG] [SAMPLING] None scores at indices: {none_scores[:10] if none_scores else 'none'}")
+        print(
+            f"[DEBUG] [SAMPLING] None scores at indices: {none_scores[:10] if none_scores else 'none'}"
+        )
         if base_scores:
             first_scores = {k: base_scores[k] for k in list(base_scores.keys())[:5]}
             print(f"[DEBUG] [SAMPLING] First 5 scores: {first_scores}")
-        
+
         adjusted_scores = feedback_manager.adjust_scores(all_patterns, base_scores)
 
         # Update sampler scores

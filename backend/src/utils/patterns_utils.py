@@ -2,7 +2,7 @@ from abc import ABC, abstractmethod
 
 import pandas as pd
 
-from ..metrics import SequentialMetrics, TransactionalMetrics
+from ..domain.metrics import SequentialMetrics, TransactionalMetrics
 
 
 class Pattern(ABC):

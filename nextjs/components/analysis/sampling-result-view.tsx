@@ -42,13 +42,13 @@ interface MiningResultViewProps {
 
 const isPatternLiked = (pattern: string[], feedback: FeedbackItem[]) => {
   const key = JSON.stringify(pattern);
-  const existing = feedback.find(item => JSON.stringify(item.pattern) === key);
+  const existing = feedback.find(item => JSON.stringify((item.pattern as any).pattern) === key);
   return existing?.feedback === "like";
 }
 
 const isPatternDisliked = (pattern: string[], feedback: FeedbackItem[]) => {
   const key = JSON.stringify(pattern);
-  const existing = feedback.find(item => JSON.stringify(item.pattern) === key);
+  const existing = feedback.find(item => JSON.stringify((item.pattern as any).pattern) === key);
   return existing?.feedback === "dislike";
 }
 
@@ -62,20 +62,21 @@ const SamplingResultView = ({ header, datasetId, filePath, runId, feedback }: Mi
   const samePattern = (a: string[], b: string[]) =>
     a.length === b.length && a.every((v, i) => v === b[i]);
 
-  function setFeedback(pattern: string[], type: "like" | "dislike") {
+  function setFeedback(row: Record<string, unknown>, type: "like" | "dislike") {
+    const patternArray = (row.pattern as string[]) || [];
     // feedback = liste actuelle (venant de ton useQuery par ex.)
-    const existing = feedback.find(item => samePattern(item.pattern, pattern));
+    const existing = feedback.find(item => samePattern((item.pattern as any).pattern, patternArray));
 
     let nextFeedback: FeedbackItem[];
 
     if (existing && existing.feedback === type) {
       // Même statut → toggle OFF → on supprime l'entrée
-      nextFeedback = feedback.filter(item => !samePattern(item.pattern, pattern));
+      nextFeedback = feedback.filter(item => !samePattern((item.pattern as any).pattern, patternArray));
     } else {
       // Nouveau statut → on enlève l'éventuelle entrée existante, puis on ajoute
       nextFeedback = [
-        ...feedback.filter(item => !samePattern(item.pattern, pattern)),
-        { pattern, feedback: type },
+        ...feedback.filter(item => !samePattern((item.pattern as any).pattern, patternArray)),
+        { pattern: row, feedback: type },
       ];
     }
 
@@ -91,12 +92,12 @@ const SamplingResultView = ({ header, datasetId, filePath, runId, feedback }: Mi
     );
   }
 
-  function like(pattern: string[]) {
-    setFeedback(pattern, "like");
+  function like(row: Record<string, unknown>) {
+    setFeedback(row, "like");
   }
 
-  function dislike(pattern: string[]) {
-    setFeedback(pattern, "dislike");
+  function dislike(row: Record<string, unknown>) {
+    setFeedback(row, "dislike");
   }
 
 
@@ -157,10 +158,10 @@ const SamplingResultView = ({ header, datasetId, filePath, runId, feedback }: Mi
                             }
                           > 
                             <td>
-                                <ThumbsUp className={cn(isPatternLiked(row.pattern as string[], feedback) && "text-green-500 hover:text-green-500", !isPatternLiked(row.pattern as string[], feedback) && "text-slate-100/60 hover:text-slate-100/80" )} onClick={() => like(row.pattern as string[])}/>
+                                <ThumbsUp className={cn(isPatternLiked(row.pattern as string[], feedback) && "text-green-500 hover:text-green-500", !isPatternLiked(row.pattern as string[], feedback) && "text-slate-100/60 hover:text-slate-100/80" )} onClick={() => like(row)}/>
                             </td>
                             <td className="px-3">
-                                <ThumbsDown className={cn(isPatternDisliked(row.pattern as string[], feedback) && "text-red-500 hover:text-red-500", !isPatternDisliked(row.pattern as string[], feedback) && "text-slate-100/60 hover:text-slate-100/80" )} onClick={() => dislike(row.pattern as string[])}/>
+                                <ThumbsDown className={cn(isPatternDisliked(row.pattern as string[], feedback) && "text-red-500 hover:text-red-500", !isPatternDisliked(row.pattern as string[], feedback) && "text-slate-100/60 hover:text-slate-100/80" )} onClick={() => dislike(row)}/>
                             </td>
                             {columns.map((column) => (
                               <td

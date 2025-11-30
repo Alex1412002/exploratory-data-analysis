@@ -4,8 +4,8 @@ import { useMutation } from "@tanstack/react-query";
 import { prettyFetch } from "@/lib/pretty-fetch";
 
 export type FeedbackItem = {
-  pattern: string[];
-  feedback: string;
+  pattern: Record<string, unknown>;
+  feedback: "like" | "dislike";
 };
 
 export interface UpdateFeedbackInput {

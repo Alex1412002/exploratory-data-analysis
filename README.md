@@ -38,7 +38,7 @@ FAST_API_URL=http://backend:8001
 ```
 
 ```sh
-./init.sh
+docker compose up -d --build
 ```
 
 ## Developpement deploiement
@@ -65,7 +65,7 @@ FAST_API_URL=http://localhost:8001
 ```
 
 ```sh
-./init.local.sh
+docker compose -f docker-compose.local.yml up -d --build
 ```
 
 Dans un premier terminal

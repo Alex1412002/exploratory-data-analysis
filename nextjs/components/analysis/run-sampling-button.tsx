@@ -21,9 +21,11 @@ import { Play } from "lucide-react";
 import { useRunSampling } from "@/hooks/use-run-sampling";
 
 type FormValues = {
+    k: number;
 };
 
 const createDefaultFormValues = (): FormValues => ({
+    k: 10
 });
 
 const clamp = (value: number, min: number, max: number) =>
@@ -47,7 +49,7 @@ const RunSamplingButton = ({
     field: keyof FormValues,
     event: ChangeEvent<HTMLInputElement>
   ) => {
-    setFormValues((prev) => ({ ...prev, [field]: event.target.value }));
+    setFormValues((prev) => ({ ...prev, [field]: Number(event.target.value) }));
   };
   
   const handleSelectChange = (value: string) => {
@@ -60,7 +62,7 @@ const RunSamplingButton = ({
     runSampling.mutate({
       runId: miningRunId,
       feedback: [],
-      k: 10,
+      k: formValues.k,
       strategy: "composite",
     }, {
       onSuccess: () => {
@@ -101,46 +103,21 @@ const RunSamplingButton = ({
           </DialogHeader>
           <form className="space-y-4" onSubmit={handleSubmit}>
 
-            {/*<div className="space-y-1">
+            <div className="space-y-1">
                <label className="text-sm text-slate-200">
-                Support minimum (0-1)
+                top-k(1-1000)
               </label>
               <Input
                 type="number"
-                step="0.01"
+                step="1"
                 min="0"
-                max="1"
-                value={formValues.minSupport}
-                onChange={(event) => handleInputChange("minSupport", event)}
+                max="1000"
+                value={formValues.k}
+                onChange={(event) => handleInputChange("k", event)}
                 required
               />
             </div>
-            <div className="space-y-1">
-              <label className="text-sm text-slate-200">
-                Confiance minimum (0-1)
-              </label>
-              <Input
-                type="number"
-                step="0.01"
-                min="0"
-                max="1"
-                value={formValues.minConfidence}
-                onChange={(event) => handleInputChange("minConfidence", event)}
-                required
-              />
-            </div>
-            <div className="space-y-1">
-              <label className="text-sm text-slate-200">
-                Nombre max de motifs
-              </label>
-              <Input
-                type="number"
-                min="1"
-                value={formValues.maxPatterns}
-                onChange={(event) => handleInputChange("maxPatterns", event)}
-                required
-              />
-            </div> */}
+            
             {errorMessage && (
               <p className="text-sm text-red-400">{errorMessage}</p>
             )}

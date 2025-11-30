@@ -2,6 +2,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "../../auth/auth-options";
 import { NextResponse } from "next/server";
 import { prisma } from "@/prisma/client";
+import { RunSamplingStatus } from "@/lib/generated/prisma/enums";
 
 const FAST_API_URL = process.env.FAST_API_URL;
 const BUCKET_NAME = process.env.MINIO_BUCKET_NAME;
@@ -25,6 +26,7 @@ export async function POST(request: Request) {
   });
 
   if (!miningRun || !miningRun.minedFilePath) {
+    
     return NextResponse.json(
       { error: "Mining run not found" },
       { status: 404 }
@@ -52,8 +54,25 @@ export async function POST(request: Request) {
   });
 
   const data = await response.json();
+  await prisma.runSampling.create({
+    data: {
+      datasetId: miningRun.datasetId,
+      k,
+      strategy,
+      result: data["patterns"],
+      status: RunSamplingStatus.SUCCESS,
+    },
+  });
   
   if (!response.ok) {
+    await prisma.runSampling.create({
+      data: {
+        datasetId: miningRun.datasetId,
+        k,
+        strategy,
+        status: RunSamplingStatus.FAILED,
+      },
+    });
     console.error("FastAPI Error Response:", JSON.stringify(data, null, 2));
   }
 

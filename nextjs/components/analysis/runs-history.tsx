@@ -15,16 +15,16 @@ const statusColor: Record<string, string> = {
   FAILED: "bg-rose-500/20 text-rose-200",
 };
 
-interface MiningHistoryProps {
+interface RunsHistoryProps {
   datasetId: string;
-  history?: MiningRun[];
+  history?: any[];
   isLoading: boolean;
   isError: boolean;
   error: unknown;
   onClickMining: (id: string) => void;
 }
 
-const MiningHistory = ({ datasetId, history, isLoading, isError, error, onClickMining }: MiningHistoryProps) => {
+const RunsHistory = ({ datasetId, history, isLoading, isError, error, onClickMining }: RunsHistoryProps) => {
   
   const router = useRouter();
 
@@ -57,7 +57,7 @@ const MiningHistory = ({ datasetId, history, isLoading, isError, error, onClickM
                 >
                   <div>
                     <div className="flex items-center gap-2 text-sm font-semibold text-white">
-                      <span>{run.algorithm}</span>
+                      <span>{run.algorithm ?? "Sampling"}</span>
                       <Badge className={statusColor[run.status] ?? ""}>
                         {run.status}
                       </Badge>
@@ -81,4 +81,4 @@ const MiningHistory = ({ datasetId, history, isLoading, isError, error, onClickM
   );
 };
 
-export default MiningHistory;
+export default RunsHistory;

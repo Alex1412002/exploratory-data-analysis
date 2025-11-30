@@ -62,6 +62,11 @@ const RunSamplingButton = ({
       feedback: [],
       k: 10,
       strategy: "composite",
+    }, {
+      onSuccess: () => {
+        setOpen(false);
+        resetForm();
+      },
     });
   };
 

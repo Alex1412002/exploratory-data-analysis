@@ -1,11 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { DatasetData, DatasetHeader } from "@/app/types/dataset";
 
 import { useRouter } from "next/navigation";
-import MiningHistory from "./mining-history";
+import RunsHistory from "./runs-history";
 import { Clock, Download } from "lucide-react";
 import { MiningRun, useMiningRuns } from "@/hooks/use-mining-runs";
 import StatusBadge from "./status-badge";
@@ -15,7 +15,10 @@ import RunAlgorithmButton from "./run-mining-button";
 import { Button } from "../ui/button";
 import { useMiningResult } from "@/hooks/use-mining-result";
 import RunSamplingButton from "./run-sampling-button";
-import MiningResultView from "./result-view";
+import MiningResultView from "./mining-result-view";
+import { useRunSampling } from "@/hooks/use-run-sampling";
+import { useSamplingRuns } from "@/hooks/use-sampling-runs";
+import SamplingResultView from "./sampling-result-view";
 
 
 interface MiningPanelProps {
@@ -36,9 +39,12 @@ function formatBytes(bytes: number) {
 const MiningPanel = ({ header, dataset }: MiningPanelProps) => {
   const router = useRouter();
   const { data, isLoading, isError, error } = useMiningRuns(header?.id ?? "");
+  const { data: samplingData, isLoading: samplingLoading, isError: samplingError } = useSamplingRuns(header?.id ?? "");
   const [isMining, setIsMining] = useState(false);
   const [currentRun, setCurrentRun] = useState<MiningRun | null>(null);
   const [currentRunId, setCurrentRunId] = useState<string | null>(null);
+  const [samplingView, setSamplingView] = useState(false);
+  const [samplingRun, setSamplingRun] = useState<any>(null);
 
   useEffect(() => {
     if (data && data.length > 0) {
@@ -47,13 +53,27 @@ const MiningPanel = ({ header, dataset }: MiningPanelProps) => {
       setCurrentRunId(data[0].id)
       console.log(data)
     }
-  }, [data]);
+  }, [data, samplingData]);
+
+  const runs = useMemo(() => {
+    if (!data && !samplingData) return [];
+    const combinedRuns = [...(data || []), ...(samplingData || [])];
+    return combinedRuns.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  }, [data, samplingData]);
+    
 
   const onClickMining = (id: string) => {
-    const run = data?.find((run) => run.id === id);
+    const run = runs?.find((run) => run.id === id);
+    console.log(run);
     if (run) {
-      setCurrentRun(run);
-      setCurrentRunId(run.id);
+      if (run.algorithm) {
+        setCurrentRun(run);
+        setCurrentRunId(run.id);
+        setSamplingView(false);
+      } else {  
+        setSamplingRun(run);
+        setSamplingView(true);
+      }
     }
   }
 
@@ -147,7 +167,7 @@ const MiningPanel = ({ header, dataset }: MiningPanelProps) => {
           )}
         </div>
         <div className="flex flex-col h-[90%]">
-        {currentRun && (
+        {(currentRun || samplingRun) && (
           <>
             <div className="flex items-center w-full">
               <div className="bg-slate-100/10 flex gap-x-4 p-2 rounded-t-md items-center w-full ">
@@ -169,7 +189,9 @@ const MiningPanel = ({ header, dataset }: MiningPanelProps) => {
                   </div>
                 </div>
               </>}
-              {!isMining && currentRun && currentRunId && <MiningResultView header={header} algorithm={currentRun.algorithm} datasetId={header.id} filePath={currentRun.minedFilePath!} runId={currentRunId}/>
+              {!isMining && currentRun && currentRunId && !samplingView && <MiningResultView header={header} algorithm={currentRun.algorithm} datasetId={header.id} filePath={currentRun.minedFilePath!} runId={currentRunId}/>
+              }
+              {!isMining && samplingRun && samplingView && <SamplingResultView header={header} datasetId={header.id} filePath={samplingRun.minedFilePath!} runId={samplingRun.id}/>
               }
             </div>
           </>
@@ -178,7 +200,7 @@ const MiningPanel = ({ header, dataset }: MiningPanelProps) => {
         
       </div>
       <div className="min-w-[25%]">
-        <MiningHistory datasetId={header.id} history={data} isLoading={isLoading} isError={isError} error={error} onClickMining={onClickMining}/>
+        <RunsHistory datasetId={header.id} history={runs} isLoading={isLoading} isError={isError} error={error} onClickMining={onClickMining}/>
       </div>
     </div>
   );

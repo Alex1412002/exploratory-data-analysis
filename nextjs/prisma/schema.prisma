@@ -69,7 +69,8 @@ model DatasetHeader {
 
   hasMiningRun Boolean @default(false)
   miningRuns MiningRun[]
-
+  feedbacks Feedback[]
+  runSamplings RunSampling[]
 }
 
 model MiningRun {
@@ -83,4 +84,29 @@ model MiningRun {
   errorMessage   String?
   createdAt      DateTime        @default(now())
   updatedAt      DateTime        @updatedAt
+}
+
+model Feedback {
+  id             String          @id @default(cuid())
+  datasetId      String
+  dataset        DatasetHeader   @relation(fields: [datasetId], references: [id])
+  feedback       Json?
+}
+
+enum RunSamplingStatus {
+  RUNNING
+  SUCCESS
+  FAILED
+}
+
+model RunSampling {
+  id             String          @id @default(cuid())
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  datasetId      String
+  status         RunSamplingStatus @default(RUNNING)
+  dataset        DatasetHeader   @relation(fields: [datasetId], references: [id])
+  strategy       String
+  k              Int
+  result         Json?
 }

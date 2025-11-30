@@ -108,17 +108,11 @@ const RunAlgorithmButton = ({
           setOpen(false);
           setIsMining(false);
           queryClient.invalidateQueries({
-            queryKey: ["mining-runs", header.id, "dataset-header"],
+            queryKey: ["mining-runs", header.id],
           });
-        //   if (response?.runId) {
-        //     router.push(`/analysis/${header.id}/results?run=${response.runId}`);
-        //   } else if (response?.mined_file_path) {
-        //     const query = new URLSearchParams({
-        //       file: response.mined_file_path,
-        //       algo: formValues.algorithm!,
-        //     });
-        //     router.push(`/analysis/${header.id}/results?${query.toString()}`);
-        //   }
+          queryClient.invalidateQueries({
+            queryKey: ["dataset-header", header.id],
+          });
         },
         onError: (error) => {
           console.error(

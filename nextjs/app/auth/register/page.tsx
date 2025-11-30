@@ -64,7 +64,7 @@ export default function RegisterPage() {
 	return (
 		<main className="mx-auto max-w-sm p-8 space-y-6">
 			<img
-				src="/logo2.png"
+				src="/logo.png"
 				alt="Logo"
 				className="mx-auto my-6"
 				style={{ width: "60%" }}
